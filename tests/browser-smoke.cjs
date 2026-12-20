@@ -1,0 +1,307 @@
+'use strict';
+
+// Run with PLAYWRIGHT_PATH set if Playwright is installed outside this repo.
+// Pass an unpacked extension directory to test a package other than this checkout.
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+
+const extension = path.resolve(process.argv[2] || path.join(__dirname, '..'));
+const { version } = JSON.parse(readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
+const [major, minor] = version.split('.').map(Number);
+const supportsPreview = major > 1 || (major === 1 && minor >= 4);
+
+const origin = 'https://elearning.utm.my';
+const firstCourse = '/course/view.php?id=992001';
+const secondCourse = '/course/view.php?id=992002';
+const savedFolder = 'Offline fixtures';
+const files = [
+  ['Week 01', 'Lecture slides', 'lecture.pdf'],
+  ['Week 01', 'Practice sheet', 'practice.pdf'],
+  ['Week 01', 'Design worksheet', 'design.docx'],
+  ['Week 02', 'Lab notes', 'lab.pdf']
+];
+const resource = name => '/pluginfile.php/992001/mod_resource/content/1/' + name;
+
+function course(title, rows) {
+  const sections = new Map();
+  for (const row of rows) {
+    const [section] = row;
+    if (!sections.has(section)) sections.set(section, []);
+    sections.get(section).push(row);
+  }
+  return '<header id="page-header"><h1>' + title + '</h1></header><main id="region-main">' +
+    [...sections].map(([heading, entries]) => '<section class="course-section"><h2>' + heading + '</h2>' +
+      entries.map(([, label, name]) => '<a href="' + resource(name) + '">' + label + '</a>').join('') +
+      '</section>').join('') + '</main>';
+}
+
+const html = new Map([
+  [firstCourse, course('ZZTEST1201-01 Fictional Design', files)],
+  [secondCourse, course('ZZTEST1202-02 Fixture Lab', [['Week 01', 'Lab handbook', 'handbook.pdf']])],
+  ['/my/courses.php', '<main class="block_myoverview"><a href="' + firstCourse + '">Fictional Design</a>' +
+    '<a href="' + secondCourse + '">Fixture Lab</a></main>']
+]);
+
+async function waitForText(locator, expected) {
+  await locator.filter({ hasText: expected }).waitFor({ state: 'visible' });
+}
+
+async function checkFilters(popup) {
+  const search = popup.getByRole('searchbox', { name: 'Search files and sections' });
+  const type = popup.getByRole('combobox', { name: 'Filter by file type' });
+  const summary = popup.locator('#summary');
+  const week = popup.getByRole('button', { name: /^Week 01\b/ });
+  const selectWeek = popup.getByRole('checkbox', { name: 'Select files in Week 01' });
+  const lecture = popup.getByRole('checkbox', { name: 'Select Lecture slides in Week 01' });
+
+  await waitForText(popup.locator('#course-name'), /^Fictional Design$/);
+  assert.equal(await type.inputValue(), 'PDF');
+  await waitForText(summary, /^3 of 3 selected$/);
+  await week.click();
+  assert.equal(await week.getAttribute('aria-expanded'), 'false');
+  await lecture.waitFor({ state: 'hidden' });
+  await selectWeek.uncheck();
+  await waitForText(summary, /^1 of 3 selected$/);
+  await selectWeek.check();
+  await week.click();
+  await lecture.uncheck();
+  assert.equal(await selectWeek.evaluate(input => input.indeterminate), true);
+  await waitForText(summary, /^2 of 3 selected$/);
+
+  await search.fill('PRACTICE');
+  await waitForText(summary, /^1 of 1 selected$/);
+  await search.fill('no matches in this fixture');
+  await popup.getByRole('heading', { name: 'No matches' }).waitFor();
+  assert.equal(await popup.locator('#download').isDisabled(), true);
+
+  await search.fill('');
+  await type.selectOption('DOCX');
+  await popup.getByRole('checkbox', { name: 'Select Design worksheet in Week 01' }).waitFor();
+  await waitForText(summary, /^0 of 1 selected$/);
+  await type.selectOption('all');
+  await waitForText(summary, /^2 of 4 selected$/);
+  await type.selectOption('PDF');
+  await waitForText(summary, /^2 of 3 selected$/);
+  console.log('PASS course scan, filters, no results, and collapsed section selection');
+}
+
+async function checkFolders(popup) {
+  const dialog = popup.locator('#settings');
+  const input = dialog.getByRole('textbox', { name: 'Course folder name' });
+  const group = dialog.getByRole('switch', { name: 'Group files by week or chapter' });
+  const destination = popup.locator('#destination');
+
+  await destination.click();
+  await dialog.waitFor();
+  await waitForText(dialog.locator('#path'), /Week 01/);
+  await input.fill(savedFolder);
+  await group.uncheck();
+  await waitForText(dialog.locator('#path'), /^Downloads \/ Offline fixtures$/);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await popup.reload();
+  await waitForText(popup.locator('#folder-name'), /^Offline fixtures$/);
+  await waitForText(popup.locator('#summary'), /^2 of 3 selected$/);
+  await destination.click();
+  assert.equal(await input.inputValue(), savedFolder);
+  assert.equal(await group.isChecked(), false);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  console.log('PASS folder path, settings and selection persistence after popup reload');
+}
+
+async function checkRenderedPage(viewer, number) {
+  const canvas = viewer.locator('#page-canvas[aria-label="Page ' + number + ' of 2"]');
+  await canvas.waitFor();
+  assert.equal(await canvas.evaluate(node => {
+    const pixels = node.getContext('2d').getImageData(0, 0, node.width, node.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] > 200 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 400) return true;
+    }
+    return false;
+  }), true, 'the PDF fixture page should contain rendered text');
+}
+
+async function checkPreview(popup) {
+  const history = popup.locator('#historyDialog');
+  const settings = popup.locator('#settings');
+  await popup.locator('#historyButton').click();
+  await history.waitFor();
+  await popup.locator('#historyEmpty').waitFor();
+  assert.equal(await popup.locator('#historyDays').inputValue(), '0');
+  await popup.locator('#historyDays').selectOption('30');
+  await popup.locator('#historyClose').click();
+  await history.waitFor({ state: 'hidden' });
+  await popup.locator('#destination').click();
+  const mode = settings.locator('#renameMode');
+  const sample = settings.locator('#sampleName');
+  const skip = settings.locator('#skipSaved');
+  await sample.waitFor();
+  const originalSample = await sample.textContent();
+  assert.equal(await skip.isEnabled(), true);
+  await mode.selectOption('title');
+  assert.notEqual(await sample.textContent(), originalSample);
+  await skip.check();
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await settings.waitFor({ state: 'hidden' });
+  await popup.reload();
+  await popup.locator('#destination').click();
+  assert.equal(await mode.inputValue(), 'title');
+  assert.equal(await skip.isChecked(), true);
+  await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+  console.log('PASS empty history, history retention, rename example, and skip preference');
+
+  const lecture = popup.locator('.file').filter({ hasText: 'Lecture slides' });
+  await lecture.locator('.preview-file').click();
+  const viewer = popup.frameLocator('#previewFrame');
+  await waitForText(viewer.locator('#file-title'), 'Lecture slides');
+  await checkRenderedPage(viewer, 1);
+  await viewer.locator('#next-page').click();
+  await checkRenderedPage(viewer, 2);
+  await viewer.locator('#prev-page').click();
+  await checkRenderedPage(viewer, 1);
+  await viewer.locator('#next-file').click();
+  await waitForText(viewer.locator('#file-title'), 'Practice sheet');
+  await checkRenderedPage(viewer, 1);
+  await viewer.locator('#prev-file').click();
+  await waitForText(viewer.locator('#file-title'), 'Lecture slides');
+  await checkRenderedPage(viewer, 1);
+  await viewer.locator('#close-preview').click();
+  await popup.locator('#previewFrame').waitFor({ state: 'hidden' });
+  console.log('PASS embedded PDF render, page and file navigation, and dismissal');
+}
+
+async function checkDashboard(popup) {
+  await waitForText(popup.locator('#course-code'), /^My courses$/);
+  await waitForText(popup.locator('#section'), /^2 on this page$/);
+  const summary = popup.locator('#summary');
+  const group = popup.getByRole('button', { name: /^Offline fixtures\b/ });
+
+  await waitForText(summary, /^4 of 4 selected$/);
+  assert.equal(await group.getAttribute('aria-expanded'), 'false');
+  await popup.getByRole('checkbox', { name: 'Select all visible files' }).uncheck();
+  await waitForText(summary, /^0 of 4 selected$/);
+  assert.equal(await popup.locator('#download').isDisabled(), true);
+  await popup.getByRole('checkbox', { name: 'Select files in ' + savedFolder }).check();
+  await waitForText(summary, /^3 of 4 selected$/);
+  await waitForText(popup.locator('#folder-name'), /^1 course folder$/);
+  await popup.locator('#destination').click();
+  await waitForText(popup.locator('#settings #path'),
+    supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
+  await popup.locator('#settings').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await group.click();
+  console.log('PASS dashboard course scan, saved folder, and selection scoped to one course');
+}
+
+async function checkLayout(popup) {
+  await popup.setViewportSize({ width: 360, height: 320 });
+  await popup.emulateMedia({ colorScheme: 'light' });
+  const colors = () => popup.locator('html').evaluate(root => {
+    const { backgroundColor, color } = getComputedStyle(root);
+    return [backgroundColor, color];
+  });
+  const light = await colors();
+  await popup.emulateMedia({ colorScheme: 'dark' });
+  const dark = await colors();
+  assert.notEqual(light[0], dark[0], 'theme should change the popup background');
+  assert.notEqual(light[1], dark[1], 'theme should change the popup text color');
+
+  const controls = ['#refresh', '#search', '#type', '#select-all', '#destination', '#download'];
+  for (const selector of controls) {
+    const bounds = await popup.locator(selector).boundingBox();
+    assert.ok(bounds && bounds.x >= -1 && bounds.y >= -1 &&
+      bounds.x + bounds.width <= 361 && bounds.y + bounds.height <= 321,
+      selector + ' should fit within the narrow popup: ' + JSON.stringify(bounds));
+  }
+
+  const list = popup.locator('#list');
+  assert.equal(await list.evaluate(el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight), true);
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await list.evaluate(el => el.scrollTop) > 0);
+  await popup.locator('#search').focus();
+  await popup.keyboard.press('Tab');
+  assert.equal(await popup.locator('#type').evaluate(el => el.matches(':focus-visible')), true);
+  console.log('PASS 360 × 320 popup layout, list scrolling, keyboard focus, and light/dark colors');
+}
+
+async function run() {
+  const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+  const context = await chromium.launchPersistentContext('', {
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined,
+    headless: true,
+    args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+    ignoreDefaultArgs: ['--disable-extensions'],
+    viewport: { width: 464, height: 576 }
+  });
+  const errors = [];
+  context.on('weberror', error => errors.push(error.error().message));
+  context.setDefaultTimeout(8000);
+
+  try {
+    const tab = context.pages()[0];
+    let pdf;
+    if (supportsPreview) {
+      await tab.setContent('<h1>Fictional lecture</h1><h2 style="break-before: page">Second fixture page</h2>');
+      pdf = await tab.pdf({ format: 'A6' });
+    }
+
+    const pdfRequests = new Set();
+    // Match every HTTP(S) request so an unknown path or origin never hits a real site.
+    await context.route(/^https?:\/\//, async route => {
+      const url = new URL(route.request().url());
+      const target = url.pathname + url.search;
+      if (url.origin === origin && html.has(target)) {
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html.get(target) });
+      }
+      if (url.origin === origin && target === '/favicon.ico') return route.fulfill({ status: 204 });
+      if (url.origin === origin && pdf && files.some(([, , name]) => name.endsWith('.pdf') && resource(name) === target)) {
+        pdfRequests.add(target);
+        return route.fulfill({ contentType: 'application/pdf', body: pdf });
+      }
+      return route.abort();
+    });
+
+    const cdp = await context.browser().newBrowserCDPSession();
+    const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
+    const extensionUrl = 'chrome-extension://' + id + '/';
+    const worker = context.serviceWorkers().find(item => item.url().startsWith(extensionUrl)) ||
+      await context.waitForEvent('serviceworker', item => item.url().startsWith(extensionUrl));
+
+    async function openPopup(target) {
+      await tab.goto(origin + target);
+      await tab.bringToFront();
+      const opened = context.waitForEvent('page', page => page.url().startsWith(extensionUrl));
+      await worker.evaluate(() => chrome.tabs.create({
+        url: chrome.runtime.getURL('popup/popup.html'),
+        active: false
+      }));
+      return opened;
+    }
+
+    console.log('Testing extension ' + version + ' at ' + extension);
+    const popup = await openPopup(firstCourse);
+    await checkFilters(popup);
+    await checkFolders(popup);
+    if (supportsPreview) {
+      await checkPreview(popup);
+      assert.ok(pdfRequests.has(resource('lecture.pdf')) && pdfRequests.has(resource('practice.pdf')),
+        'the viewer should request both PDFs from the local fixtures');
+    } else {
+      console.log('SKIP history, rename, and PDF preview on versions before 1.4');
+    }
+    await popup.close();
+
+    const dashboard = await openPopup('/my/courses.php');
+    await checkDashboard(dashboard);
+    await checkLayout(dashboard);
+    assert.deepEqual(errors, [], 'the browser should have no unhandled page errors');
+  } finally {
+    await context.close();
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
