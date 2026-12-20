@@ -1,0 +1,15 @@
+# Local reviews and browser test output
+/design-qa.md
+/output/
+/test-profile*/
+*.log
+*.zip
+*.crx
+*.pem
+.env
+.env.*
+.DS_Store
+Thumbs.db
+node_modules/
+.vscode/
+.idea/

@@ -1,0 +1,29 @@
+# Release checklist
+
+Students only need the [installation guide](../README.md). These steps are for maintainers.
+
+## When to release
+
+- Use a patch version for bug fixes, a minor version for compatible features and a major version for changes that require a new setup or break existing settings.
+- Create a new tag for each release. Keep published ZIPs and tags intact so older links continue working.
+- The ZIP contains only the runnable extension. Documentation, preview pictures, test data and local reports belong outside it.
+
+## Prepare and test
+
+1. Review the code, permissions and privacy notice. Set the same version in `manifest.json`, the README links, privacy notice and release notes. Keep screenshots fictional.
+2. Run syntax and browser checks. Test a single course, the multi-course page, filters, folder naming, cancellation, retry and a batch with the popup closed. Record which browsers and sites were actually tested.
+3. Commit the reviewed files. From the repository root, replace `1.2.0` with the new version in this example. Build from the exact commit you intend to tag.
+
+```sh
+git archive --format=zip --output=course-downloader-1.2.0.zip HEAD manifest.json course.js background/service-worker.js popup/popup.html popup/popup.css popup/popup.js popup/scanner.js icons/icon-16.png icons/icon-48.png icons/icon-128.png
+```
+
+4. Update that file list if the extension adds runtime assets. Extract the archive into an empty directory. Confirm `manifest.json` is at its root and every runtime file matches the commit. Load this extracted copy into the target browsers and repeat the batch test.
+5. Calculate the ZIP's SHA-256 checksum. Check that no personal information, authentication material, local paths, real course lists or extra files are present.
+
+## Publish and verify
+
+1. Confirm publication approval. Push the reviewed commit and verify the remote branch SHA.
+2. In GitHub Releases, create a draft targeting that exact commit. Use tag `v1.2.0` and attach `course-downloader-1.2.0.zip` with the matching version numbers.
+3. Include a short change summary, browser test coverage, install and update instructions, known limitations, privacy link and ZIP checksum. Distinguish the runnable ZIP from GitHub's source archives.
+4. Publish after testing. Check the public release, tag commit, README links and asset. Download the hosted ZIP again and compare its SHA-256 with the tested ZIP.

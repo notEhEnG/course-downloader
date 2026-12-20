@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>UTM eLearning PDF Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="../course.js" defer></script>
+  <script src="scanner.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="../icons/icon-128.png" alt="UTM eLearning PDF Downloader" width="36" height="36">
+    <div class="heading">
+      <p id="course-meta"><strong id="course-code">UTM eLearning</strong><span id="section"></span></p>
+      <h1 id="course-name">Scanning current page…</h1>
+    </div>
+      <button id="downloads" title="Open Chrome Downloads" aria-label="Open Chrome Downloads">Downloads
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+      </button>
+    <button class="icon" id="refresh" title="Rescan course" aria-label="Rescan course">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.4 7M20 4v6h-6"/></svg>
+    </button>
+  </header>
+
+  <section id="empty" class="message" hidden>
+    <h2 id="empty-title"></h2>
+    <p id="empty-detail"></p>
+    <button id="open-utm">Open UTM eLearning</button>
+  </section>
+
+  <main hidden>
+    <section class="toolbar" aria-label="Filter and select files">
+      <div class="filters">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+          <input type="search" id="search" aria-label="Search files and sections" placeholder="Search files or weeks" autocomplete="off">
+        </label>
+        <label class="types">
+          <select id="type" aria-label="Filter by file type"></select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </label>
+      </div>
+      <div class="actions">
+        <label class="master" title="Select or clear all visible files">
+          <input id="select-all" type="checkbox" aria-label="Select all visible files">
+          <span id="summary" role="status"></span>
+        </label>
+        <button id="clear">Clear</button>
+        <button id="expand" hidden>Collapse all</button>
+      </div>
+    </section>
+    <section id="list" aria-label="Course files"></section>
+    <div id="no-results" class="message" hidden>
+      <h2>No matches</h2>
+      <p>Try another name or file type.</p>
+      <button id="reset">Show all files</button>
+    </div>
+  </main>
+
+  <footer hidden>
+    <div id="options">
+      <button id="destination" aria-haspopup="dialog" aria-controls="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 18V6a2 2 0 0 1 2-2h5l2.5 3h7.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 10h18"/></svg>
+        <span class="save-info"><span id="save-mode"></span><strong id="folder-name"></strong></span>
+        <span class="edit">Edit</span>
+      </button>
+
+    </div>
+    <div id="progress-wrap" hidden>
+      <div class="progress-meta">
+        <span id="status" role="status"></span>
+        <button id="reveal" hidden>Show in folder</button>
+        <button id="retry" hidden>Retry failed</button>
+        <button id="dismiss">Dismiss</button>
+      </div>
+      <progress id="progress" aria-label="Download batch"></progress>
+    </div>
+    <div class="buttons">
+      <button id="download" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+        <span>Download selected</span>
+      </button>
+      <button id="cancel" hidden>Cancel</button>
+    </div>
+  </footer>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="folder-form">
+      <h2 id="settings-title">Download folder</h2>
+      <div class="field-label">
+        <label for="folder-input">Course folder name</label>
+        <button id="automatic" type="button">Use default</button>
+      </div>
+      <input type="text" id="folder-input" required autocomplete="off" spellcheck="false" aria-describedby="path">
+      <label class="folders">
+        Group files by week or chapter
+        <input type="checkbox" role="switch" id="folder" checked>
+      </label>
+      <p id="path"></p>
+      <div class="buttons">
+        <button type="button" id="discard">Cancel</button>
+        <button type="submit" id="apply">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="file">
+    <div class="file">
+      <label>
+        <input type="checkbox">
+        <span class="details">
+          <span class="chapter"></span>
+          <span class="name"></span>
+          <span class="result" hidden></span>
+        </span>
+      </label>
+      <span class="badge"></span>
+      <a class="icon" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg>
+      </a>
+    </div>
+  </template>
+  <template id="group">
+    <section class="group">
+      <div class="group-head">
+        <input type="checkbox">
+        <button aria-expanded="true">
+          <span class="name"></span><span class="count"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="children"></div>
+    </section>
+  </template>
+</body>
+</html>

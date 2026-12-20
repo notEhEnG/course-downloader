@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "UTM eLearning PDF Downloader",
+  "version": "1.2.0",
+  "description": "Scan any UTM eLearning Moodle course page, pick the chapters or PDFs you want, and batch-download them cleanly.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "UTM eLearning PDF Downloader",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "scripting",
+    "downloads",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://elearning.utm.my/*"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  }
+}
