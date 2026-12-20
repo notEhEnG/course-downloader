@@ -3,7 +3,7 @@
 <p align="center">Download notes from one course or a whole semester. Keep them organized by course and week.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.3/course-downloader-1.3.0-preview.3.zip"><strong>⬇️ Download 1.3 Preview 3</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip"><strong>⬇️ Download v1.4.0</strong></a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
   &nbsp; · &nbsp; <a href="https://github.com/notEhEnG/course-downloader/releases">Releases</a>
@@ -17,7 +17,7 @@
 
 ## Install
 
-1. **[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.3/course-downloader-1.3.0-preview.3.zip)** and extract it. Keep the folder containing `manifest.json` in Documents.
+1. **[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip)** and extract it. Keep the folder containing `manifest.json` in Documents.
 2. **Open your desktop browser’s extensions page** using the address or menu below.
 
    | Browser | Address or menu |
@@ -42,9 +42,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
 
-### In the 1.4.0 build
-
-The download link above still points to the published 1.3 preview. These controls require the 1.4.0 build.
+### New in v1.4.0
 
 - **Preview** a PDF with the eye button. Browse matching PDFs, change pages or open the viewer beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
 - **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.

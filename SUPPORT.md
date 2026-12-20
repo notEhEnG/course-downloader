@@ -1,8 +1,8 @@
 # Support and acceptable use
 
-For this preview branch, read the [portal compatibility notes](COMPATIBILITY.md) and [preview installation steps](README.md#install). Only UTM is enabled initially. Never send us your account to test a new university.
+The [latest release](https://github.com/notEhEnG/course-downloader/releases/latest) enables UTM eLearning by default. Other [listed portals](COMPATIBILITY.md) require your permission. Never share your login details to help test a university site.
 
-The [stable download](https://github.com/notEhEnG/course-downloader/releases/latest) is for **UTM eLearning on desktop**. Start with the [installation guide](README.md#install) and [troubleshooting table](README.md#troubleshooting). For an ordinary bug, follow the [reporting checklist](CONTRIBUTING.md). For sensitive concerns, see [SECURITY.md](SECURITY.md).
+Start with the [installation guide](README.md#install) and [troubleshooting steps](README.md#troubleshooting). For an ordinary bug, follow the [reporting checklist](CONTRIBUTING.md). For sensitive concerns, see [SECURITY.md](SECURITY.md).
 
 ## Before you download
 

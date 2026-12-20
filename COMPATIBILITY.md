@@ -1,10 +1,12 @@
-# Moodle preview coverage
+# Moodle portal coverage
 
-Checked 20 December 2026. **1.3 Preview 3** (internal version 1.2.92) adds a searchable picker for the same ten portals. Automatic detection and delayed dashboard checks were introduced in Preview 2. The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+Checked 20 December 2026. **v1.4.0** supports the same ten portal addresses as the 1.3 preview. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
 
-All ten listed portals passed the same local folder scan. It used sample HTML with hidden resources, a PDF, a Word file, duplicate links and a link to a different host. The UTM and eBwise simulations also saved six sample files across four course folders after the popup closed. These checks verify how the code handles sample data. They cannot establish how a university’s private pages behave.
+Chrome and Edge passed v1.4.0 tests using fictional Moodle courses, including selection, dashboard scanning, local history settings and PDF browsing. Chrome also opened the native side panel on the selected page. Signed-in university downloads remain unverified on v1.4.0.
+
+Earlier portal tests covered all ten addresses. The folder scan used sample HTML with hidden resources, a PDF, a Word file, duplicate links and a link to a different host. The UTM and eBwise simulations also saved six sample files across four course folders after the popup closed. These checks verify how the code handles sample data. They cannot establish how a university’s private pages behave.
 
 ## Live access and limits
 
