@@ -111,6 +111,17 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 ## Troubleshooting
 
 <details>
+<summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
+
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new v1.5.2 cleanup error points to line 26.
+
+1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
+2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
+3. If the error returns, finish any active downloads and click **Reload** on the extension card to retry cleanup. If it keeps happening, [report the bug](https://github.com/notEhEnG/course-downloader/issues/new?template=bug_report.yml) with the browser and extension versions and the new line number. Leave out course details and private links.
+
+</details>
+
+<details>
 <summary><strong>Install, update or fix a scan</strong></summary>
 
 - **Missing manifest?** Extract the ZIP and select the inner folder containing `manifest.json`.
