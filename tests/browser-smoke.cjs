@@ -8,12 +8,14 @@ const path = require('node:path');
 
 const extension = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const { version } = JSON.parse(readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
-const [major, minor] = version.split('.').map(Number);
+const [major, minor, patch = 0] = version.split('.').map(Number);
 const supportsPreview = major > 1 || (major === 1 && minor >= 4);
+const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch === 0);
 
 const origin = 'https://elearning.utm.my';
 const firstCourse = '/course/view.php?id=992001';
 const secondCourse = '/course/view.php?id=992002';
+const manyTypes = '/course/view.php?id=992003';
 const savedFolder = 'Offline fixtures';
 const files = [
   ['Week 01', 'Lecture slides', 'lecture.pdf'],
@@ -38,6 +40,8 @@ function course(title, rows) {
 
 const html = new Map([
   [firstCourse, course('ZZTEST1201-01 Fictional Design', files)],
+  [manyTypes, course('ZZTEST1203 Mixed formats',
+    ['pdf', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'odt', 'zip'].map(ext => ['Week 01', ext, 'file.' + ext]))],
   [secondCourse, course('ZZTEST1202-02 Fixture Lab', [['Week 01', 'Lab handbook', 'handbook.pdf']])],
   ['/my/courses.php', '<main class="block_myoverview"><a href="' + firstCourse + '">Fictional Design</a>' +
     '<a href="' + secondCourse + '">Fixture Lab</a></main>']
@@ -45,6 +49,69 @@ const html = new Map([
 
 async function waitForText(locator, expected) {
   await locator.filter({ hasText: expected }).waitFor({ state: 'visible' });
+}
+
+async function checkMenus(popup) {
+  const type = popup.locator('#type');
+  await type.waitFor();
+  const supported = await popup.evaluate(() =>
+    CSS.supports('appearance', 'base-select') && CSS.supports('selector(select::picker(select))'));
+  if (!supported || !supportsMenus) {
+    console.log('SKIP enhanced menus on legacy builds or browsers');
+    return;
+  }
+  assert.equal(await type.evaluate(el => getComputedStyle(el).appearance), 'base-select');
+  async function checkOpenMenu(id) {
+    const select = popup.locator('#' + id);
+    await select.click();
+    await popup.waitForSelector('#' + id + ':open');
+    const layout = await select.evaluate(el => [...el.options].map(option => {
+      const rect = option.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight &&
+        rect.height >= 30 && option.scrollWidth <= option.clientWidth;
+    }));
+    assert.ok(layout.every(Boolean), id + ' options should fit in the popup');
+  }
+  await checkOpenMenu('type');
+  const options = await type.locator('option').evaluateAll(rows => rows.map(row =>
+    [row.value, row.label, row.dataset.count, row.matches(':checked')]));
+  assert.deepEqual(options, [
+    ['all', 'All files (4)', '4', false], ['PDF', 'PDFs (3)', '3', true], ['DOCX', 'DOCX (1)', '1', false]
+  ]);
+  await popup.keyboard.press('ArrowDown');
+  await popup.keyboard.press('Enter');
+  await waitForText(popup.locator('#summary'), /^0 of 1 selected$/);
+  await type.press('Space');
+  await popup.keyboard.press('ArrowUp');
+  await popup.keyboard.press('Enter');
+  await waitForText(popup.locator('#summary'), /^3 of 3 selected$/);
+  await popup.locator('#destination').click();
+  await checkOpenMenu('renameMode');
+  const last = await popup.locator('#renameMode option').last().boundingBox();
+  const example = await popup.locator('#sampleName').boundingBox();
+  assert.ok(last.y + last.height <= example.y, 'menu should leave the filename example visible');
+  await popup.mouse.click(last.x + 20, last.y + 12);
+  assert.equal(await popup.locator('#renameMode').inputValue(), 'smart');
+  await popup.locator('#discard').click();
+  await popup.setViewportSize({ width: 340, height: 365 });
+  await popup.locator('#destination').click();
+  await checkOpenMenu('renameMode');
+  await popup.keyboard.press('End');
+  await popup.keyboard.press('Enter');
+  await waitForText(popup.locator('#sampleName'), /ZZTEST1201 - Week 01 - Lecture slides\.pdf/);
+  await popup.locator('#renameMode').press('Space');
+  await popup.keyboard.press('Home');
+  await popup.keyboard.press('Escape');
+  assert.equal(await popup.locator('#renameMode').inputValue(), 'smart');
+  assert.ok(await popup.locator('#settings').isVisible());
+  await popup.locator('#discard').click();
+  await popup.setViewportSize({ width: 464, height: 576 });
+  await popup.locator('#historyButton').click();
+  await checkOpenMenu('historyDays');
+  await popup.keyboard.press('Escape');
+  assert.equal(await popup.locator('#historyDays').inputValue(), '0');
+  await popup.locator('#historyClose').click();
+  console.log('PASS menu counts, keyboard selection, Escape, short popup and smart filename preview');
 }
 
 async function checkFilters(popup) {
@@ -84,6 +151,25 @@ async function checkFilters(popup) {
   await type.selectOption('PDF');
   await waitForText(summary, /^2 of 3 selected$/);
   console.log('PASS course scan, filters, no results, and collapsed section selection');
+}
+
+async function checkLongMenu(popup) {
+  await popup.setViewportSize({ width: 340, height: 320 });
+  const type = popup.locator('#type');
+  await type.waitFor();
+  if (!await type.evaluate(el => getComputedStyle(el).appearance === 'base-select')) return;
+  await type.click();
+  await popup.keyboard.press('End');
+  const last = type.locator('option').last();
+  await popup.locator('#type option:last-child:focus').waitFor();
+  const box = await last.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 320, 'End should scroll the final file type into view');
+  await popup.keyboard.press('Enter');
+  assert.equal(await type.inputValue(), 'ZIP');
+  await type.click();
+  await popup.mouse.click(3, 3);
+  assert.equal(await popup.locator('select:open').count(), 0);
+  console.log('PASS long file menu scrolling and outside dismissal');
 }
 
 async function checkFolders(popup) {
@@ -154,6 +240,9 @@ async function checkPreview(popup) {
   const lecture = popup.locator('.file').filter({ hasText: 'Lecture slides' });
   await lecture.locator('.preview-file').click();
   const viewer = popup.frameLocator('#previewFrame');
+  if (supportsMenus) {
+    assert.equal(await viewer.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark');
+  }
   await waitForText(viewer.locator('#file-title'), 'Lecture slides');
   await checkRenderedPage(viewer, 1);
   assert.ok(await viewer.locator('body').evaluate(body => {
@@ -207,8 +296,13 @@ async function checkLayout(popup) {
   const light = await colors();
   await popup.emulateMedia({ colorScheme: 'dark' });
   const dark = await colors();
-  assert.notEqual(light[0], dark[0], 'theme should change the popup background');
-  assert.notEqual(light[1], dark[1], 'theme should change the popup text color');
+  if (supportsMenus) {
+    assert.deepEqual(light, dark, 'extension colors should stay dark under either OS preference');
+    assert.equal(await popup.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark');
+  } else {
+    assert.notEqual(light[0], dark[0]);
+    assert.notEqual(light[1], dark[1]);
+  }
 
   const controls = ['#refresh', '#search', '#type', '#select-all', '#destination', '#download'];
   for (const selector of controls) {
@@ -225,7 +319,7 @@ async function checkLayout(popup) {
   await popup.locator('#search').focus();
   await popup.keyboard.press('Tab');
   assert.equal(await popup.locator('#type').evaluate(el => el.matches(':focus-visible')), true);
-  console.log('PASS 360 × 320 popup layout, list scrolling, keyboard focus, and light/dark colors');
+  console.log('PASS 360 × 320 popup layout, list scrolling, keyboard focus and system color preferences');
 }
 
 async function run() {
@@ -285,6 +379,7 @@ async function run() {
 
     console.log('Testing extension ' + version + ' at ' + extension);
     const popup = await openPopup(firstCourse);
+    await checkMenus(popup);
     await checkFilters(popup);
     await checkFolders(popup);
     if (supportsPreview) {
@@ -299,6 +394,10 @@ async function run() {
     const dashboard = await openPopup('/my/courses.php');
     await checkDashboard(dashboard);
     await checkLayout(dashboard);
+    if (supportsMenus) {
+      await dashboard.close();
+      await checkLongMenu(await openPopup(manyTypes));
+    }
     assert.deepEqual(errors, [], 'the browser should have no unhandled page errors');
   } finally {
     await context.close();

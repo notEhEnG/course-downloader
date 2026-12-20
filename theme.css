@@ -1,0 +1,26 @@
+/* Ocean Blue Serenity. Keep a single accent across the popup and PDF reader. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --paper: #161c24;
+  --raised: #202933;
+  --hover: #2b3846;
+  --line: #303c49;
+  --control-line: #65798e;
+  --ink: #f1f6fa;
+  --muted: #b0bed0;
+  --brand: #48cae4;
+  --on-brand: #041b22;
+  --tint: #153740;
+  --error: #ffabab;
+  --shadow: 0 12px 32px #0006, 0 2px 6px #0003;
+  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  accent-color: var(--brand);
+}
+::selection { color: var(--on-brand); background: var(--brand); }
+* { scrollbar-color: var(--control-line) transparent; }
+@media (forced-colors: active) {
+  * { scrollbar-color: auto; }
+}

@@ -3,21 +3,21 @@
 <p align="center">Download notes from one course or a whole semester. Keep them organized by course and week.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip"><strong>⬇️ Download v1.4.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.4.1/course-downloader-1.4.1.zip"><strong>⬇️ Download v1.4.1</strong></a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
   &nbsp; · &nbsp; <a href="https://github.com/notEhEnG/course-downloader/releases">Releases</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/course.png" width="43%" alt="Individual files and saved PDFs in a sample course">
+  <img src="docs/images/course.png" width="43%" alt="File type menu with counts and the selected PDF filter in a sample course">
   &nbsp;
   <img src="docs/images/my-courses.png" width="43%" alt="Selecting files across six sample courses">
 </p>
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.1/course-downloader-1.4.1.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -29,11 +29,11 @@ In **Chrome**, paste `chrome://extensions` into the address bar and press **Ente
   <img src="docs/images/chrome-load-unpacked.png" width="380" alt="Step 2. Click Load unpacked on Chrome’s Extensions page.">
 </p>
 
-3. Choose the extracted **course-downloader-1.4.0** folder and click **Select Folder**. Keep the folder in place.
+3. Choose the extracted **course-downloader** folder for your version and click **Select Folder**. Keep the folder in place.
 4. Click the **puzzle piece** in Chrome’s toolbar, then the **pin** next to **Course Downloader for Moodle (Preview)**.
 
 <p>
-  <img src="docs/images/chrome-select-folder.png" width="380" alt="Step 3. Select the course-downloader-1.4.0 folder, then click Select Folder.">
+  <img src="docs/images/chrome-select-folder.png" width="380" alt="Step 3. Select the extracted course-downloader folder for your version, then click Select Folder.">
   <img src="docs/images/chrome-pin-extension.png" width="380" alt="Step 4. Open Chrome’s puzzle-piece menu and click the pin to the right of Course Downloader.">
 </p>
 
@@ -64,7 +64,9 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
 
-### New in v1.4.0
+### Choosing and saving files
+
+The popup and PDF viewer use one dark theme. PDFs keep their original page colors. The file type menu shows a count for each format. Use the arrow keys and **Enter** to choose an option, or **Esc** to close the menu without changing it.
 
 - **Preview** a PDF with the eye button. Browse matching PDFs, change pages or open the viewer beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
 - **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.

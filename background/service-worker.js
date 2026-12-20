@@ -159,7 +159,7 @@ async function saveJob(job, updateBadge = true) {
     const running = job.status === 'running';
     const finished = job.completed + job.failed + (job.skipped || 0);
     const text = running ? finished + '/' + job.total : job.cancelled ? '' : job.failed ? '!' : '✓';
-    const color = running ? '#0F8A9C' : job.failed ? '#B45309' : '#15803D';
+    const color = job.failed ? '#8b3543' : '#0077b6';
     updates.push(chrome.action.setBadgeText({ text }), chrome.action.setBadgeBackgroundColor({ color }));
   }
   await Promise.allSettled(updates);

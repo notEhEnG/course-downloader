@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.4.0 · 20 December 2026**
+**Course Downloader for Moodle · 1.4.1 · 21 December 2026**
 
 Portal search runs in the popup. It does not send your search to a server or save it in extension storage. Selecting a result lets you review the domain. Granting site access is a separate action.
 

@@ -1,6 +1,6 @@
 # Moodle portal coverage
 
-Checked 20 December 2026. **v1.4.0** supports the same ten portal addresses as the 1.3 preview. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.4.1** keeps the same ten portal addresses as v1.4.0. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
 

@@ -336,10 +336,26 @@ function setupTypes(includeOtherFiles) {
   const counts = new Map();
   for (const item of course.items) counts.set(item.fileType, (counts.get(item.fileType) || 0) + 1);
   const current = type.value;
-  type.replaceChildren(new Option('All files (' + course.items.length + ')', 'all'));
-  for (const [key, n] of counts) {
+  const showCounts = CSS.supports('appearance', 'base-select') && CSS.supports('selector(select::picker(select))');
+  function choice(label, key, n) {
+    const text = label + ' (' + n + ')';
+    const option = new Option(text, key);
+    // Keep a compact "PDFs (8)" label when closed and a separate count when open.
+    if (showCounts) {
+      option.setAttribute('aria-label', text);
+      option.textContent = label;
+      const suffix = document.createElement('span');
+      suffix.textContent = ' (' + n + ')';
+      option.append(suffix);
+      option.dataset.count = n;
+    }
+    return option;
+  }
+  type.replaceChildren(choice('All files', 'all', course.items.length));
+  const rank = key => key === 'PDF' ? 0 : key === 'FILE' ? 2 : 1;
+  for (const [key, n] of [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))) {
     const label = key === 'PDF' ? 'PDFs' : key === 'FILE' ? 'Other' : key;
-    type.add(new Option(label + ' (' + n + ')', key));
+    type.add(choice(label, key, n));
   }
   type.value = counts.has(current) ? current : !includeOtherFiles && counts.has('PDF') ? 'PDF' : 'all';
 }

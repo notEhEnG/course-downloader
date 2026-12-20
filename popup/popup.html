@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <title>Course Downloader for Moodle</title>
+  <link rel="stylesheet" href="../theme.css">
   <link rel="stylesheet" href="popup.css">
   <script src="../course.js" defer></script>
   <script src="../sites.js" defer></script>
@@ -76,7 +77,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
           <input type="search" id="search" aria-label="Search files and sections" placeholder="Search files or weeks" autocomplete="off">
         </label>
-        <label class="types">
+        <label class="types select-field">
           <select id="type" aria-label="Filter by file type"></select>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </label>
@@ -139,11 +140,14 @@
         <input type="checkbox" role="switch" id="folder" checked>
       </label>
       <label class="folders" for="renameMode">File names
-        <select id="renameMode">
-          <option value="original">Original name</option>
-          <option value="title">Moodle title</option>
-          <option value="smart">Smart rename</option>
-        </select>
+        <span class="select-field">
+          <select id="renameMode">
+            <option value="original" data-note="Keep the uploaded file name">Original name</option>
+            <option value="title" data-note="Use the title on the course page">Moodle title</option>
+            <option value="smart" data-note="Course code, section and title">Smart rename</option>
+          </select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
       </label>
       <div class="sample">
         <span class="caption">Example destination</span>
@@ -169,12 +173,15 @@
       </button>
     </div>
     <label for="historyDays" class="folders">Keep on this device
-      <select id="historyDays" disabled>
-        <option value="0">Off</option>
-        <option value="7">7 days</option>
-        <option value="30">30 days</option>
-        <option value="90">90 days</option>
-      </select>
+      <span class="select-field">
+        <select id="historyDays" disabled>
+          <option value="0">Off</option>
+          <option value="7">7 days</option>
+          <option value="30">30 days</option>
+          <option value="90">90 days</option>
+        </select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
     </label>
     <p id="historyNote">Save names, courses, dates and results for up to 250 new downloads in this browser profile.</p>
     <div id="historyConfirm" hidden>

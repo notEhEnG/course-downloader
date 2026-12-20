@@ -1,17 +1,3 @@
-:root {
-  color-scheme: light dark;
-  --paper: light-dark(#fff, #182231);
-  --bg: light-dark(#f4f6f9, #101824);
-  --line: light-dark(#dce2ea, #2f3c4e);
-  --ink: light-dark(#182135, #f3f6fb);
-  --muted: light-dark(#56647a, #abbbcf);
-  --brand: light-dark(#831e3f, #50ddc6);
-  --tint: light-dark(#f8eaf0, #163c40);
-  --error: light-dark(#b02132, #ff9a9f);
-  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
-  color: var(--ink);
-  background: var(--paper);
-}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
@@ -103,7 +89,7 @@ output {
   display: block;
   justify-self: center;
   background: white;
-  box-shadow: 0 1px 5px #0003;
+  box-shadow: var(--shadow);
 }
 @media (max-width: 330px) {
   header, nav, footer { padding-inline: 5px; }
