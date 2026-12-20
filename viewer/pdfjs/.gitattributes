@@ -1,0 +1,5 @@
+# Preserve the vendored distribution bytes across Git checkouts.
+* -text
+cmaps/LICENSE whitespace=-blank-at-eol
+standard_fonts/LICENSE_LIBERATION whitespace=-blank-at-eol
+wasm/LICENSE_OPENJPEG whitespace=-blank-at-eol

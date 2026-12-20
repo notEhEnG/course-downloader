@@ -1,0 +1,321 @@
+import { AnnotationMode, getDocument, GlobalWorkerOptions } from './pdfjs/pdf.min.mjs';
+import { previewKey, readPdfBytes, resolvedPreviewUrl, selectPreview } from './preview-data.mjs';
+
+const asset = path => new URL('./pdfjs/' + path, import.meta.url).href;
+GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
+const embedded = window.parent !== window && new URLSearchParams(location.search).get('embedded') === '1';
+const byId = id => document.getElementById(id);
+const ui = {
+  close: byId('close-preview'),
+  expand: byId('expand-preview'),
+  original: byId('open-original'),
+  context: byId('file-context'),
+  title: byId('file-title'),
+  files: byId('file-controls'),
+  fileNumber: byId('file-indicator'),
+  prevFile: byId('prev-file'),
+  nextFile: byId('next-file'),
+  viewport: byId('viewport'),
+  status: byId('viewer-status'),
+  error: byId('viewer-error'),
+  slot: byId('page-slot'),
+  pages: byId('page-controls'),
+  pageNumber: byId('page-indicator'),
+  prevPage: byId('prev-page'),
+  nextPage: byId('next-page'),
+  zoomOut: byId('zoom-out'),
+  zoomIn: byId('zoom-in'),
+  fitWidth: byId('fit-width')
+};
+const MAX_CANVAS_EDGE = 8192;
+const MAX_CANVAS_PIXELS = 8_000_000;
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 4;
+
+let windowId;
+let preview = null;
+let fileIndex = 0;
+let pdf = null;
+let pageNumber = 1;
+let zoom = null;
+let renderedScale = 1;
+let load = null;
+let renderTask = null;
+let renderRevision = 0;
+
+function notify(message, error = false) {
+  ui.status.hidden = !message || error;
+  ui.error.hidden = !message || !error;
+  (error ? ui.error : ui.status).textContent = message;
+}
+
+function updatePageControls() {
+  ui.pages.hidden = !pdf;
+  if (!pdf) return;
+  ui.pageNumber.value = pageNumber + ' / ' + pdf.numPages;
+  ui.prevPage.disabled = pageNumber <= 1;
+  ui.nextPage.disabled = pageNumber >= pdf.numPages;
+  ui.zoomOut.disabled = renderedScale <= MIN_ZOOM;
+  ui.zoomIn.disabled = renderedScale >= MAX_ZOOM;
+  ui.fitWidth.setAttribute('aria-pressed', String(zoom === null));
+}
+
+function cancelRender() {
+  renderRevision += 1;
+  renderTask?.cancel();
+  renderTask = null;
+}
+
+function cancelFile() {
+  cancelRender();
+  load?.controller.abort();
+  load?.task?.destroy().catch(() => {});
+  load = null;
+  pdf = null;
+  ui.slot.replaceChildren();
+  ui.slot.hidden = true;
+  ui.viewport.scrollTo(0, 0);
+  updatePageControls();
+}
+
+async function renderPage(resetScroll = false) {
+  cancelRender();
+  if (!pdf) return;
+  const revision = renderRevision;
+  const number = pageNumber;
+  try {
+    const page = await pdf.getPage(number);
+    if (revision !== renderRevision) return;
+    const original = page.getViewport({ scale: 1 });
+    const width = Math.max(1, ui.viewport.clientWidth - 24);
+    const targetScale = zoom ?? Math.min(MAX_ZOOM, width / original.width);
+    renderedScale = Math.min(targetScale, MAX_CANVAS_EDGE / Math.max(original.width, original.height));
+    const viewport = page.getViewport({ scale: renderedScale });
+    const pixels = Math.min(window.devicePixelRatio || 1,
+      MAX_CANVAS_EDGE / Math.max(viewport.width, viewport.height),
+      Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)));
+    const canvas = document.createElement('canvas');
+    canvas.id = 'page-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Page ' + number + ' of ' + pdf.numPages);
+    canvas.width = Math.max(1, Math.floor(viewport.width * pixels));
+    canvas.height = Math.max(1, Math.floor(viewport.height * pixels));
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+    renderTask = page.render({
+      canvas,
+      viewport,
+      transform: [pixels, 0, 0, pixels, 0, 0],
+      annotationMode: AnnotationMode.DISABLE
+    });
+    await renderTask.promise;
+    if (revision !== renderRevision) return;
+    renderTask = null;
+    ui.slot.replaceChildren(canvas);
+    ui.slot.hidden = false;
+    if (resetScroll) ui.viewport.scrollTo(0, 0);
+    updatePageControls();
+    notify('');
+  } catch {
+    if (revision !== renderRevision) return;
+    renderTask = null;
+    ui.slot.replaceChildren();
+    ui.slot.hidden = true;
+    notify('This page could not be rendered. Try another page or open the original.', true);
+  }
+}
+
+function setDetails(item, original) {
+  const title = String(item?.title || 'PDF preview');
+  ui.title.textContent = title;
+  ui.title.title = title;
+  ui.context.textContent = [item?.courseName, item?.section].filter(Boolean).join(' / ');
+  ui.context.title = ui.context.textContent;
+  ui.context.hidden = !ui.context.textContent;
+  ui.files.hidden = !preview || preview.items.length < 2;
+  ui.prevFile.disabled = fileIndex <= 0;
+  ui.nextFile.disabled = !preview || fileIndex >= preview.items.length - 1;
+  ui.fileNumber.value = preview ? (fileIndex + 1) + ' / ' + preview.items.length : '';
+  ui.expand.hidden = !embedded || !original;
+  ui.original.hidden = !original;
+  if (original) ui.original.href = original.href;
+  else ui.original.removeAttribute('href');
+  document.title = title === 'PDF preview' ? title : title + ' · PDF preview';
+}
+
+async function showFile() {
+  cancelFile();
+  pageNumber = 1;
+  zoom = null;
+  renderedScale = 1;
+  const item = preview?.items[fileIndex];
+  const original = MoodleSites.detect(item?.url);
+  setDetails(item, original);
+  if (!item) {
+    notify(embedded ? 'Choose a PDF from the course list to preview it.' : 'Open a PDF from the course list and choose Open in side panel.');
+    return;
+  }
+  if (!original) {
+    notify('Moodle did not provide a supported link for this PDF.', true);
+    return;
+  }
+
+  const current = { controller: new AbortController(), task: null };
+  load = current;
+  const timer = setTimeout(() => current.controller.abort(), 30_000);
+  const options = {
+    credentials: 'include',
+    redirect: 'error',
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+    signal: current.controller.signal
+  };
+  notify('Loading PDF…');
+  try {
+    if (!await MoodleSites.granted(original.origin)) throw new Error('Enable access to this Moodle site to preview its PDF.');
+    if (current !== load) return;
+    const resolved = await chrome.runtime.sendMessage({ type: 'RESOLVE_PREVIEW', item });
+    if (current !== load) return;
+    if (resolved?.error) throw new Error(resolved.error);
+    const url = resolvedPreviewUrl(MoodleSites, original, resolved?.url);
+    if (!url) throw new Error('Moodle returned a PDF link that the extension cannot open.');
+    const response = await fetch(url.href, options).catch(() => {
+      throw new Error('The PDF could not be loaded. Open the original to check your access.');
+    });
+    const bytes = await readPdfBytes(response);
+    if (current !== load) return;
+    clearTimeout(timer);
+    notify('Preparing PDF…');
+    current.task = getDocument({
+      data: bytes,
+      cMapUrl: asset('cmaps/'),
+      standardFontDataUrl: asset('standard_fonts/'),
+      iccUrl: asset('iccs/'),
+      wasmUrl: asset('wasm/'),
+      maxImageSize: 24_000_000,
+      canvasMaxAreaInBytes: 32_000_000,
+      useWasm: false,
+      useWorkerFetch: false,
+      enableXfa: false
+    });
+    const loadedPdf = await current.task.promise;
+    if (current !== load) return;
+    pdf = loadedPdf;
+    updatePageControls();
+    await renderPage(true);
+  } catch (error) {
+    if (current !== load) return;
+    const detail = error?.name === 'PasswordException'
+      ? 'This PDF needs a password. Open the original to unlock it.'
+      : 'This PDF could not be read. Open the original to view it.';
+    const timedOut = current.controller.signal.aborted;
+    current.controller.abort();
+    notify(timedOut
+      ? 'The PDF took too long to load. Open the original to try again.'
+      : current.task ? detail : error?.message || detail, true);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function setPreview(value) {
+  preview = selectPreview(value, windowId);
+  fileIndex = preview?.index ?? 0;
+  void showFile();
+}
+
+function changeFile(delta) {
+  const index = fileIndex + delta;
+  if (!preview?.items[index]) return;
+  fileIndex = index;
+  void showFile();
+}
+
+function changePage(delta) {
+  const number = pageNumber + delta;
+  if (!pdf || number < 1 || number > pdf.numPages) return;
+  pageNumber = number;
+  updatePageControls();
+  notify('Rendering page ' + number + '…');
+  ui.slot.hidden = true;
+  void renderPage(true);
+}
+
+function changeZoom(factor) {
+  if (!pdf) return;
+  zoom = factor ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (zoom ?? renderedScale) * factor)) : null;
+  updatePageControls();
+  void renderPage();
+}
+
+function closePreview() {
+  window.parent.postMessage({ type: 'CLOSE_PREVIEW' }, location.origin);
+}
+
+function expandPreview() {
+  if (!preview || !embedded) return;
+  const context = { ...preview, index: fileIndex, surface: 'expanded' };
+  const saved = chrome.storage.session.set({ [previewKey(windowId, false)]: context });
+  const openTab = async () => {
+    await saved;
+    await chrome.tabs.create({ windowId, url: chrome.runtime.getURL('viewer/viewer.html') });
+  };
+  const reportFailure = () => notify('Could not open the larger preview. Try again or open the original.', true);
+  // The side panel call must happen synchronously in the click handler.
+  try {
+    if (chrome.sidePanel?.open) {
+      Promise.all([saved, chrome.sidePanel.open({ windowId })]).catch(() => openTab().catch(reportFailure));
+    } else {
+      void openTab().catch(reportFailure);
+    }
+  } catch {
+    void openTab().catch(reportFailure);
+  }
+}
+
+ui.close.hidden = !embedded;
+ui.close.addEventListener('click', closePreview);
+window.addEventListener('keydown', event => {
+  if (embedded && event.key === 'Escape') {
+    event.preventDefault();
+    closePreview();
+  }
+});
+ui.expand.addEventListener('click', expandPreview);
+ui.prevFile.addEventListener('click', () => changeFile(-1));
+ui.nextFile.addEventListener('click', () => changeFile(1));
+ui.prevPage.addEventListener('click', () => changePage(-1));
+ui.nextPage.addEventListener('click', () => changePage(1));
+ui.zoomOut.addEventListener('click', () => changeZoom(1 / 1.2));
+ui.zoomIn.addEventListener('click', () => changeZoom(1.2));
+ui.fitWidth.addEventListener('click', () => changeZoom(null));
+
+let viewportWidth = 0;
+const resize = new ResizeObserver(() => {
+  const width = ui.viewport.clientWidth;
+  if (width === viewportWidth) return;
+  viewportWidth = width;
+  if (pdf && zoom === null) void renderPage();
+});
+resize.observe(ui.viewport);
+
+try {
+  ({ id: windowId } = await chrome.windows.getCurrent());
+  const key = previewKey(windowId, embedded);
+  let changed = false;
+  const onSessionChange = (changes, area) => {
+    if (area !== 'session' || !Object.hasOwn(changes, key)) return;
+    changed = true;
+    setPreview(changes[key].newValue);
+  };
+  chrome.storage.onChanged.addListener(onSessionChange);
+  window.addEventListener('pagehide', () => {
+    chrome.storage.onChanged.removeListener(onSessionChange);
+    resize.disconnect();
+    cancelFile();
+  }, { once: true });
+  const saved = await chrome.storage.session.get(key);
+  if (!changed) setPreview(saved[key]);
+} catch {
+  notify('The preview session is unavailable. Open the PDF from the course list again.', true);
+}
