@@ -12,13 +12,13 @@ const mmu = 'https://ebwise.mmu.edu.my';
 const qmul = 'https://qmplus.qmul.ac.uk';
 const bucket = 'https://qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com';
 
-function extension(granted = []) {
+function extension(granted = [], config = manifest) {
   const listeners = { addListener() {} };
   const chrome = {
-    runtime: { getManifest: () => manifest, onMessage: listeners },
+    runtime: { getManifest: () => config, onMessage: listeners },
     downloads: { onChanged: listeners, onErased: listeners },
     storage: { session: { get: async () => ({}) } },
-    permissions: { contains: async ({ origins }) => origins.every(item => granted.includes(item)) }
+    permissions: { getAll: async () => ({ origins: granted }) }
   };
   const env = vm.createContext({ chrome, URL, AbortController, importScripts() {} });
   for (const file of ['sites.js', 'course.js', 'background/service-worker.js', 'popup/scanner.js']) {
@@ -31,6 +31,8 @@ test('UTM is the only default, portals are exact HTTPS hosts', async () => {
   const { MoodleSites: sites } = extension([mmu + '/*']);
   assert.deepEqual(manifest.host_permissions, [utm + '/*']);
   assert(!manifest.permissions.includes('tabs'));
+  assert(manifest.permissions.includes('activeTab'));
+  assert(!sites.needsReload);
   for (const origin of sites.optional) {
     assert.match(origin, /^https:\/\/[a-z0-9.-]+$/);
     assert(sites.allowed(new URL(origin)));
@@ -42,6 +44,60 @@ test('UTM is the only default, portals are exact HTTPS hosts', async () => {
   assert(!sites.allowed(new URL(mmu + ':8443/')));
   assert(!sites.allowed(new URL('https://test@ebwise.mmu.edu.my/')));
   assert(!sites.allowed(new URL(mmu), utm));
+});
+
+test('stale manifests cannot crash the popup or worker or grant missing sites', async () => {
+  for (const value of [undefined, null, {}, 'https://ebwise.mmu.edu.my/*', []]) {
+    const config = { ...manifest, optional_host_permissions: value };
+    const { MoodleSites: sites } = extension([utm + '/*', mmu + '/*'], config);
+    assert(sites.needsReload);
+    assert.equal(sites.optional.length, 0);
+    assert.equal(sites.primary, utm);
+    assert(!await sites.granted(mmu));
+  }
+  const { MoodleSites: empty } = extension([], {});
+  assert(empty.needsReload);
+  assert.equal(empty.detect(utm), null);
+  const old = extension([], { ...manifest, permissions: ['storage', 'scripting', 'downloads'] });
+  assert(old.MoodleSites.needsReload);
+});
+
+test('detect exact active portal without treating visibility as site permission', async () => {
+  const { MoodleSites: sites } = extension([utm + '/*']);
+  for (const origin of [utm, ...sites.optional]) {
+    const url = sites.detect(origin + '/session/my/courses.php?sort=name#list');
+    assert.equal(url.origin, origin);
+    assert.equal(await sites.granted(origin), origin === utm);
+  }
+  assert.equal(sites.optional.length, 9);
+  for (const address of [null, '', 'invalid', 'chrome://extensions', bucket, mmu + '.example.org',
+    'http://ebwise.mmu.edu.my', 'https://user@ebwise.mmu.edu.my', 'https://example.org/?next=' + mmu]) {
+    assert.equal(sites.detect(address), null);
+  }
+});
+
+test('delayed course cards are picked up once and the observer disconnects', async () => {
+  const { env, scanMoodlePageInTab } = extension();
+  const links = [];
+  let disconnected = false;
+  let requests = 0;
+  env.location = new URL(mmu + '/my/courses.php');
+  env.document = { querySelector: () => null, querySelectorAll: () => links };
+  env.MutationObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe() {
+      const link = { href: mmu + '/course/view.php?id=8', title: 'Example', closest: () => null };
+      links.push(link, link);
+      this.callback();
+    }
+    disconnect() { disconnected = true; }
+  };
+  Object.assign(env, { setTimeout, clearTimeout, AbortSignal });
+  env.fetch = async () => { requests++; return { ok: false }; };
+  const result = await scanMoodlePageInTab(mmu);
+  assert.equal(result.courses.length, 1);
+  assert.equal(requests, 1);
+  assert(disconnected);
 });
 
 test('QMUL storage can only be a QMplus file destination', async () => {

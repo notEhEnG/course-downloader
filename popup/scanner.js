@@ -116,18 +116,51 @@ async function scanMoodlePageInTab(expectedOrigin) {
     return readCourse(document, current);
   }
 
-  const main = document.querySelector('#region-main, [role="main"], main') || document;
-  // Never scan an institution's public catalog or recommended courses as enrolments.
-  const overviewBlock = document.querySelector('.block_myoverview,[data-block="myoverview"],[data-region="myoverview"]');
-  const scope = overviewBlock || (/\/my\/courses\.php$/.test(current.pathname) ? main : null);
+  // Moodle may render the overview and its cards asynchronously. Re-query
+  // the block after each update instead of holding a replaced DOM node.
+  const personal = /\/my\/(?:courses\.php|index\.php)?$/.test(current.pathname);
+  const linkSelector = 'a[href*="course/view.php"]';
+  function overviewScope() {
+    const block = document.querySelector('.block_myoverview,[data-block="myoverview"],[data-region="myoverview"]');
+    if (block) return block;
+    // A public catalog or list of recommendations is not an enrolment list.
+    if (!/\/my\/courses\.php$/.test(current.pathname)) return null;
+    return document.querySelector('#region-main, [role="main"], main') || document;
+  }
+  function courseLinks() {
+    const scope = overviewScope();
+    if (!scope) return [];
+    return [...scope.querySelectorAll(linkSelector)].filter(link =>
+      !link.closest('nav, [hidden], [aria-hidden="true"].dropdown-menu, .d-none'));
+  }
+  if ((personal || overviewScope()) && !courseLinks().length && typeof MutationObserver !== 'undefined') {
+    await new Promise(resolve => {
+      let settle;
+      function finish() {
+        observer.disconnect();
+        clearTimeout(limit);
+        clearTimeout(settle);
+        resolve();
+      }
+      const observer = new MutationObserver(() => {
+        if (!courseLinks().length) return;
+        clearTimeout(settle);
+        settle = setTimeout(finish, 250);
+      });
+      const limit = setTimeout(finish, 5000);
+      observer.observe(document.documentElement, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'href']
+      });
+    });
+  }
+  if (location.href !== current.href) return null;
   const myCourses = document.querySelector('a[href*="/my/courses.php"]');
   const overview = new URL(myCourses?.href || (/\/my\//.test(current.pathname) ? 'courses.php' : 'my/courses.php'), current);
   const overviewUrl = overview.origin === current.origin && /\/my\/courses\.php$/.test(overview.pathname)
     ? overview.origin + overview.pathname : '';
   const courses = new Map();
-  if (!scope) return { overviewUrl, landing: true };
-  for (const link of scope.querySelectorAll('a[href*="course/view.php"]')) {
-    if (link.closest('nav, [hidden], [aria-hidden="true"].dropdown-menu, .d-none')) continue;
+  if (!overviewScope()) return { overviewUrl, landing: true };
+  for (const link of courseLinks()) {
     let url;
     try { url = new URL(link.href); } catch { continue; }
     const id = url.searchParams.get('id');

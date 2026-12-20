@@ -1,6 +1,6 @@
 # Moodle preview coverage
 
-Checked 20 December 2026. This page describes [1.3 Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1) (internal version 1.2.90). The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+Checked 20 December 2026. The portal coverage below comes from [1.3 Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1). Preview 2 on main (internal version 1.2.91) adds automatic portal selection and waits up to five seconds for delayed dashboard cards. Its offline tests cover missing manifest fields, exact host matching and late course cards. The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
 
@@ -10,8 +10,8 @@ All ten listed portals passed the same local folder scan. It used sample HTML wi
 
 | Portal | Evidence | Limit |
 | --- | --- | --- |
-| [UTM eLearning](https://elearning.utm.my/) | The stable extension scanned a signed-in dashboard and saved a real PDF. The preview passed a simulated multi-course batch. | The preview has not repeated the signed-in UTM test. |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | The public portal identifies Moodle. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). The scanner skipped announcements. A simulated MMU batch saved six files in four course folders. | No access to a private MMU course. Legacy MMLS is outside this preview. |
+| [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | Preview 2 detected the public portal from a toolbar click and preselected its domain before permission was granted. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | No access to a private MMU course. Legacy MMLS is outside this preview. |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | Public homepage opened. Recommended courses were skipped. | Enrolments and downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Public Diploma portal opened. | Only the listed Learning Hub host is included. Private courses unverified. |

@@ -23,13 +23,15 @@ const portal = $('#portal');
 for (const origin of MoodleSites.optional) {
   portal.add(new Option(new URL(origin).hostname, origin));
 }
-portal.onchange = () => {
+function updatePortal() {
   $('#connect').disabled = !portal.value;
   const storage = MoodleSites.permissions(portal.value).origins[1];
   $('#access-note').textContent = storage ?
     'QMplus also needs its file storage host ' + new URL(storage).hostname + '. Both appear in the browser prompt.' :
     'This enables only the selected portal. Manage access in your browser’s extension settings.';
-};
+}
+portal.onchange = updatePortal;
+$('#reload-extension').onclick = () => chrome.runtime.reload();
 $('#connect').onclick = async () => {
   const origin = portal.value;
   if (!MoodleSites.optional.includes(origin)) return;
@@ -167,6 +169,7 @@ function statusLabel(entry) {
 
 function update() {
   const busy = running() || pending || scanning;
+  $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
   const activeBatch = running() && thisCourse();
@@ -270,8 +273,9 @@ function showEmpty(title, detail) {
   $('#empty').hidden = false;
   $('#empty-title').textContent = title;
   $('#empty-detail').textContent = detail;
-  $('#site-picker').hidden = !!site;
-  $('#open-utm').hidden = !!site && !overviewUrl;
+  $('#reload-extension').hidden = !MoodleSites.needsReload;
+  $('#site-picker').hidden = !!site || MoodleSites.needsReload;
+  $('#open-utm').hidden = MoodleSites.needsReload || (!!site && !overviewUrl);
   $('#open-utm').textContent = overviewUrl ? 'Open My courses' : 'Open UTM eLearning';
   $('#course-code').textContent = site?.hostname || 'Moodle preview';
   $('#section').textContent = '';
@@ -319,20 +323,42 @@ async function scan() {
   site = null;
   update();
   try {
+    if (MoodleSites.needsReload) {
+      showEmpty('Reload to finish the update', 'Your browser is using an older extension configuration. Click Reload extension, then reopen the downloader on your course page.');
+      return;
+    }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const url = tab?.url && new URL(tab.url);
-    if (!url || !MoodleSites.allowed(url) || !await MoodleSites.granted(url.origin)) {
-      showEmpty('Open a course or enable a site', 'UTM eLearning is already enabled. For another portal, choose its exact address below. Sign in only on your institution’s site.');
+    const url = MoodleSites.detect(tab?.url);
+    if (!url) {
+      portal.value = '';
+      updatePortal();
+      showEmpty('Open your Moodle portal', 'Click the downloader on a supported course or My courses page to detect the site. You can also choose a portal below.');
+      return;
+    }
+    if (!await MoodleSites.granted(url.origin)) {
+      if (!MoodleSites.optional.includes(url.origin)) {
+        site = url;
+        showEmpty('Check site access', 'Allow access to ' + url.hostname + ' in the browser’s extension settings, then rescan.');
+        return;
+      }
+      portal.value = url.origin;
+      updatePortal();
+      showEmpty('Moodle portal detected', 'Confirm the address below to scan courses and download files from this site.');
+      $('#open-utm').hidden = true;
       return;
     }
     site = url;
-    if (/\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(new URL(tab.url).pathname)) {
+    if (/\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(url.pathname)) {
       $('#course-name').textContent = 'Checking courses for files…';
     }
     const [injection] = await chrome.scripting.executeScript({
       target: { tabId: tab.id }, func: scanMoodlePageInTab, args: [site.origin]
     });
     const payload = injection?.result;
+    if (!payload) {
+      showEmpty('Page changed', 'Open the downloader again on the course page you want to scan.');
+      return;
+    }
     if (payload?.login) {
       showEmpty('Sign in on the portal', 'After signing in, open a course or My courses and rescan. This extension never asks for your password or student ID.');
       return;

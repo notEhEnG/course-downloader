@@ -1,8 +1,8 @@
-# Course Downloader for Moodle · 1.3 preview
+# Course Downloader for Moodle · 1.3 Preview 2
 
 Save lecture notes from one course or several at once. Choose the files you want, then let the extension sort them into course folders while you keep browsing.
 
-**[Download 1.3 Preview 1 (.zip)](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip)** · [Install](#install) · [University support](#university-support-and-test-results) · [Privacy](PRIVACY.md) · [Stable UTM release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0)
+**[Download current main (.zip)](https://github.com/notEhEnG/course-downloader/archive/refs/heads/main.zip)** · [Install](#install) · [University support](#university-support-and-test-results) · [Privacy](PRIVACY.md) · [Published releases](https://github.com/notEhEnG/course-downloader/releases)
 
 This desktop preview lets you try selected Moodle portals. Check the [test results](#university-support-and-test-results) for your university before trying a batch. You do not need Git or a terminal.
 
@@ -12,7 +12,7 @@ This desktop preview lets you try selected Moodle portals. Check the [test resul
 
 1. [Install the preview](#install) in a separate browser profile or disable the stable copy while testing.
 2. Sign in through your university’s official portal. Open **My courses** or a course you can access and wait for it to load.
-3. Open **Course Downloader for Moodle (Preview)**. If prompted, select the exact domain shown in your address bar and click **Allow site**. Check each address in the browser prompt, including any file storage host. If your site is missing, do not select a different university.
+3. Click **Course Downloader for Moodle (Preview)** on the toolbar. The extension detects supported portals from the active tab. Enabled portals scan automatically. For a new portal, confirm the preselected domain and click **Allow site**. Review any file storage host in the browser prompt. If automatic detection is unavailable, select the exact address manually. Never substitute another university.
 4. Reopen the extension if the permission prompt closed it. Click **Clear**, select one permitted file and try downloading it. If your course uses a separate Moodle folder, open it and rescan.
 5. To withdraw access, use your browser’s extension settings or remove the preview. Unpacked builds require manual updates.
 
@@ -30,10 +30,10 @@ If your portal is missing, [request support](CONTRIBUTING.md) with its public ho
 
 | University or institution | Portal | Simulation | Live verification |
 | --- | --- | --- | --- |
-| Universiti Teknologi Malaysia (UTM) | [eLearning](https://elearning.utm.my/) | Batch and folder passed | **Signed-in download** on stable v1.2.0. The preview has not repeated that account test. |
+| Universiti Teknologi Malaysia (UTM) | [eLearning](https://elearning.utm.my/) | Batch and folder passed | **Signed-in dashboard scan** on Preview 2. Live PDF download on stable v1.2.0. |
 | Queen Mary University of London | [QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | Folder passed | **Guest download**. Found 30 resources and verified one public PDF. |
 | Guildhall School of Music & Drama | [Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder passed | **Guest scan**. Found seven resources. No download tested. |
-| Multimedia University (MMU) | [eBwise](https://ebwise.mmu.edu.my/) | Batch and folder passed | **Public homepage only**. Private courses unverified. |
+| Multimedia University (MMU) | [eBwise](https://ebwise.mmu.edu.my/) | Batch and folder passed | **Automatic site selection** on the public homepage. Private courses unverified. |
 | Universiti Malaya (UM) | [SPeCTRUM](https://spectrum.um.edu.my/) | Folder passed | **Public homepage only**. Recommendations were skipped. |
 | Universiti Sains Malaysia (USM) | [eLearn](https://elearning.usm.my/sidang2627/) | Folder passed | **Public homepage only**. |
 | Universiti Putra Malaysia (UPM) | [PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Folder passed | **Public homepage only** on the Learning Hub domain. |
@@ -51,7 +51,7 @@ Live guest checks used a test build with site permissions predeclared. **The bro
 
 ### 1. Download and extract the ZIP
 
-1. [Download the preview ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip). Under **Assets**, choose `course-downloader-1.3.0-preview.1.zip`. Skip the automatic source archives. The stable v1.2.0 release only supports UTM.
+1. [Download the current main ZIP](https://github.com/notEhEnG/course-downloader/archive/refs/heads/main.zip) for automatic portal detection. The [published Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1) uses manual selection. The stable v1.2.0 release only supports UTM.
 2. Open your Downloads folder. On **Windows**, right-click the ZIP and choose **Extract All**. On **macOS**, double-click it. On **Linux**, use your file manager's **Extract** option.
 3. Put the extracted folder somewhere permanent, such as **Documents → Course Downloader**. Open it once. You should see `manifest.json`, `course.js`, and the `background`, `icons` and `popup` folders together.
 4. Keep that folder in place. The browser runs the extension from there. You can remove the ZIP after installation.
@@ -111,6 +111,7 @@ The scanner can find collapsed sections that are already loaded. It cannot acces
 | Problem | What to try |
 | --- | --- |
 | “Manifest file is missing” | Extract the ZIP and choose the folder where you can see `manifest.json`. Check inside any extra folder created by your ZIP app. |
+| “Reload to finish the update”, “optional_host_permissions is not iterable” or “MoodleSites is not defined” | Finish any downloads, then click **Reload extension** or use **Reload** on the extension card in your browser. Reopen the popup. If the error persists, check that you extracted the whole update, including `manifest.json` and `sites.js`, into the folder the browser loaded. |
 | No **Load unpacked** button | Check Developer mode on the extensions page. If your device is managed, ask the administrator or use a permitted personal browser. |
 | No courses or files appear | Check the portal permission, open the course, let it load and press the popup's rescan button. Try **All files**. |
 | Downloads fail or the login expires | Sign in again in the same profile, reload the course, then use **Retry failed**. Check the browser's Downloads page for interrupted files. |
@@ -119,7 +120,7 @@ The scanner can find collapsed sections that are already loaded. It cannot acces
 
 ## Update or remove
 
-**Update manually.** Finish any downloads first. Extract the [current preview](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip) and copy the contents into the existing preview folder. Keep `manifest.json` at the same level. Click **Reload** on the downloader card and refresh your course tab.
+**Update manually.** Finish any downloads first. Extract the [current main ZIP](https://github.com/notEhEnG/course-downloader/archive/refs/heads/main.zip) and copy the contents of the inner folder into the existing preview folder. Keep `manifest.json` at the same level. Click **Reload** on the downloader card and refresh your course tab.
 
 **Remove.** In the extension manager, choose **Remove** on the downloader card. Your downloaded course files stay on your device.
 

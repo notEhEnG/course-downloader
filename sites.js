@@ -7,15 +7,39 @@ const MoodleSites = (() => {
     ['https://qmplus.qmul.ac.uk', 'https://qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com']
   ]);
   const storage = new Set(storageHosts.values());
-  const patterns = [...manifest.host_permissions, ...manifest.optional_host_permissions]
-    .filter(pattern => !storage.has(new URL(pattern).origin));
-  const primary = new URL(patterns[0]).origin;
-  const optional = manifest.optional_host_permissions.map(pattern => new URL(pattern).origin)
-    .filter(origin => !storage.has(origin));
+  // After an unpacked update the popup can see new JS while Chrome still
+  // reports the previous manifest. Do not infer grants from the files on disk.
+  function origins(patterns) {
+    if (!Array.isArray(patterns)) return [];
+    const result = new Set();
+    for (const pattern of patterns) {
+      if (typeof pattern !== 'string' || !/^https:\/\/[a-z0-9.-]+\/\*$/i.test(pattern)) continue;
+      try {
+        const origin = new URL(pattern).origin;
+        if (!storage.has(origin)) result.add(origin);
+      } catch { /* Ignore invalid patterns without disabling other sites. */ }
+    }
+    return [...result];
+  }
+  const required = origins(manifest.host_permissions);
+  const primary = required[0];
+  const optional = origins(manifest.optional_host_permissions);
+  const portals = new Set([...required, ...optional]);
+  const needsReload = !primary || !optional.length || !manifest.permissions?.includes('activeTab');
 
   function allowed(url, origin = url.origin) {
     return url.protocol === 'https:' && !url.username && !url.password &&
-      url.origin === origin && patterns.includes(origin + '/*');
+      url.origin === origin && portals.has(origin);
+  }
+
+  function detect(address) {
+    if (!address) return null;
+    try {
+      const url = new URL(address);
+      return allowed(url) ? url : null;
+    } catch {
+      return null;
+    }
   }
 
   // Storage is only a final binary destination, never a scan or initial link.
@@ -30,8 +54,12 @@ const MoodleSites = (() => {
   }
 
   async function granted(origin) {
-    return patterns.includes(origin + '/*') && chrome.permissions.contains(permissions(origin));
+    if (!portals.has(origin)) return false;
+    // A toolbar click makes the URL readable via activeTab. Require each
+    // persistent host permission before scanning or starting a batch.
+    const { origins = [] } = await chrome.permissions.getAll();
+    return permissions(origin).origins.every(pattern => origins.includes(pattern));
   }
 
-  return { primary, optional, allowed, downloadTarget, permissions, granted };
+  return { primary, optional, needsReload, detect, allowed, downloadTarget, permissions, granted };
 })();
