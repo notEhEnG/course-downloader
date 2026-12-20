@@ -100,7 +100,7 @@ function worker(initialState = 'in_progress') {
   });
   run('background/service-worker.js');
   const folder = vm.runInContext('CourseFolder', env);
-  const rename = folder.rename || ((_, original) => original);
+  const rename = folder.rename;
   folder.rename = (entry, original, mode) => {
     names.push({ entry, original, mode });
     return rename(entry, original, mode);

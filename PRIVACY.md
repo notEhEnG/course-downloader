@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.3 Preview 3 · 20 December 2026**
+**Course Downloader for Moodle · 1.4.0 · 20 December 2026**
 
 Portal search runs in the popup. It does not send your search to a server or save it in extension storage. Selecting a result lets you review the domain. Granting site access is a separate action.
 
@@ -11,6 +11,7 @@ Portal search runs in the popup. It does not send your search to a server or sav
 1. When you open the popup or rescan, it checks whether the active tab is on an enabled portal. It looks for course headings, section names, resource links and file types. It does not read password values or collect identifiers from sign-in fields.
 2. On **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
 3. When you download, the extension checks the resource response, follows redirects and looks for the actual file. It checks for sign-in pages so it can report an expired session. The browser handles authentication and saves the selected files. The extension has no permission to read the browser's cookie store.
+4. Opening a preview requests that PDF from the portal or its approved file host. Browsing to another PDF or reopening it in a side panel can make another request. [PDF.js](viewer/pdfjs/UPSTREAM.md) renders the file in the browser. The extension does not send it to an online viewer or store PDF bytes in its history. Smart renaming uses the displayed title, section and course locally.
 
 The extension does not make you anonymous to your university. University sign-in services, your network and browser policies still apply. A name or student number already included in course content, links or filenames may appear locally. Portals can redirect requests to sign-in and storage providers. Those services may receive requests before the extension checks the final address. Keep download links private, including temporary signed links.
 
@@ -18,11 +19,14 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| Browser's local extension storage | Folder names and grouping preferences, plus the preference to include other file types | Remove the extension to clear its local settings. |
-| Browser's extension session storage | Latest selection, course and file identifiers, resource URLs, names, download IDs, progress and errors | Dismiss a completed batch to clear its status. Restart the browser to clear session data. |
+| Browser's local extension storage | Folder names, grouping, file filters, naming and skip preferences | Remove the extension to clear its local settings. |
+| Optional history, off by default | Up to 250 saved or failed results, including course and file labels, time, browser download ID and a hash of the resource identifier for saved files. No dedicated URL, cookie or full disk path field. | In **History**, choose 7, 30 or 90 days. Older entries are pruned on access and browser startup. **Clear history** removes records. **Off** also stops new records and resets duplicate skipping. |
+| Browser's extension session storage | Latest selection, course and file identifiers, resource URLs, names, download IDs, progress, errors and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
 | Your device | Saved files and the browser's download history | Manage these separately. Removing the extension leaves the files in place. |
 
 The extension uses local and session storage. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
+
+Anyone using the same browser profile may see history, even if you change Moodle accounts. Leave history off on shared devices. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
 
 ## Why the browser asks for permissions
 
@@ -33,7 +37,8 @@ The extension uses local and session storage. It does not use browser sync stora
 | Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. |
 | Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |
 | `scripting` | Run the page scanner when you open the popup or rescan. |
-| `downloads` | Start downloads, track completion, cancel a batch and reveal a saved file. This browser permission is broad. The extension checks download IDs against its active batch. |
+| `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |
+| [`sidePanel`](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) | Open the PDF viewer beside your course in supported browsers. |
 | `storage` | Keep preferences and let a batch continue when the popup closes. |
 
 You can inspect the [manifest](manifest.json), [site rules](sites.js), [scanner](popup/scanner.js), [popup](popup/popup.js) and [download worker](background/service-worker.js). Chrome documents [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [download permissions](https://developer.chrome.com/docs/extensions/reference/api/downloads). To withdraw access, use the extension's site access controls or remove the preview.

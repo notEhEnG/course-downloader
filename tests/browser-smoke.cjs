@@ -156,6 +156,10 @@ async function checkPreview(popup) {
   const viewer = popup.frameLocator('#previewFrame');
   await waitForText(viewer.locator('#file-title'), 'Lecture slides');
   await checkRenderedPage(viewer, 1);
+  assert.ok(await viewer.locator('body').evaluate(body => {
+    body.querySelector('#file-context').textContent = 'Very long bilingual course name '.repeat(8);
+    return body.scrollWidth <= body.clientWidth && body.querySelector('#viewport').scrollWidth <= body.clientWidth;
+  }), 'the full toolbar and fitted PDF should stay within the viewer');
   await viewer.locator('#next-page').click();
   await checkRenderedPage(viewer, 2);
   await viewer.locator('#prev-page').click();

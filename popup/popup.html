@@ -10,6 +10,7 @@
   <script src="../sites.js" defer></script>
   <script src="portal-picker.js" defer></script>
   <script src="scanner.js" defer></script>
+  <script src="history.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body>
@@ -19,9 +20,10 @@
       <p id="course-meta"><strong id="course-code">Course Downloader</strong><span id="section"></span></p>
       <h1 id="course-name">Scanning current page…</h1>
     </div>
-      <button id="downloads" title="Open Chrome Downloads" aria-label="Open Chrome Downloads">Downloads
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
-      </button>
+    <button id="historyButton" aria-label="Download history" title="Download history" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h6m3-5v5l3 2"/></svg>
+      <span>History</span>
+    </button>
     <button class="icon" id="refresh" title="Rescan course" aria-label="Rescan course">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.4 7M20 4v6h-6"/></svg>
     </button>
@@ -108,6 +110,8 @@
     <div id="progress-wrap" hidden>
       <div class="progress-meta">
         <span id="status" role="status"></span>
+        <strong id="percent" hidden></strong>
+        <button id="cancel" hidden>Cancel</button>
         <button id="reveal" hidden>Show in folder</button>
         <button id="retry" hidden>Retry failed</button>
         <button id="dismiss">Dismiss</button>
@@ -119,13 +123,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
         <span>Download selected</span>
       </button>
-      <button id="cancel" hidden>Cancel</button>
     </div>
   </footer>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="folder-form">
-      <h2 id="settings-title">Download folder</h2>
+      <h2 id="settings-title">Download settings</h2>
       <div class="field-label">
         <label for="folder-input">Course folder name</label>
         <button id="automatic" type="button">Use default</button>
@@ -135,12 +138,66 @@
         Group files by week or chapter
         <input type="checkbox" role="switch" id="folder" checked>
       </label>
-      <p id="path"></p>
+      <label class="folders" for="renameMode">File names
+        <select id="renameMode">
+          <option value="original">Original name</option>
+          <option value="title">Moodle title</option>
+          <option value="smart">Smart rename</option>
+        </select>
+      </label>
+      <div class="sample">
+        <span class="caption">Example destination</span>
+        <p id="path"></p>
+        <strong id="sampleName"></strong>
+      </div>
+      <label class="folders" for="skipSaved">Skip previously saved files
+        <input type="checkbox" role="switch" id="skipSaved" aria-describedby="skipHint">
+      </label>
+      <p id="skipHint"></p>
       <div class="buttons">
         <button type="button" id="discard">Cancel</button>
         <button type="submit" id="apply">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="historyDialog" aria-labelledby="historyTitle">
+    <div class="history-head">
+      <h2 id="historyTitle">Download history</h2>
+      <button class="icon" id="historyClose" aria-label="Close history" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <label for="historyDays" class="folders">Keep on this device
+      <select id="historyDays" disabled>
+        <option value="0">Off</option>
+        <option value="7">7 days</option>
+        <option value="30">30 days</option>
+        <option value="90">90 days</option>
+      </select>
+    </label>
+    <p id="historyNote">Save names, courses, dates and results for up to 250 new downloads in this browser profile.</p>
+    <div id="historyConfirm" hidden>
+      <p id="confirmText"></p>
+      <div class="buttons"><button id="historyKeep">Cancel</button><button id="historyDelete">Clear history</button></div>
+    </div>
+    <div id="historyFilters" role="group" aria-label="Filter history" hidden>
+      <button data-filter="all" aria-pressed="true">All</button>
+      <button data-filter="saved" aria-pressed="false">Saved</button>
+      <button data-filter="failed" aria-pressed="false">Failed</button>
+    </div>
+    <p id="historyError" role="alert" hidden></p>
+    <div id="historyEmpty" role="status"></div>
+    <ul id="historyList" aria-label="Recent downloads" hidden></ul>
+    <div class="history-foot">
+      <button id="downloads">Browser downloads
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+      </button>
+      <button id="historyClear" hidden>Clear history</button>
+    </div>
+  </dialog>
+  <dialog id="previewDialog" aria-label="PDF preview">
+    <iframe id="previewFrame" title="PDF preview"></iframe>
   </dialog>
 
   <template id="file">
@@ -154,6 +211,9 @@
         </span>
       </label>
       <span class="badge"></span>
+      <button class="icon preview-file" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
       <a class="icon" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg>
       </a>

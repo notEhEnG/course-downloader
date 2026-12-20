@@ -189,7 +189,7 @@ dialog .buttons { justify-content: flex-end; margin-top: 17px; }
 dialog .buttons button { padding: 8px 18px; }
 #apply { background: var(--brand); color: var(--on-brand); }
 #discard:hover { background: var(--hover); }
-#folder {
+input[role=switch] {
   appearance: none;
   width: 29px;
   height: 17px;
@@ -197,9 +197,10 @@ dialog .buttons button { padding: 8px 18px; }
   background: var(--muted);
   padding: 3px;
 }
-#folder::before { content: ""; display: block; width: 11px; height: 11px; background: var(--paper); border-radius: 50%; }
-#folder:checked { background: var(--brand); }
-#folder:checked::before { transform: translateX(12px); background: var(--on-brand); }
+input[role=switch]::before { content: ""; display: block; width: 11px; height: 11px; background: var(--paper); border-radius: 50%; }
+input[role=switch]:checked { background: var(--brand); }
+input[role=switch]:checked::before { transform: translateX(12px); background: var(--on-brand); }
+input[role=switch]:disabled { opacity: .45; }
 #downloads { gap: 2px; color: var(--muted); font-size: 12px; }
 #downloads svg { width: 14px; }
 #progress-wrap { margin-bottom: 9px; }
@@ -207,12 +208,12 @@ dialog .buttons button { padding: 8px 18px; }
 .progress-meta button { flex: none; }
 #status { margin-right: auto; overflow-wrap: anywhere; }
 progress { display: block; height: 7px; width: 100%; margin-top: 4px; }
-#download, #cancel, .message button { min-height: 40px; border-radius: 9px; padding: 0 14px; font-size: 14px; font-weight: 650; }
+#download, .message button { min-height: 40px; border-radius: 9px; padding: 0 14px; font-size: 14px; font-weight: 650; }
 #download, .message button { color: var(--on-brand); background: var(--brand); gap: 9px; }
 #download { flex: 1; }
 #download:disabled { color: var(--muted); background: var(--line); }
 #download:enabled:hover, .message button:hover { filter: brightness(1.07); }
-#cancel { border: 1px solid var(--error); color: var(--error); }
+#cancel { color: var(--error); padding: 0 5px; }
 .message { flex: 1; padding: 32px 18px; display: grid; align-content: center; justify-items: center; gap: 9px; text-align: center; background: var(--bg); }
 .message p { max-width: 320px; color: var(--muted); overflow-wrap: anywhere; }
 .message button { margin-top: 8px; min-height: 34px; font-size: 13px; }
@@ -279,13 +280,13 @@ body:has(footer:not([hidden])) #portal-list { max-height: 213px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button, .file, .icon { transition: opacity .13s; }
-  #folder::before, .group-head svg { transition: transform .14s; }
-  #refresh:disabled svg { animation: spin .8s linear infinite; }
+  input[role=switch]::before, .group-head svg { transition: transform .14s; }
+  #refresh.scanning svg { animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 }
 @media (forced-colors: active) {
-  #folder, select { appearance: auto; }
-  #folder::before, .types svg { display: none; }
+  input[role=switch], select { appearance: auto; }
+  input[role=switch]::before, .types svg { display: none; }
 }
 @media (max-width: 463px) {
   :root { --gutter: 10px; }
@@ -293,12 +294,61 @@ body:has(footer:not([hidden])) #portal-list { max-height: 213px; }
   .actions, #options, .progress-meta { flex-wrap: wrap; }
   #list { padding: 6px; }
   .group-head { top: -6px; }
-  #downloads { font-size: 0; gap: 0; width: 26px; }
-  #downloads svg { width: 18px; }
+  #historyButton span { display: none; }
   .file { padding-left: 8px; gap: 3px; }
   .children .file { padding-left: 24px; }
 }
 @media (max-height: 575px) {
   header { padding-block: 9px; }
   footer { padding-block: 7px; }
+}
+
+#historyButton { min-height: 32px; min-width: 32px; color: var(--muted); font-size: 12px; }
+#historyButton:hover, .preview-file:hover { color: var(--brand); }
+.preview-file svg { width: 18px; }
+#percent { color: var(--brand); font-variant-numeric: tabular-nums; }
+#progress-wrap:has(#cancel:not([hidden])) { margin-bottom: 0; }
+.result:is([data-state=saved], [data-state=skipped]) { color: var(--brand); font-size: 11px; }
+dialog { max-height: calc(100vh - 20px); overflow: auto; scrollbar-width: thin; }
+dialog select { appearance: auto; padding: 0 8px; font-size: 12px; height: 32px; }
+.sample { background: var(--bg); padding: 10px 12px; border-radius: 9px; overflow-wrap: anywhere; }
+.caption { display: block; color: var(--brand); font-size: 11px; font-weight: 600; margin-bottom: 3px; }
+.sample #path { padding: 0; max-height: 68px; scrollbar-width: thin; }
+#sampleName { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; }
+#skipHint, #historyNote { color: var(--muted); font-size: 12px; margin-top: -8px; }
+#historyDialog[open] { width: min(432px, 96vw); display: flex; flex-direction: column; padding: 16px; }
+:root:has(#historyDialog[open]) { height: 576px; }
+.history-head, .history-foot, #historyList li, #historyFilters { display: flex; align-items: center; gap: 8px; }
+.history-head, .history-foot { justify-content: space-between; }
+.history-head h2 { margin: 0; }
+#historyDialog .folders { border-top: 1px solid var(--line); padding-top: 12px; flex: none; }
+#historyNote { margin-top: -4px; }
+#historyFilters { margin: 14px 0 8px; gap: 4px; }
+#historyFilters button { padding: 6px 12px; color: var(--muted); font-size: 12px; }
+#historyFilters [aria-pressed=true] { color: var(--brand); background: var(--tint); }
+#historyEmpty, #historyConfirm { padding: 16px; margin-top: 14px; background: var(--bg); border-radius: 10px; }
+#historyConfirm .buttons { margin-top: 8px; }
+#historyConfirm button { padding: 7px 10px; }
+#historyDelete, #historyClear, #historyError, .history-result.failed { color: var(--error); }
+#historyError { margin-top: 8px; }
+#historyList { margin: 0; padding: 0; overflow: auto; scrollbar-width: thin; min-height: 60px; }
+#historyList li { padding: 10px 0; border-top: 1px solid var(--line); }
+#historyList li div { display: grid; gap: 3px; flex: 1; overflow-wrap: anywhere; min-width: 0; }
+#historyList strong { font-weight: 600; }
+#historyList div span { font-size: 11px; color: var(--muted); }
+.history-result { color: light-dark(#087457,#69ddbd); font-size: 11px; font-weight: 600; }
+.history-result.failed { margin-right: 40px; }
+.history-foot { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 12px; font-size: 12px; }
+.history-foot button { min-height: 30px; }
+#previewDialog { width: 100vw; height: 100vh; max-width: 464px; max-height: 576px; margin: 0; padding: 0; border: none; border-radius: 0; }
+#previewFrame { display: block; width: 100%; height: 100%; border: 0; }
+@media (max-height: 510px) {
+  #settings { padding: 14px 16px; }
+  #settings-title { margin-bottom: 8px; }
+  #settings .folders { margin-block: 9px; }
+  #settings .buttons { margin-top: 12px; }
+}
+@media (max-height: 450px) {
+  #historyDialog[open] { display: block; }
+  #historyList { max-height: 38vh; }
 }

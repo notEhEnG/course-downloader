@@ -19,12 +19,67 @@ let error = '';
 let pending = false;
 let overviewUrl = '';
 let site = null;
+let historyDays = 0;
+let savedIds = new Set();
+let matchRequest = 0;
+let windowId;
+const previewDialog = $('#previewDialog');
+const previewFrame = $('#previewFrame');
+const renameMode = $('#renameMode');
+const skipSaved = $('#skipSaved');
 const showPicker = PortalPicker.mount($('#site-picker'), scan);
 $('#reload-extension').onclick = () => chrome.runtime.reload();
 
 function running() { return job?.status === 'running'; }
 function thisCourse() { return job && course && job.courseKey === course.courseKey; }
 function chosen() { return visible.filter(item => selected.has(item.id)); }
+
+async function matchSaved() {
+  const ticket = ++matchRequest;
+  if (!course) return;
+  const items = course.items.map(({ id, url }) => ({ id, url }));
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: 'MATCH_HISTORY', items });
+    if (ticket !== matchRequest || !course) return;
+    if (!Array.isArray(reply?.ids)) throw new Error();
+    historyDays = reply.days;
+    savedIds = new Set(reply.ids);
+    if (settings.open) updateSkipHint();
+    update();
+  } catch {
+    if (ticket !== matchRequest) return;
+    savedIds.clear();
+    historyDays = 0;
+    update();
+  }
+}
+
+async function preview(item) {
+  const pdfs = visible.filter(file => file.isPdf);
+  const index = pdfs.indexOf(item);
+  if (index < 0 || previewDialog.open) return;
+  const items = pdfs.map(({ url, title, section, courseName }) => {
+    const info = CourseFolder.parse(courseName || course.courseName, course.origin === MoodleSites.primary);
+    return { url, title, section, courseName: info.code || info.name, isPdf: true, fileType: 'PDF' };
+  });
+  try {
+    await chrome.storage.session.set({ ['preview:' + windowId]: { items, index, windowId, surface: 'embedded' } });
+    previewFrame.src = '../viewer/viewer.html?embedded=1';
+    previewDialog.showModal();
+    previewFrame.focus();
+  } catch {
+    error = 'Preview unavailable. Try a narrower search or reopen the extension.';
+    update();
+  }
+}
+previewDialog.onclose = () => {
+  previewFrame.removeAttribute('src');
+  chrome.storage.session.remove('preview:' + windowId);
+};
+window.addEventListener('message', event => {
+  if (event.origin === location.origin && event.source === previewFrame.contentWindow &&
+      event.data?.type === 'CLOSE_PREVIEW') previewDialog.close();
+});
 
 function remember() {
   // Store only the latest course's selection, for this browser session.
@@ -84,6 +139,14 @@ function makeFile(item) {
   link.href = item.url;
   link.title = 'Open ' + item.title + ' in a new tab';
   link.setAttribute('aria-label', link.title);
+  if (item.isPdf) {
+    const button = el.querySelector('.preview-file');
+    link.hidden = true;
+    button.hidden = false;
+    button.title = 'Preview ' + item.title;
+    button.setAttribute('aria-label', button.title);
+    button.onclick = () => preview(item);
+  }
   rows.push({ item, input, result: el.querySelector('.result') });
   return el;
 }
@@ -131,6 +194,7 @@ function statusLabel(entry) {
     case 'queued': return 'Queued';
     case 'resolving': return 'Checking link…';
     case 'downloading': return 'Downloading…';
+    case 'skipped': return 'Skipped · already saved';
     case 'done': return 'Saved · ' + entry.resolvedFilename;
     case 'error': return entry.error || 'Download failed';
     case 'cancelled': return 'Cancelled';
@@ -157,6 +221,7 @@ function update() {
   $('#expand').textContent = groups.some(g => !g.children.hidden) ? 'Collapse all' : 'Expand all';
   $('#destination').disabled = busy;
   $('#refresh').disabled = busy || scanning;
+  $('#refresh').classList.toggle('scanning', scanning);
   if (course) {
     const target = activeBatch ? job : course;
     $('#save-mode').textContent = target.organizeByFolder ? 'Save by week or chapter' : 'Save to Downloads';
@@ -169,9 +234,9 @@ function update() {
     input.checked = selected.has(item.id);
     input.disabled = busy;
     const entry = entries.get(item.id);
-    result.textContent = statusLabel(entry);
+    result.textContent = statusLabel(entry) || (savedIds.has(item.id) ? 'Previously saved' : '');
     result.hidden = !result.textContent;
-    result.dataset.state = entry?.status || '';
+    result.dataset.state = entry?.status || (savedIds.has(item.id) ? 'saved' : '');
   }
   for (const group of groups) {
     const total = group.items.length;
@@ -183,11 +248,13 @@ function update() {
   }
   $('footer').hidden = !course && !running() && !error;
   $('#options').hidden = !course;
-  $('#download').hidden = !course;
+  $('#download').hidden = !course || running();
   $('#download').disabled = busy || !count;
   const noun = filtering ? (count === 1 ? 'match' : 'matches') : (count === 1 ? 'file' : 'files');
   const scope = course?.courses ? ' from ' + folders.size + (folders.size === 1 ? ' course' : ' courses') : '';
-  $('#download span').textContent = running() ? 'Downloading…' :
+  const skip = historyDays && course?.skipSaved ? selection.filter(i => savedIds.has(i.id)).length : 0;
+  $('#download span').textContent = skip ?
+    (count === skip ? 'Recheck saved files' : 'Download ' + (count - skip) + ' new · skip ' + skip + ' saved') :
     count ? 'Download ' + count + ' ' + noun + scope : 'Select files to download';
   updateProgress();
 }
@@ -204,19 +271,28 @@ function updateProgress() {
   $('#retry').disabled = pending;
   $('#status').classList.toggle('error', !!error || !!(show && job.failed));
   $('#progress').hidden = !running() || !!error;
+  $('#percent').hidden = true;
   if (error) {
     $('#status').textContent = error;
     return;
   }
   if (!show) return;
-  const done = job.completed + job.failed;
-  $('#progress').max = job.total;
-  $('#progress').value = done;
+  const done = job.completed + job.failed + (job.skipped || 0);
+  const active = job.items.find(i => i.status === 'downloading');
+  const known = active?.totalBytes > 0;
+  const fraction = known ? Math.min(1, (active.bytesReceived || 0) / active.totalBytes) : 0;
+  const percent = Math.min(99, Math.floor(100 * (done + fraction) / job.total));
+  $('#progress').max = 100;
+  if (done || known) $('#progress').value = percent;
+  else $('#progress').removeAttribute('value');
+  $('#percent').hidden = !running() || (!done && !known);
+  $('#percent').textContent = percent + '%';
   const other = thisCourse() ? '' : ' · another course';
   const prefix = job.status === 'cancelled' ? 'Cancelled · ' : '';
   $('#status').textContent = running() ?
     'Downloading ' + Math.min(done + 1, job.total) + ' of ' + job.total + other :
-    prefix + job.completed + ' saved' + (job.failed ? ' · ' + job.failed + ' failed' : '');
+    prefix + job.completed + ' saved' + (job.skipped ? ' · ' + job.skipped + ' skipped' : '') +
+      (job.failed ? ' · ' + job.failed + ' failed' : '');
 }
 
 async function command(message) {
@@ -300,6 +376,7 @@ async function scan() {
       return;
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    windowId = tab?.windowId;
     const url = MoodleSites.detect(tab?.url);
     if (!url) {
       await showPicker();
@@ -356,7 +433,8 @@ async function scan() {
     const { picks } = await chrome.storage.session.get('picks');
     const preferenceKey = 'folder:' + payload.courseKey;
     const filterKey = site.origin === MoodleSites.primary ? 'includeOtherFiles' : 'includeOtherFiles:' + site.origin;
-    const prefs = await chrome.storage.local.get({ organizeByFolder: true, [filterKey]: false, [preferenceKey]: {} });
+    const prefs = await chrome.storage.local.get({ organizeByFolder: true, renameMode: 'original',
+      skipSaved: false, [filterKey]: false, [preferenceKey]: {} });
     if (course?.courseKey !== payload.courseKey) {
       collapsed.clear();
       search.value = '';
@@ -365,6 +443,7 @@ async function scan() {
     const info = CourseFolder.parse(payload.courseName, site.origin === MoodleSites.primary);
     const custom = prefs[preferenceKey];
     course = { ...payload, origin: site.origin, filterKey, preferenceKey, defaultName: info.folder,
+      renameMode: prefs.renameMode, skipSaved: prefs.skipSaved,
       folderName: custom.name || info.folder, organizeByFolder: custom.group ?? prefs.organizeByFolder };
     if (course.courses) {
       for (const entry of course.courses) collapsed.add(entry.folderName);
@@ -391,7 +470,9 @@ async function scan() {
     }
     $('#empty').hidden = true;
     $('main').hidden = false;
+    savedIds.clear();
     renderList();
+    await matchSaved();
   } catch (err) {
     showEmpty('Could not scan this page', 'Check site access and reload the course before rescanning.');
   } finally {
@@ -419,24 +500,45 @@ $('#expand').onclick = () => {
   update();
 };
 function previewPath() {
+  const sample = chosen()[0] || visible[0] || course.items[0];
+  const ext = sample.fileType === 'FILE' ? '' : '.' + sample.fileType.toLowerCase();
+  const original = sample.filename || sample.title + ext;
+  $('#sampleName').textContent = renameMode.value === 'original' && !sample.filename ?
+    'Original file name from Moodle' : CourseFolder.rename(
+      { ...sample, courseName: sample.courseName || course.courseName }, original, renameMode.value);
   if (course.courses) {
     const folders = [...new Set(chosen().map(item => item.courseFolder))];
-    $('#path').textContent = folders.length ? folders.map(name => 'Downloads / ' + name).join('\n') : 'No files selected';
+    $('#path').textContent = folders.length ? folders.map(name => 'Downloads / ' + name +
+      (folder.checked ? ' / Week or chapter' : '')).join('\n') : 'No files selected';
     return;
   }
   const name = CourseFolder.segment(folderInput.value, '');
   folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
-  const sample = chosen()[0] || visible[0] || course.items[0];
   const path = CourseFolder.path({ folderName: name || course.defaultName, organizeByFolder: folder.checked },
     { section: sample.section, resolvedFilename: '' });
   $('#path').textContent = 'Downloads / ' + path.slice(0, -1).split('/').join(' / ');
 }
 
+function updateSkipHint() {
+  skipSaved.disabled = !historyDays;
+  if (!historyDays) skipSaved.checked = false;
+  $('#skipHint').textContent = historyDays ?
+    'Checks this device’s history. Turn off to get a revised file at the same link.' :
+    'Choose a time period in History to enable this option.';
+}
+
+$('#historyDialog').addEventListener('historychange', event => {
+  historyDays = event.detail;
+  if (!historyDays && course) course.skipSaved = false;
+  matchSaved();
+});
 $('#destination').onclick = () => {
-  $('#settings-title').textContent = course.courses ? 'Course folders' : 'Download folder';
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;
   folderInput.value = course.folderName;
   folder.checked = course.organizeByFolder;
+  renameMode.value = course.renameMode;
+  skipSaved.checked = course.skipSaved && !!historyDays;
+  updateSkipHint();
   previewPath();
   settings.showModal();
   (course.courses ? folder : folderInput).focus();
@@ -446,17 +548,19 @@ $('#automatic').onclick = () => {
   folderInput.value = course.defaultName;
   previewPath();
 };
-folderInput.oninput = folder.onchange = previewPath;
+folderInput.oninput = folder.onchange = renameMode.onchange = previewPath;
 $('#folder-form').onsubmit = async event => {
   event.preventDefault();
   const name = CourseFolder.segment(folderInput.value, course.defaultName);
   const group = folder.checked;
   try {
-    await chrome.storage.local.set({ [course.preferenceKey]: {
+    await chrome.storage.local.set({ renameMode: renameMode.value, skipSaved: skipSaved.checked, [course.preferenceKey]: {
       name: name === course.defaultName ? '' : name, group
     } });
     course.folderName = name;
     course.organizeByFolder = group;
+    course.renameMode = renameMode.value;
+    course.skipSaved = skipSaved.checked;
     settings.close();
     update();
   } catch {
@@ -482,7 +586,8 @@ $('#dismiss').onclick = () => {
 $('#cancel').onclick = () => command({ type: 'CANCEL_DOWNLOADS' });
 $('#download').onclick = () => command({
   type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
-  folderName: course.folderName, organizeByFolder: course.organizeByFolder, items: chosen()
+  folderName: course.folderName, organizeByFolder: course.organizeByFolder, items: chosen(),
+  renameMode: course.renameMode, skipSaved: course.skipSaved
 });
 $('#retry').onclick = () => {
   const failed = new Set(job.items.filter(i => i.status === 'error').map(i => i.id));
@@ -493,12 +598,17 @@ $('#retry').onclick = () => {
     return;
   }
   command({ type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
-    folderName: job.folderName || course.folderName, organizeByFolder: job.organizeByFolder, items });
+    folderName: job.folderName || course.folderName, organizeByFolder: job.organizeByFolder,
+    renameMode: job.renameMode || 'original', skipSaved: false, items });
 };
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type === 'JOB_PROGRESS') {
     job = message.job;
     update();
+    if (!running()) {
+      matchSaved();
+      DownloadHistory.refresh();
+    }
   }
 });
 command({ type: 'GET_JOB_STATE' });

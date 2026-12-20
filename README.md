@@ -42,6 +42,15 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
 
+### In the 1.4.0 build
+
+The download link above still points to the published 1.3 preview. These controls require the 1.4.0 build.
+
+- **Preview** a PDF with the eye button. Browse matching PDFs, change pages or open the viewer beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
+- **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
+- **History** is off by default. Choose 7, 30 or 90 days to remember up to 250 results on this device. Use **Edit → Skip previously saved files** to skip matching links when the browser still reports a saved file. Turn skipping off to fetch revisions at the same link.
+- **Progress** counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
+
 ## University support
 
 UTM is enabled by default. Other portals require permission. **Simulations use sample files.** Signed-in downloads outside UTM remain unverified.

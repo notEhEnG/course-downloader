@@ -15,6 +15,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
+  font: inherit;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -104,7 +105,9 @@ output {
   background: white;
   box-shadow: 0 1px 5px #0003;
 }
-@media (max-width: 310px) {
+@media (max-width: 330px) {
   header, nav, footer { padding-inline: 5px; }
   nav, footer { gap: 2px; }
+  nav button { font-size: 12px; padding-inline: 2px; }
+  .control-group button { padding-inline: 3px; }
 }

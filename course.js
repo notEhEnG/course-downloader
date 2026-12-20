@@ -52,5 +52,31 @@ const CourseFolder = (() => {
     return [...parts, item.resolvedFilename].join('/');
   }
 
-  return { parse, segment, path, limit };
+  // Rename only the stem. The resolver determines the actual file type.
+  function rename(item, original, mode) {
+    const suffix = original.match(/\.[a-z0-9]{1,8}$/i)?.[0];
+    if (!suffix || !['title', 'smart'].includes(mode)) return original;
+    const stem = original.slice(0, -suffix.length);
+    const title = item.title?.trim().replace(/(?:\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z))+$/i, '');
+    let name = title && !/^untitled resource$/i.test(title) ? title : stem;
+    if (mode === 'smart') {
+      const { code } = parse(item.courseName);
+      const unit = item.section?.trim().match(/^(week|chapter|topic|module)\s*[-_ ]?(\d{1,3})\b/i);
+      name = name.replace(/_+|[-–—]{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+      if (code && name.toUpperCase().startsWith(code) && !/[\da-z]/i.test(name[code.length] || '')) {
+        name = name.slice(code.length).replace(/^[\s:–—-]+/, '');
+      }
+      let section = '';
+      if (unit) {
+        const kind = unit[1].toLowerCase();
+        section = kind[0].toUpperCase() + kind.slice(1) + ' ' + unit[2].padStart(2, '0');
+        const repeated = new RegExp('^' + kind + '[ -]*0*' + Number(unit[2]) + '\\b[\\s:–—-]*', 'i');
+        name = name.replace(repeated, '');
+      }
+      name = [code, section, name].filter(Boolean).join(' - ');
+    }
+    return segment(name.replace(/[\u202a-\u202e\u2066-\u2069]/g, ''), 'Document', 90) + suffix;
+  }
+
+  return { parse, segment, path, rename, limit };
 })();

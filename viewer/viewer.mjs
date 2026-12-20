@@ -143,7 +143,7 @@ function setDetails(item, original) {
   document.title = title === 'PDF preview' ? title : title + ' · PDF preview';
 }
 
-async function showFile() {
+async function showFile(startPage = 1) {
   cancelFile();
   pageNumber = 1;
   zoom = null;
@@ -201,6 +201,7 @@ async function showFile() {
     const loadedPdf = await current.task.promise;
     if (current !== load) return;
     pdf = loadedPdf;
+    if (Number.isInteger(startPage) && startPage > 0 && startPage <= pdf.numPages) pageNumber = startPage;
     updatePageControls();
     await renderPage(true);
   } catch (error) {
@@ -221,7 +222,7 @@ async function showFile() {
 function setPreview(value) {
   preview = selectPreview(value, windowId);
   fileIndex = preview?.index ?? 0;
-  void showFile();
+  void showFile(preview?.page);
 }
 
 function changeFile(delta) {
@@ -254,7 +255,7 @@ function closePreview() {
 
 function expandPreview() {
   if (!preview || !embedded) return;
-  const context = { ...preview, index: fileIndex, surface: 'expanded' };
+  const context = { ...preview, index: fileIndex, page: pageNumber, surface: 'expanded' };
   const saved = chrome.storage.session.set({ [previewKey(windowId, false)]: context });
   const openTab = async () => {
     await saved;
