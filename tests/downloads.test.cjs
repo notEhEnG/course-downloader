@@ -54,6 +54,7 @@ function worker(initialState = 'in_progress') {
       getURL: path => 'chrome-extension://course-downloader/' + path,
       onMessage: event(),
       onStartup: event(),
+      onInstalled: event(),
       sendMessage: async ({ job }) => progress.push(structuredClone(job))
     },
     windows: { onRemoved: event() },
@@ -547,6 +548,64 @@ async function archiveWorker() {
   const signal = (event, args = {}) => w.send('ZIP_EVENT', { key: job.archiveKey, event, ...args }, sender);
   return { ...w, items, signal, job };
 }
+
+test('ZIP cleanup waits for a temporary file lock and never races the next batch', async () => {
+  const w = await archiveWorker();
+  const attempts = [];
+  w.env.navigator.storage.getDirectory = async () => ({
+    async removeEntry(name) {
+      assert.equal(await w.chrome.offscreen.hasDocument(), false);
+      attempts.push(name);
+      if (attempts.length <= 2) throw new DOMException('Busy', 'NoModificationAllowedError');
+    }
+  });
+  const cancel = w.send('CANCEL_DOWNLOADS');
+  const next = w.send('START_DOWNLOADS', { origin, items: w.items, bundle: true });
+  for (const delay of [50, 150]) {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(w.timers.size, 1);
+    const [[id, timer]] = w.timers;
+    assert.equal(timer.delay, delay);
+    w.timers.delete(id);
+    timer.callback();
+  }
+  assert.equal((await cancel).job.status, 'cancelled');
+  assert.equal((await next).job.status, 'running');
+  assert.ok(await w.chrome.offscreen.hasDocument());
+  assert.deepEqual(attempts, Array(3).fill('course-downloader-staging.zip'));
+  assert.equal(w.timers.size, 0);
+  assert.deepEqual(w.errors, []);
+});
+
+test('cleanup tolerates absent staging files, limits lock retries and reports other errors once', async () => {
+  for (const name of ['NotFoundError', 'SecurityError', 'NoModificationAllowedError']) {
+    const w = await archiveWorker();
+    let attempts = 0;
+    w.env.setTimeout = callback => queueMicrotask(callback);
+    w.env.navigator.storage.getDirectory = async () => ({
+      async removeEntry() { attempts++; throw new DOMException('Cleanup', name); }
+    });
+    assert.equal((await w.send('CANCEL_DOWNLOADS')).job.status, 'cancelled');
+    assert.equal(attempts, name === 'NoModificationAllowedError' ? 6 : 1);
+    assert.deepEqual(w.errors, name === 'NotFoundError' ? [] : [['Temporary ZIP cleanup', name]]);
+  }
+});
+
+test('startup and updates clean old staging files but never remove a running ZIP', async () => {
+  const w = await archiveWorker();
+  const removed = [];
+  w.env.navigator.storage.getDirectory = async () => ({ removeEntry: async name => removed.push(name) });
+  for (const event of [w.chrome.runtime.onStartup, w.chrome.runtime.onInstalled]) {
+    w.session.downloadJob.status = 'running';
+    event.emit();
+    await w.flush();
+    assert.deepEqual(removed, []);
+    w.session.downloadJob.status = 'done';
+    event.emit();
+    await w.flush();
+    assert.deepEqual(removed.splice(0), ['course-downloader-staging.zip']);
+  }
+});
 
 test('ZIP saves once and records members only after verified browser completion', async () => {
   const w = await archiveWorker();

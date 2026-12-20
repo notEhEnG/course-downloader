@@ -320,10 +320,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return true;
 });
 
+async function cleanIdleArchive() {
+  const job = await readJob();
+  if (job?.status !== 'running' || !job.archiveKey) await removeArchiveFile();
+}
+
 chrome.runtime.onStartup?.addListener(() => enqueue(async () => {
   await DownloadHistory.read();
-  if (!(await readJob())?.archiveKey) await removeArchiveFile();
+  await cleanIdleArchive();
 }));
+// An update can leave a locked staging file from the previous version.
+chrome.runtime.onInstalled?.addListener(() => enqueue(cleanIdleArchive));
 chrome.windows?.onRemoved?.addListener(id => enqueue(() => {
   const key = 'preview:' + id;
   return chrome.storage.session.remove([key, key + ':expanded']);

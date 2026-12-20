@@ -1,5 +1,10 @@
 # Course Downloader for Moodle changelog
 
+## [v1.5.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.2) — 21 Dec 2026
+
+- Fixed a temporary ZIP cleanup error when Chrome briefly kept the staging file locked. Cleanup now retries before the next batch can start.
+- Browser startup and extension updates check for leftover temporary ZIPs. Saved downloads and history stay in place. No new permissions.
+
 ## [v1.5.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.1) — 21 Dec 2026
 
 - ZIPs and separate downloads now keep one folder per course. Weekly and chapter headings stay in the picker. Duplicate filenames get a number so both copies survive.

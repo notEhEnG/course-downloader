@@ -3,7 +3,7 @@
 <p align="center">Download notes from one course or a whole semester. Keep all your files in one folder per course.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.1/course-downloader-1.5.1.zip"><strong>⬇️ Download v1.5.1</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.2/course-downloader-1.5.2.zip"><strong>⬇️ Download v1.5.2</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
@@ -30,7 +30,7 @@
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.1/course-downloader-1.5.1.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.2/course-downloader-1.5.2.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 

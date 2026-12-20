@@ -12,11 +12,22 @@ async function archivePageOpen() {
 }
 
 async function removeArchiveFile() {
-  try {
-    const root = await navigator.storage.getDirectory();
-    await root.removeEntry(archiveFile);
-  } catch (error) {
-    if (error.name !== 'NotFoundError') console.error('Temporary ZIP cleanup', error.name);
+  // Closing the offscreen document can return before Chrome releases the
+  // writer. Await retries in the worker queue so none can delete the next ZIP.
+  const delays = [50, 150, 400, 800, 1600];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry(archiveFile);
+      return;
+    } catch (error) {
+      if (error.name === 'NotFoundError') return;
+      if (error.name !== 'NoModificationAllowedError' || attempt === delays.length) {
+        console.error('Temporary ZIP cleanup', error.name);
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+    }
   }
 }
 

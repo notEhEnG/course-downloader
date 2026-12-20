@@ -14,6 +14,7 @@ const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch =
 const semester = major > 1 || (major === 1 && minor >= 5);
 
 const flat = major > 1 || minor > 5 || (minor === 5 && patch >= 1);
+const checksCleanup = major > 1 || minor > 5 || (minor === 5 && patch >= 2);
 const origin = 'https://elearning.utm.my';
 const firstCourse = '/course/view.php?id=992001';
 const secondCourse = '/course/view.php?id=992002';
@@ -334,6 +335,28 @@ async function checkLayout(popup) {
   console.log('PASS 360 × 320 popup layout, list scrolling, keyboard focus and system color preferences');
 }
 
+async function checkStagingLock(worker) {
+  // Exercise a real Chrome file lock in this temporary extension profile.
+  const removed = await worker.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await root.getFileHandle(archiveFile, { create: true });
+    const writer = await file.createWritable();
+    const unlock = new Promise((resolve, reject) => {
+      setTimeout(() => writer.abort().then(resolve, reject), 120);
+    });
+    await Promise.all([removeArchiveFile(), unlock]);
+    try {
+      await root.getFileHandle(archiveFile);
+      return false;
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+      return true;
+    }
+  });
+  assert.ok(removed, 'staging ZIP should be removed after the writer unlocks');
+  console.log('PASS temporary ZIP cleanup after a real Chrome file lock');
+}
+
 async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   // Save only fictional fixtures in a fresh directory for this browser run.
   const fs = require('node:fs');
@@ -387,6 +410,12 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   }
   assert.equal(job.status, 'done', JSON.stringify(job.items.map(item => item.error)));
   assert.equal(job.completed, 4);
+  if (checksCleanup) {
+    assert.equal(await worker.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      return root.getFileHandle(archiveFile).then(() => 'present', error => error.name);
+    }), 'NotFoundError', 'no staging file should remain after a successful ZIP');
+  }
   // CDP's download override can substitute the blob UUID for the requested name.
   const files = fs.readdirSync(directory);
   assert.equal(files.length, 1);
@@ -492,6 +521,7 @@ async function run() {
     const dashboard = await openPopup('/my/courses.php');
     await checkDashboard(dashboard);
     await checkLayout(dashboard);
+    if (checksCleanup) await checkStagingLock(worker);
     if (flat) await checkArchive(cdp, worker, openPopup, dashboard, pdf);
     if (supportsMenus) {
       if (!flat) await dashboard.close();
