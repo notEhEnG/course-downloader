@@ -1,10 +1,9 @@
 'use strict';
 
-importScripts('../course.js');
+importScripts('../course.js', '../sites.js');
 
 const JOB_KEY = 'downloadJob';
-const ORIGIN = 'https://elearning.utm.my';
-const SESSION_ERROR = 'Session expired. Sign in to UTM eLearning and try again.';
+const SESSION_ERROR = 'Check your Moodle login. Files on another site are not supported.';
 const DOCUMENT_EXT = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z)$/i;
 const MIME_EXT = {
   'application/pdf': 'pdf',
@@ -54,7 +53,7 @@ function filenameFromUrl(url) {
 function chooseFilename(response, url, mime, item) {
   const header = parseContentDispositionFilename(response.headers.get('content-disposition') || '');
   const path = filenameFromUrl(url);
-  const name = header || path || item.filename || item.title || 'Document';
+  const name = header || (DOCUMENT_EXT.test(path) ? path : '') || item.filename || item.title || 'Document';
   const namedExt = [header, path, item.filename, item.title, '.' + item.fileType]
     .find(value => value && DOCUMENT_EXT.test(value))?.split('.').pop().toLowerCase();
   let ext = MIME_EXT[mime] || namedExt || (item.isPdf ? 'pdf' : '');
@@ -66,10 +65,6 @@ function chooseFilename(response, url, mime, item) {
   }
   // Reserve space for the extension even with long Moodle filenames.
   return CourseFolder.segment(name.replace(DOCUMENT_EXT, ''), 'Document', 90) + '.' + ext;
-}
-
-function isUTM(url) {
-  return url.protocol === 'https:' && url.origin === ORIGIN && !url.username && !url.password;
 }
 
 function isPluginFile(url) {
@@ -87,7 +82,7 @@ function extractEmbeddedFileUrl(html, base) {
     if (!src) continue;
     try {
       const url = new URL(src.replace(/&(?:amp|#38|#x26);/gi, '&'), base);
-      if (!isUTM(url) || !isPluginFile(url)) continue;
+      if (!MoodleSites.allowed(url, base.origin) || !isPluginFile(url)) continue;
       if (/\/(user\/icon|theme|course\/overviewfiles)\//i.test(url.searchParams.get('file') || url.pathname)) continue;
       if (DOCUMENT_EXT.test(filenameFromUrl(url))) return url;
     } catch {
@@ -97,18 +92,25 @@ function extractEmbeddedFileUrl(html, base) {
   throw new Error('No downloadable file found in this Moodle resource.');
 }
 
-async function resolveDownloadTarget(item, signal) {
+async function resolveDownloadTarget(item, signal, origin) {
   let url = new URL(item.url);
   const resource = /\/mod\/resource\/view\.php$/i.test(url.pathname);
-  if (!isUTM(url) || (!resource && !isPluginFile(url))) throw new Error('Invalid UTM resource link.');
+  if (!MoodleSites.allowed(url, origin) || (!resource && !isPluginFile(url))) throw new Error('Invalid Moodle resource link.');
+  if (!await MoodleSites.granted(origin)) throw new Error('Site access removed. Enable this portal to download.');
   if (resource) url.searchParams.set('redirect', '1');
 
   // Probe direct and embedded files too. Expired sessions can return login
   // HTML with HTTP 200 even for a URL ending in .pdf.
   for (let step = 0; step < 2; step++) {
-    const response = await fetch(url.href, { credentials: 'include', redirect: 'follow', signal });
+    let response;
+    try {
+      response = await fetch(url.href, { credentials: 'include', redirect: 'follow', signal });
+    } catch (err) {
+      if (signal.aborted) throw err;
+      throw new Error('Cannot reach this file. Check your login, connection and portal permissions.');
+    }
     const target = new URL(response.url);
-    if (!isUTM(target) || /\/login(?:\/|$)/i.test(target.pathname)) throw new Error(SESSION_ERROR);
+    if (!MoodleSites.downloadTarget(target, origin) || /\/login(?:\/|$)/i.test(target.pathname)) throw new Error(SESSION_ERROR);
     if (!response.ok) throw new Error('HTTP ' + response.status + ' while opening resource.');
     const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (mime !== 'text/html' && mime !== 'application/xhtml+xml') {
@@ -117,8 +119,11 @@ async function resolveDownloadTarget(item, signal) {
       }
       return { url: target.href, fileName: chooseFilename(response, target, mime, item) };
     }
+    if (target.origin !== origin) throw new Error(SESSION_ERROR);
     const html = await response.text();
-    if (/<form\b[^>]*\/login\/index\.php|<input\b[^>]*type\s*=\s*["']password/i.test(html)) {
+    const loginForm = /<form\b[^>]*\/login\/index\.php|<input\b[^>]*type\s*=\s*["']password/i.test(html);
+    const resourceWrapper = /<(?:object|iframe|embed)\b[^>]*pluginfile\.php|\bresourceworkaround\b/i.test(html);
+    if (/<body\b[^>]*\bid=["']page-login-index/i.test(html) || (loginForm && !resourceWrapper)) {
       throw new Error(SESSION_ERROR);
     }
     if (!resource || step > 0) break;
@@ -134,7 +139,7 @@ let probe = null;
 
 function enqueue(task) {
   const result = queue.then(task);
-  queue = result.catch(error => console.error('UTM download worker', error));
+  queue = result.catch(error => console.error('Course download worker', error.name));
   return result;
 }
 
@@ -168,7 +173,7 @@ async function checkDownload(job, item) {
   if (record?.state === 'in_progress') return;
   if (record?.state !== 'complete') {
     failItem(job, item, record?.error || 'Download interrupted or removed.');
-  } else if (/html/i.test(record.mime) || (record.finalUrl && !isUTM(new URL(record.finalUrl)))) {
+  } else if (/html/i.test(record.mime) || (record.finalUrl && !MoodleSites.downloadTarget(new URL(record.finalUrl), job.origin || MoodleSites.primary))) {
     failItem(job, item, SESSION_ERROR);
   } else {
     item.status = 'done';
@@ -191,7 +196,7 @@ async function advance(job) {
   const controller = new AbortController();
   probe = controller;
   const timeout = setTimeout(() => controller.abort(), 18000);
-  resolveDownloadTarget(item, controller.signal)
+  resolveDownloadTarget(item, controller.signal, job.origin || MoodleSites.primary)
     .then(target => ({ target }), error => ({ error }))
     .then(({ target, error }) => {
       clearTimeout(timeout);
@@ -278,10 +283,15 @@ async function handleMessage(message) {
   if (!Array.isArray(message.items) || !message.items.length) {
     return { ok: false, error: 'No files selected.' };
   }
+  if (!await MoodleSites.granted(message.origin) ||
+      message.items.some(item => !MoodleSites.allowed(new URL(item.url), message.origin))) {
+    return { ok: false, error: 'Select files from one enabled Moodle site.' };
+  }
   const batch = {
+    origin: message.origin,
     status: 'running',
     cancelled: false,
-    courseName: message.courseName || 'UTM_eLearning',
+    courseName: message.courseName || 'Course',
     courseKey: message.courseKey || '',
     folderName: CourseFolder.segment(message.folderName, CourseFolder.parse(message.courseName).folder),
     organizeByFolder: Boolean(message.organizeByFolder),

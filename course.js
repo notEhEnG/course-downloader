@@ -14,7 +14,7 @@ const CourseFolder = (() => {
     return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ? '_' + name : name;
   }
 
-  function parse(heading) {
+  function parse(heading, bilingual = true) {
     const text = String(heading || '').replace(/\s+/g, ' ').trim().replace(/^Course:\s*/i, '');
     // The number after the course code identifies the class section.
     const match = text.match(/^([a-z]{2,8}\s*\d{3,5}[a-z]?)(?:\s*[-–—]\s*(\d{1,3}[a-z]?))?(?=\s|:|[-–—]|$)/i);
@@ -24,7 +24,7 @@ const CourseFolder = (() => {
     // UTM usually places the English translation last. Balance nested
     // parentheses and keep short qualifiers like (II) with the title.
     let english = title;
-    if (title.endsWith(')')) {
+    if (bilingual && title.endsWith(')')) {
       let depth = 0;
       for (let i = title.length - 1; i >= 0; i--) {
         if (title[i] === ')') depth++;
@@ -35,8 +35,8 @@ const CourseFolder = (() => {
         }
       }
     }
-    const name = english || code || 'UTM eLearning';
-    const folder = segment(code && english ? code + ' - ' + english : name, 'UTM eLearning');
+    const name = english || code || 'Course';
+    const folder = segment(code && english ? code + ' - ' + english : name, 'Course');
     return { code, section, name, folder };
   }
 

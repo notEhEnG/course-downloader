@@ -1,0 +1,133 @@
+'use strict';
+
+// Offline tests. Run with node --test tests/portals.test.cjs from the repository root.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+const manifest = require('../manifest.json');
+const read = path => readFileSync(path, 'utf8');
+const utm = 'https://elearning.utm.my';
+const mmu = 'https://ebwise.mmu.edu.my';
+const qmul = 'https://qmplus.qmul.ac.uk';
+const bucket = 'https://qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com';
+
+function extension(granted = []) {
+  const listeners = { addListener() {} };
+  const chrome = {
+    runtime: { getManifest: () => manifest, onMessage: listeners },
+    downloads: { onChanged: listeners, onErased: listeners },
+    storage: { session: { get: async () => ({}) } },
+    permissions: { contains: async ({ origins }) => origins.every(item => granted.includes(item)) }
+  };
+  const env = vm.createContext({ chrome, URL, AbortController, importScripts() {} });
+  for (const file of ['sites.js', 'course.js', 'background/service-worker.js', 'popup/scanner.js']) {
+    vm.runInContext(read(file), env, { filename: file });
+  }
+  return { env, ...vm.runInContext('({MoodleSites, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };
+}
+
+test('UTM is the only default, portals are exact HTTPS hosts', async () => {
+  const { MoodleSites: sites } = extension([mmu + '/*']);
+  assert.deepEqual(manifest.host_permissions, [utm + '/*']);
+  assert(!manifest.permissions.includes('tabs'));
+  for (const origin of sites.optional) {
+    assert.match(origin, /^https:\/\/[a-z0-9.-]+$/);
+    assert(sites.allowed(new URL(origin)));
+  }
+  assert(await sites.granted(mmu));
+  assert(!await sites.granted(qmul));
+  assert(!sites.allowed(new URL(mmu + '.example.org')));
+  assert(!sites.allowed(new URL('http://ebwise.mmu.edu.my/')));
+  assert(!sites.allowed(new URL(mmu + ':8443/')));
+  assert(!sites.allowed(new URL('https://test@ebwise.mmu.edu.my/')));
+  assert(!sites.allowed(new URL(mmu), utm));
+});
+
+test('QMUL storage can only be a QMplus file destination', async () => {
+  const { MoodleSites: sites } = extension([qmul + '/*']);
+  const file = new URL(bucket + '/sample');
+  assert(!sites.optional.includes(bucket));
+  assert(!sites.allowed(file));
+  assert(!sites.downloadTarget(file, mmu));
+  assert(sites.downloadTarget(file, qmul));
+  assert(!sites.downloadTarget(new URL(bucket + '.example.org/'), qmul));
+  assert(!await sites.granted(qmul));
+  assert.equal(sites.permissions(mmu).origins.length, 1);
+  assert.equal(sites.permissions(qmul).origins.length, 2);
+});
+
+test('permission removal and mixed batches stop before any fetch', async () => {
+  const item = { url: mmu + '/mod/resource/view.php?id=7' };
+  await assert.rejects(extension().resolveDownloadTarget(item, null, mmu), /access removed/);
+  const { handleMessage } = extension([mmu + '/*', utm + '/*']);
+  const result = await handleMessage({ type: 'START_DOWNLOADS', origin: mmu,
+    items: [item, { url: utm + '/pluginfile.php/9/document.pdf' }] });
+  assert.equal(result.ok, false);
+});
+
+test('a login form, foreign wrapper, or foreign file response never becomes a download', async () => {
+  const { env, resolveDownloadTarget } = extension([mmu + '/*']);
+  const item = { url: mmu + '/mod/resource/view.php?id=7', title: 'Sample', isPdf: true };
+  const signal = new AbortController().signal;
+  for (const html of ['<form><input type="password"></form>',
+    '<iframe src="https://example.org/pluginfile.php/x.pdf"></iframe>']) {
+    env.fetch = async url => ({ url, ok: true, headers: new Headers({ 'content-type': 'text/html' }), text: () => html });
+    await assert.rejects(resolveDownloadTarget(item, signal, mmu), /login|No downloadable/);
+  }
+  env.fetch = async () => ({ url: utm + '/pluginfile.php/x.pdf', ok: true });
+  await assert.rejects(resolveDownloadTarget(item, signal, mmu), /login/);
+});
+
+test('opaque storage keys fall back to readable names and require binary content', async () => {
+  const { env, resolveDownloadTarget } = extension([qmul + '/*', bucket + '/*']);
+  const item = { url: qmul + '/mod/resource/view.php?id=8', title: 'Handout', isPdf: true };
+  const signal = new AbortController().signal;
+  const response = type => ({ url: bucket + '/opaque', ok: true, headers: new Headers({ 'content-type': type }) });
+  env.fetch = async () => response('application/pdf');
+  assert.equal((await resolveDownloadTarget(item, signal, qmul)).fileName, 'Handout.pdf');
+  env.fetch = async () => response('text/html');
+  await assert.rejects(resolveDownloadTarget(item, signal, qmul), /login/);
+});
+
+test('same course IDs at different portals have separate keys and preserve qualifiers', async () => {
+  const { env, scanMoodlePageInTab, CourseFolder } = extension();
+  env.document = { title: 'Sample', querySelector: () => null, querySelectorAll: () => [] };
+  for (const host of [utm, mmu]) {
+    env.location = new URL(host + '/course/view.php?id=3');
+    const result = await scanMoodlePageInTab(host);
+    assert.equal(result.courseKey, (host === utm ? '' : host) + '/course/view.php?id=3');
+  }
+  assert.equal(await scanMoodlePageInTab(utm), null);
+  assert.equal(CourseFolder.parse('DEMO1234-01 Design (Workshop)', false).folder, 'DEMO1234 - Design (Workshop)');
+  assert.equal(CourseFolder.parse('DEMO1234-01 REKA BENTUK (DESIGN)').folder, 'DEMO1234 - DESIGN');
+});
+
+test('an unavailable dashboard course stays in its own portal namespace', async () => {
+  const { env, scanMoodlePageInTab } = extension();
+  env.location = new URL(mmu + '/my/courses.php');
+  const link = { href: mmu + '/course/view.php?id=3', title: 'Example', closest: () => null };
+  env.document = { querySelector: () => null, querySelectorAll: () => [link] };
+  env.AbortSignal = AbortSignal;
+  env.fetch = async () => ({ ok: false });
+  const { courses } = await scanMoodlePageInTab(mmu);
+  assert(courses[0].unavailable);
+  assert.equal(courses[0].courseKey, mmu + '/course/view.php?id=3');
+});
+
+test('a guest course and wrapper may contain a separate login widget', async () => {
+  const { env, scanMoodlePageInTab, resolveDownloadTarget } = extension([mmu + '/*']);
+  env.location = new URL(mmu + '/course/view.php?id=3');
+  env.document = { title: 'Example', querySelector: s => /form input|\.course-content/.test(s) ? {} : null,
+    querySelectorAll: () => [] };
+  const result = await scanMoodlePageInTab(mmu);
+  assert.equal(result.courseName, 'Example');
+  const link = mmu + '/pluginfile.php/1/public.pdf';
+  env.fetch = async url => url === link
+    ? { url, ok: true, headers: new Headers({ 'content-type': 'application/pdf' }) }
+    : { url, ok: true, headers: new Headers({ 'content-type': 'text/html' }),
+        text: () => '<input type="password"><object data="' + link + '"></object>' };
+  const target = await resolveDownloadTarget({ url: mmu + '/mod/resource/view.php?id=1', isPdf: true },
+    new AbortController().signal, mmu);
+  assert.equal(target.url, link);
+});

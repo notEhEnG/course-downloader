@@ -1,16 +1,16 @@
 # Privacy and permissions
 
-**UTM eLearning PDF Downloader · v1.2.0 · 20 December 2026**
+**Course Downloader for Moodle · 1.3 preview · 20 December 2026**
 
-**The developer does not receive your password, matric number, student ID, login cookies, course list or downloads through this extension.** There is no developer account, backend, analytics tracker or crash reporting service in this version. You sign in directly with UTM. If the extension ever appears to ask for a password or student ID, stop and check where you installed it from.
+**The developer does not receive your password, matric number, student ID, login cookies, course list or downloads through this extension.** There is no developer account, backend, analytics tracker or crash reporting service in this version. You sign in directly with your institution. If the extension ever appears to ask for a password or student ID, stop and check where you installed it from.
 
 ## What happens when you use it
 
-1. When you open the popup or rescan, it checks whether the active tab is on `https://elearning.utm.my`. It looks for course headings, section names, resource links and file types. It does not read password values or collect identifiers from sign-in fields.
-2. On **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. UTM may record course views and file requests under your account.
+1. When you open the popup or rescan, it checks whether the active tab is on an enabled portal. It looks for course headings, section names, resource links and file types. It does not read password values or collect identifiers from sign-in fields.
+2. On **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
 3. When you download, the extension checks the resource response, follows redirects and looks for the actual file. It checks for sign-in pages so it can report an expired session. The browser handles authentication and saves the selected files. The extension has no permission to read the browser's cookie store.
 
-The extension does not make you anonymous to UTM. University sign-in services, your network and browser policies still apply. A name or student number that is already part of a course title, link or filename may appear in the popup, local folders or download history.
+The extension does not make you anonymous to your university. University sign-in services, your network and browser policies still apply. A name or student number already included in course content, links or filenames may appear locally. Portals can redirect requests to sign-in and storage providers. Those services may receive requests before the extension checks the final address. Keep download links private, including temporary signed links.
 
 ## Where information stays
 
@@ -27,11 +27,13 @@ The extension uses local and session storage. It does not use browser sync stora
 | Permission | Purpose |
 | --- | --- |
 | `https://elearning.utm.my/*` | Read UTM course pages and resolve UTM resource links. |
+| Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. |
+| Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |
 | `scripting` | Run the page scanner when you open the popup or rescan. |
 | `downloads` | Start downloads, track completion, cancel a batch and reveal a saved file. This browser permission is broad. The extension checks download IDs against its active batch. |
 | `storage` | Keep preferences and let a batch continue when the popup closes. |
 
-You can inspect the [manifest](manifest.json), [scanner](popup/scanner.js), [popup](popup/popup.js) and [download worker](background/service-worker.js). Chrome documents [extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [download permissions](https://developer.chrome.com/docs/extensions/reference/api/downloads).
+You can inspect the [manifest](manifest.json), [site rules](sites.js), [scanner](popup/scanner.js), [popup](popup/popup.js) and [download worker](background/service-worker.js). Chrome documents [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [download permissions](https://developer.chrome.com/docs/extensions/reference/api/downloads). To withdraw access, use the extension's site access controls or remove the preview.
 
 ## When asking for help
 
@@ -39,4 +41,4 @@ For ordinary problems, see [Support](SUPPORT.md). For a possible exposure of pri
 
 GitHub issues are public. A developer or anyone else can see information you choose to post there. Share only your browser version, the steps that failed and a redacted error message. Remove names, email addresses, matric numbers, course lists, file paths and private links from screenshots. Never share passwords, login codes, cookies or session tokens.
 
-This is an independent student tool with no official UTM affiliation. Use it only for materials you are permitted to access and save. Follow your course rules and respect the authors' rights. Downloading a file does not grant permission to redistribute it.
+This independent tool is unaffiliated with Moodle and the listed universities. Use it only for materials you are permitted to access and save. Follow your course rules and respect the authors' rights. Downloading a file does not grant permission to redistribute it.

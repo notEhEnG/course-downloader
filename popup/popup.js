@@ -18,6 +18,36 @@ let job = null;
 let error = '';
 let pending = false;
 let overviewUrl = '';
+let site = null;
+const portal = $('#portal');
+for (const origin of MoodleSites.optional) {
+  portal.add(new Option(new URL(origin).hostname, origin));
+}
+portal.onchange = () => {
+  $('#connect').disabled = !portal.value;
+  const storage = MoodleSites.permissions(portal.value).origins[1];
+  $('#access-note').textContent = storage ?
+    'QMplus also needs its file storage host ' + new URL(storage).hostname + '. Both appear in the browser prompt.' :
+    'This enables only the selected portal. Manage access in your browser’s extension settings.';
+};
+$('#connect').onclick = async () => {
+  const origin = portal.value;
+  if (!MoodleSites.optional.includes(origin)) return;
+  $('#connect').disabled = true;
+  try {
+    const approved = await chrome.permissions.request(MoodleSites.permissions(origin));
+    if (approved) {
+      $('#access-note').textContent = 'Site enabled. Open a course on ' + new URL(origin).hostname + ' and click the extension again.';
+      await scan();
+    } else {
+      $('#access-note').textContent = 'Site access was declined. No course scan started.';
+    }
+  } catch {
+    $('#access-note').textContent = 'Could not enable this site. Check your browser’s extension settings.';
+  } finally {
+    $('#connect').disabled = false;
+  }
+};
 
 function running() { return job?.status === 'running'; }
 function thisCourse() { return job && course && job.courseKey === course.courseKey; }
@@ -208,7 +238,7 @@ function updateProgress() {
   const done = job.completed + job.failed;
   $('#progress').max = job.total;
   $('#progress').value = done;
-  const other = thisCourse() ? '' : ' · ' + job.courseName;
+  const other = thisCourse() ? '' : ' · another course';
   const prefix = job.status === 'cancelled' ? 'Cancelled · ' : '';
   $('#status').textContent = running() ?
     'Downloading ' + Math.min(done + 1, job.total) + ' of ' + job.total + other :
@@ -240,10 +270,12 @@ function showEmpty(title, detail) {
   $('#empty').hidden = false;
   $('#empty-title').textContent = title;
   $('#empty-detail').textContent = detail;
+  $('#site-picker').hidden = !!site;
+  $('#open-utm').hidden = !!site && !overviewUrl;
   $('#open-utm').textContent = overviewUrl ? 'Open My courses' : 'Open UTM eLearning';
-  $('#course-code').textContent = 'UTM eLearning';
+  $('#course-code').textContent = site?.hostname || 'Moodle preview';
   $('#section').textContent = '';
-  $('#course-name').textContent = 'PDF Downloader';
+  $('#course-name').textContent = 'Course Downloader';
   $('#course-name').title = '';
   update();
 }
@@ -264,7 +296,7 @@ async function prepareOverview(payload) {
   const prefs = await chrome.storage.local.get(payload.courses.map(c => 'folder:' + c.courseKey));
   const used = new Set();
   for (const entry of payload.courses) {
-    const info = CourseFolder.parse(entry.courseName);
+    const info = CourseFolder.parse(entry.courseName, site.origin === MoodleSites.primary);
     const base = prefs['folder:' + entry.courseKey]?.name || info.folder;
     let name = base;
     let suffix = 2;
@@ -284,20 +316,32 @@ let scanning = false;
 async function scan() {
   scanning = true;
   overviewUrl = '';
+  site = null;
   update();
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.url || new URL(tab.url).origin !== 'https://elearning.utm.my') {
-      showEmpty('Open a UTM course', 'Go to a course on elearning.utm.my, then open the downloader again.');
+    const url = tab?.url && new URL(tab.url);
+    if (!url || !MoodleSites.allowed(url) || !await MoodleSites.granted(url.origin)) {
+      showEmpty('Open a course or enable a site', 'UTM eLearning is already enabled. For another portal, choose its exact address below. Sign in only on your institution’s site.');
       return;
     }
+    site = url;
     if (/\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(new URL(tab.url).pathname)) {
       $('#course-name').textContent = 'Checking courses for files…';
     }
     const [injection] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: scanMoodlePageInTab
+      target: { tabId: tab.id }, func: scanMoodlePageInTab, args: [site.origin]
     });
     const payload = injection?.result;
+    if (payload?.login) {
+      showEmpty('Sign in on the portal', 'After signing in, open a course or My courses and rescan. This extension never asks for your password or student ID.');
+      return;
+    }
+    if (payload?.landing || payload?.unsupported) {
+      overviewUrl = payload.overviewUrl || '';
+      showEmpty('Open a Moodle course', 'Use My courses or open an individual course. Public recommendations and sign-in pages are skipped.');
+      return;
+    }
     if (payload?.courses) {
       overviewUrl = payload.overviewUrl;
       await prepareOverview(payload);
@@ -315,15 +359,16 @@ async function scan() {
     }
     const { picks } = await chrome.storage.session.get('picks');
     const preferenceKey = 'folder:' + payload.courseKey;
-    const prefs = await chrome.storage.local.get({ organizeByFolder: true, includeOtherFiles: false, [preferenceKey]: {} });
+    const filterKey = site.origin === MoodleSites.primary ? 'includeOtherFiles' : 'includeOtherFiles:' + site.origin;
+    const prefs = await chrome.storage.local.get({ organizeByFolder: true, [filterKey]: false, [preferenceKey]: {} });
     if (course?.courseKey !== payload.courseKey) {
       collapsed.clear();
       search.value = '';
       type.replaceChildren();
     }
-    const info = CourseFolder.parse(payload.courseName);
+    const info = CourseFolder.parse(payload.courseName, site.origin === MoodleSites.primary);
     const custom = prefs[preferenceKey];
-    course = { ...payload, preferenceKey, defaultName: info.folder,
+    course = { ...payload, origin: site.origin, filterKey, preferenceKey, defaultName: info.folder,
       folderName: custom.name || info.folder, organizeByFolder: custom.group ?? prefs.organizeByFolder };
     if (course.courses) {
       for (const entry of course.courses) collapsed.add(entry.folderName);
@@ -333,8 +378,8 @@ async function scan() {
     for (const item of course.items) {
       if (saved ? saved.has(item.id) : item.isPdf) selected.add(item.id);
     }
-    setupTypes(prefs.includeOtherFiles);
-    $('#course-code').textContent = info.code || 'UTM eLearning';
+    setupTypes(prefs[filterKey]);
+    $('#course-code').textContent = info.code || site.hostname;
     $('#section').textContent = info.section ? 'Section ' + info.section : '';
     $('#course-name').textContent = info.name;
     $('#course-name').title = course.courseName;
@@ -352,7 +397,7 @@ async function scan() {
     $('main').hidden = false;
     renderList();
   } catch (err) {
-    showEmpty('Could not scan this page', err.message || 'Reload the course and rescan.');
+    showEmpty('Could not scan this page', 'Check site access and reload the course before rescanning.');
   } finally {
     scanning = false;
     update();
@@ -361,7 +406,7 @@ async function scan() {
 
 search.oninput = renderList;
 type.onchange = () => {
-  chrome.storage.local.set({ includeOtherFiles: type.value !== 'PDF' });
+  chrome.storage.local.set({ [course.filterKey]: type.value !== 'PDF' });
   renderList();
 };
 $('#reset').onclick = () => {
@@ -440,7 +485,7 @@ $('#dismiss').onclick = () => {
 };
 $('#cancel').onclick = () => command({ type: 'CANCEL_DOWNLOADS' });
 $('#download').onclick = () => command({
-  type: 'START_DOWNLOADS', courseName: course.courseName, courseKey: course.courseKey,
+  type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
   folderName: course.folderName, organizeByFolder: course.organizeByFolder, items: chosen()
 });
 $('#retry').onclick = () => {
@@ -451,7 +496,7 @@ $('#retry').onclick = () => {
     update();
     return;
   }
-  command({ type: 'START_DOWNLOADS', courseName: course.courseName, courseKey: course.courseKey,
+  command({ type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
     folderName: job.folderName || course.folderName, organizeByFolder: job.organizeByFolder, items });
 };
 chrome.runtime.onMessage.addListener(message => {

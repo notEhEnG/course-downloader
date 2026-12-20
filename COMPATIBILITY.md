@@ -1,0 +1,39 @@
+# Moodle preview coverage
+
+Checked 20 December 2026. This page describes the **moodle-preview** branch, identified as **1.3 preview 1** (internal version 1.2.90). The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+
+## What was actually tested
+
+| Portal | Evidence | Limit |
+| --- | --- | --- |
+| [UTM eLearning](https://elearning.utm.my/) | The stable extension scanned a signed-in dashboard and saved a real PDF. The preview passed a simulated multi-course batch. | The preview has not repeated the signed-in UTM test. |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | The public portal identifies Moodle. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). The scanner skipped announcements. A simulated MMU batch saved six files in four course folders. | No access to a private MMU course. Legacy MMLS is outside this preview. |
+| [UM SPeCTRUM](https://spectrum.um.edu.my/) | Public homepage opened. Recommended courses were skipped. | Enrolments and downloads unverified. |
+| [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
+| [UPM PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Public Diploma portal opened. | Only the listed Learning Hub host is included. Private courses unverified. |
+| [UKM UKMFolio](https://ukmfolio.ukm.my/) | The public address redirected to [UKMFolio v2](https://ukmfoliov2.ukm.my/). Select the final hostname. | Enrolments and downloads unverified. |
+| [Monash Moodle](https://learning.monash.edu/) | The portal redirected to university sign-in. The sign-in provider was outside the site list. | No sign-in attempted. Courses unverified. |
+| [Mount Orange University](https://school.moodledemo.net/) | Moodle's public demo homepage opened. | No demo account used. |
+| [Queen Mary University of London, QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | A public guest course exposed 30 resources, including 24 labelled as PDFs. One guest PDF downloaded successfully and passed header and end-marker checks. | One public file, not a signed-in course batch. |
+| [Guildhall School of Music & Drama](https://moodle.gsmd.ac.uk/course/view.php?id=429) | The guest course yielded seven unique resources under **All files**. | No files downloaded. |
+
+The preview tests used Chrome 159 on Windows with isolated profiles. For public web checks, the test manifest predeclared the listed permissions. The distributed preview instead requests each optional portal on demand. The picker and simulated denial were checked separately. **Native permission acceptance and private non-UTM accounts remain unverified.** Edge 159 was used for a simulated UTM batch. Other browsers are unverified.
+
+## What a Moodle site needs
+
+The scanner reads links and labels in rendered HTML. A matching Moodle version, an XML feed or a familiar login screen cannot guarantee compatibility. The extension looks for these features.
+
+- A **My courses** page or course overview block with ordinary course links. Only cards loaded on that page are considered.
+- Standard course, section, file, folder or page views with Moodle resource links or direct `pluginfile.php` documents. Hidden sections can work if their links already exist in the HTML. Open separately loaded folders or sections and rescan.
+- A file response from the enabled site. Some institutions use external storage or a separate document viewer. The preview recognizes one specific QMplus storage host for file responses. It does not scan the storage host as a course site.
+
+When a site changes theme or uses a custom viewer, check **All files** before reporting missing resources. Do not submit login details, personal identifiers, private links, page dumps or course files. See [how to report a compatibility problem](CONTRIBUTING.md).
+
+## Rechecking
+
+1. Run `node --test tests/portals.test.cjs` with Node 20 or newer for offline site, storage, session and folder checks. No packages are required. Students do not need Node to install the extension.
+2. Load the extracted preview in a separate browser profile. Confirm only UTM is initially enabled. Pick the exact portal and review the browser permission prompt.
+3. Use your own permitted course or a public guest example. Compare the selection list to the visible resources, then try one small file. Verify its content and folder before using batches.
+4. On a dashboard, check that unrelated recommendations are skipped, individual course selections work, and a failed course does not suppress other courses. Confirm that the selected portal can be disabled through the browser.
+
+These universities and Moodle do not sponsor or certify the extension. See [permissions and privacy](PRIVACY.md) and [acceptable use](SUPPORT.md).

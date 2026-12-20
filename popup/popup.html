@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>UTM eLearning PDF Downloader</title>
+  <title>Course Downloader for Moodle</title>
   <link rel="stylesheet" href="popup.css">
   <script src="../course.js" defer></script>
+  <script src="../sites.js" defer></script>
   <script src="scanner.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body>
   <header>
-    <img src="../icons/icon-128.png" alt="UTM eLearning PDF Downloader" width="36" height="36">
+    <img src="../icons/icon-128.png" alt="Course Downloader" width="36" height="36">
     <div class="heading">
-      <p id="course-meta"><strong id="course-code">UTM eLearning</strong><span id="section"></span></p>
+      <p id="course-meta"><strong id="course-code">Course Downloader</strong><span id="section"></span></p>
       <h1 id="course-name">Scanning current page…</h1>
     </div>
       <button id="downloads" title="Open Chrome Downloads" aria-label="Open Chrome Downloads">Downloads
@@ -28,6 +29,12 @@
   <section id="empty" class="message" hidden>
     <h2 id="empty-title"></h2>
     <p id="empty-detail"></p>
+    <div id="site-picker" hidden>
+      <label for="portal">Allow access to one Moodle site</label>
+      <select id="portal"><option value="">Choose a site…</option></select>
+      <button id="connect" disabled>Allow site</button>
+      <p id="access-note" role="status">Other sites stay unchanged. Manage access in your browser’s extension settings.</p>
+    </div>
     <button id="open-utm">Open UTM eLearning</button>
   </section>
 
