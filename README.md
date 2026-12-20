@@ -3,7 +3,7 @@
 <p align="center">Download notes from one course or a whole semester. Keep them organized by course and week.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/archive/refs/heads/main.zip"><strong>⬇️ Download 1.3 Preview 2</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.3/course-downloader-1.3.0-preview.3.zip"><strong>⬇️ Download 1.3 Preview 3</strong></a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
   &nbsp; · &nbsp; <a href="https://github.com/notEhEnG/course-downloader/releases">Releases</a>
@@ -17,7 +17,7 @@
 
 ## Install
 
-1. **[Download the ZIP](https://github.com/notEhEnG/course-downloader/archive/refs/heads/main.zip)** and extract it. Keep the folder containing `manifest.json` in Documents.
+1. **[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.3/course-downloader-1.3.0-preview.3.zip)** and extract it. Keep the folder containing `manifest.json` in Documents.
 2. **Open your desktop browser’s extensions page** using the address or menu below.
 
    | Browser | Address or menu |
@@ -36,7 +36,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 ## 📚 Download course files
 
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
-2. Click the extension. It detects your portal. If prompted, verify the domain and click **Allow site**.
+2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
 3. Select courses or individual files. PDFs start selected. For slides and documents, choose **All files** and tick the extra files.
 4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). Check the file count and click **Download**.
 
@@ -54,7 +54,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 | MMU · [eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Portal detected |
 | UM · [SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Homepage only |
 | USM · [eLearn](https://elearning.usm.my/sidang2627/) | Folder | Homepage only |
-| UPM · [PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Folder | Homepage only |
+| UPM · [PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on `learninghub.upm.edu.my` only |
 | UKM · [UKMFolio](https://ukmfoliov2.ukm.my/) | Folder | Homepage only |
 | Monash · [Moodle](https://learning.monash.edu/) | Folder | Sign-in page only |
 | Mount Orange · [Demo](https://school.moodledemo.net/) | Folder | Homepage only |

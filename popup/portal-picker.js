@@ -1,0 +1,217 @@
+'use strict';
+
+// These are display labels only. The manifest determines which sites exist.
+const PortalPicker = (() => {
+  const labels = {
+    'elearning.utm.my': ['UTM', 'Universiti Teknologi Malaysia', 'eLearning'],
+    'ebwise.mmu.edu.my': ['MMU', 'Multimedia University', 'eBwise'],
+    'spectrum.um.edu.my': ['UM', 'Universiti Malaya', 'SPeCTRUM'],
+    'learninghub.upm.edu.my': ['UPM', 'Universiti Putra Malaysia', 'PutraBLAST'],
+    'elearning.usm.my': ['USM', 'Universiti Sains Malaysia', 'eLearn'],
+    'ukmfoliov2.ukm.my': ['UKM', 'Universiti Kebangsaan Malaysia', 'UKMFolio'],
+    'learning.monash.edu': ['Monash', 'Monash University', 'Moodle'],
+    'school.moodledemo.net': ['Demo', 'Mount Orange University', 'Moodle demo'],
+    'qmplus.qmul.ac.uk': ['QMUL', 'Queen Mary University of London', 'QMplus'],
+    'moodle.gsmd.ac.uk': ['GSMD', 'Guildhall School of Music & Drama', 'Moodle']
+  };
+
+  function sites() {
+    return [MoodleSites.primary, ...MoodleSites.optional].filter(Boolean).map(origin => {
+      const host = new URL(origin).hostname;
+      const [code, name, portal] = labels[host] || ['LMS', host, 'Moodle'];
+      const home = origin + (host === 'learninghub.upm.edu.my' ? '/hub2/PutraBLAST.html' : '/');
+      return { origin, host, code, name, portal, home };
+    });
+  }
+
+  function search(entries, query) {
+    const input = query.toLowerCase().trim();
+    if (input.startsWith('https://')) {
+      // A pasted course link may contain private parameters. Only match its host.
+      const url = MoodleSites.detect(input);
+      return url ? entries.filter(entry => entry.origin === url.origin) : [];
+    }
+    const terms = input.split(/\s+/);
+    return entries.filter(({ code, name, portal, host }) => {
+      const keywords = [code, name, portal, host].join(' ').toLowerCase();
+      return terms.every(term => keywords.includes(term));
+    });
+  }
+
+  function mount(root, scan) {
+    const get = id => root.querySelector('#' + id);
+    const field = get('portal');
+    const menu = get('site-menu');
+    const choice = get('site-choice');
+    const options = get('portal-list');
+    const note = get('access-note');
+    const action = get('connect');
+    const entries = sites();
+    let matches = [];
+    let enabled = new Set();
+    let selected = null;
+    let detected = null;
+    let active = -1;
+    let revision = 0;
+
+    // Match the search control used in the course view.
+    field.before(document.querySelector('.search svg').cloneNode(true));
+    choice.append(document.querySelector('.types svg').cloneNode(true));
+
+    function label(entry) {
+      const info = document.querySelector('#portal-label').content.firstElementChild.cloneNode(true);
+      info.querySelector('.portal-code').textContent = entry.code;
+      info.querySelector('strong').textContent = entry.name;
+      info.querySelector('.portal-address').textContent = entry.portal + ' · ' + entry.host;
+      return info;
+    }
+
+    function highlight(index) {
+      options.children[active]?.classList.remove('active');
+      active = index;
+      const item = options.children[index];
+      if (!item) {
+        field.removeAttribute('aria-activedescendant');
+        return;
+      }
+      item.classList.add('active');
+      field.setAttribute('aria-activedescendant', item.id);
+      item.scrollIntoView({ block: 'nearest' });
+    }
+
+    function render() {
+      matches = search(entries, field.value);
+      get('clear-portal').hidden = !field.value;
+      get('portal-missing').hidden = matches.length !== 0;
+      get('site-count').textContent = matches.length + (matches.length === 1 ? ' site' : ' sites');
+      options.replaceChildren(...matches.map((entry, index) => {
+        const item = document.createElement('div');
+        item.id = 'portal-option-' + index;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(entry === selected));
+        item.append(label(entry));
+        if (enabled.has(entry.origin) || entry === detected) {
+          const status = document.createElement('span');
+          status.className = 'portal-status';
+          status.textContent = enabled.has(entry.origin) ? 'Enabled' : 'Detected';
+          item.append(status);
+        }
+        item.onmousedown = event => event.preventDefault();
+        item.onclick = () => choose(entry);
+        return item;
+      }));
+      options.scrollTop = 0;
+      highlight(field.value.trim() && matches.length ? 0 : matches.indexOf(selected));
+    }
+
+    function expand(focus = true) {
+      get('site-title').textContent = 'Choose a Moodle site';
+      get('return-site').hidden = !selected;
+      choice.hidden = action.hidden = true;
+      menu.hidden = false;
+      field.setAttribute('aria-expanded', 'true');
+      field.value = '';
+      note.textContent = 'Scroll or search, then select your university to review access.';
+      render();
+      if (focus) field.focus();
+    }
+
+    function choose(entry, focus = true) {
+      selected = entry;
+      const allowed = enabled.has(entry.origin);
+      const storage = MoodleSites.permissions(entry.origin).origins[1];
+      menu.hidden = true;
+      get('return-site').hidden = true;
+      field.setAttribute('aria-expanded', 'false');
+      field.removeAttribute('aria-activedescendant');
+      choice.hidden = action.hidden = false;
+      get('site-title').textContent = entry === detected ? 'Moodle portal detected' : 'Selected Moodle site';
+      get('site-count').textContent = allowed ? 'Enabled' : '';
+      get('chosen-site').replaceChildren(label(entry));
+      action.textContent = allowed ? 'Open ' + entry.portal : 'Allow site';
+      if (entry.code === 'UPM') {
+        note.textContent = 'Only courses on learninghub.upm.edu.my are supported. Other PutraBLAST sites use separate domains.';
+      } else if (allowed) {
+        note.textContent = 'Open your course, then click the downloader to scan it.';
+      } else if (storage) {
+        note.textContent = 'QMplus also needs access to ' + new URL(storage).hostname + ' for course files.';
+      } else {
+        note.textContent = 'Allow the extension to read course pages and download files on this site.';
+      }
+      if (focus) choice.focus({ preventScroll: true });
+    }
+
+    choice.onclick = () => expand();
+    get('return-site').onclick = () => choose(selected);
+    field.oninput = render;
+    get('clear-portal').onclick = () => {
+      field.value = '';
+      field.focus();
+      render();
+    };
+    field.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') {
+        if (field.value) get('clear-portal').click();
+        else if (selected) choose(selected);
+        else return;
+      } else if (event.key === 'Enter' && matches[active]) {
+        choose(matches[active]);
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (matches.length) {
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          const next = active < 0 && step < 0 ? matches.length - 1 : active + step;
+          highlight(Math.max(0, Math.min(matches.length - 1, next)));
+        }
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    action.onclick = async () => {
+      if (!selected || action.disabled) return;
+      const entry = selected;
+      const current = revision;
+      action.disabled = choice.disabled = true;
+      try {
+        if (enabled.has(entry.origin)) {
+          await chrome.tabs.create({ url: entry.home });
+          return;
+        }
+        if (!MoodleSites.optional.includes(entry.origin)) {
+          note.textContent = 'Review access to this site in your browser’s extension settings.';
+          return;
+        }
+        // Keep the browser prompt tied directly to the user's button click.
+        const approved = await chrome.permissions.request(MoodleSites.permissions(entry.origin));
+        if (current !== revision) return;
+        if (!approved) {
+          note.textContent = 'Site access declined. No course scan started.';
+        } else if (entry === detected) {
+          await scan();
+        } else {
+          enabled.add(entry.origin);
+          choose(entry, false);
+        }
+      } catch {
+        if (current === revision) note.textContent = 'Check site access in your browser’s extension settings and try again.';
+      } finally {
+        action.disabled = choice.disabled = false;
+      }
+    };
+
+    return async function present(origin) {
+      const current = ++revision;
+      const grants = await chrome.permissions.getAll();
+      if (revision !== current) return;
+      enabled = new Set(entries.filter(entry =>
+        MoodleSites.permissions(entry.origin).origins.every(pattern => grants.origins?.includes(pattern))
+      ).map(entry => entry.origin));
+      selected = detected = entries.find(entry => entry.origin === origin) || null;
+      if (detected) choose(detected, false);
+      else expand(false);
+    };
+  }
+
+  return { sites, search, mount };
+})();

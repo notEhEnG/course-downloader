@@ -19,37 +19,8 @@ let error = '';
 let pending = false;
 let overviewUrl = '';
 let site = null;
-const portal = $('#portal');
-for (const origin of MoodleSites.optional) {
-  portal.add(new Option(new URL(origin).hostname, origin));
-}
-function updatePortal() {
-  $('#connect').disabled = !portal.value;
-  const storage = MoodleSites.permissions(portal.value).origins[1];
-  $('#access-note').textContent = storage ?
-    'QMplus also needs its file storage host ' + new URL(storage).hostname + '. Both appear in the browser prompt.' :
-    'This enables only the selected portal. Manage access in your browser’s extension settings.';
-}
-portal.onchange = updatePortal;
+const showPicker = PortalPicker.mount($('#site-picker'), scan);
 $('#reload-extension').onclick = () => chrome.runtime.reload();
-$('#connect').onclick = async () => {
-  const origin = portal.value;
-  if (!MoodleSites.optional.includes(origin)) return;
-  $('#connect').disabled = true;
-  try {
-    const approved = await chrome.permissions.request(MoodleSites.permissions(origin));
-    if (approved) {
-      $('#access-note').textContent = 'Site enabled. Open a course on ' + new URL(origin).hostname + ' and click the extension again.';
-      await scan();
-    } else {
-      $('#access-note').textContent = 'Site access was declined. No course scan started.';
-    }
-  } catch {
-    $('#access-note').textContent = 'Could not enable this site. Check your browser’s extension settings.';
-  } finally {
-    $('#connect').disabled = false;
-  }
-};
 
 function running() { return job?.status === 'running'; }
 function thisCourse() { return job && course && job.courseKey === course.courseKey; }
@@ -274,9 +245,10 @@ function showEmpty(title, detail) {
   $('#empty-title').textContent = title;
   $('#empty-detail').textContent = detail;
   $('#reload-extension').hidden = !MoodleSites.needsReload;
-  $('#site-picker').hidden = !!site || MoodleSites.needsReload;
-  $('#open-utm').hidden = MoodleSites.needsReload || (!!site && !overviewUrl);
-  $('#open-utm').textContent = overviewUrl ? 'Open My courses' : 'Open UTM eLearning';
+  $('#site-picker').hidden = !!title;
+  $('#empty-title').hidden = $('#empty-detail').hidden = !title;
+  $('#open-utm').hidden = !overviewUrl;
+  $('#open-utm').textContent = 'Open My courses';
   $('#course-code').textContent = site?.hostname || 'Moodle preview';
   $('#section').textContent = '';
   $('#course-name').textContent = 'Course Downloader';
@@ -330,9 +302,9 @@ async function scan() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = MoodleSites.detect(tab?.url);
     if (!url) {
-      portal.value = '';
-      updatePortal();
-      showEmpty('Open your Moodle portal', 'Click the downloader on a supported course or My courses page to detect the site. You can also choose a portal below.');
+      await showPicker();
+      showEmpty('', '');
+      $('#portal').focus({ preventScroll: true });
       return;
     }
     if (!await MoodleSites.granted(url.origin)) {
@@ -341,10 +313,8 @@ async function scan() {
         showEmpty('Check site access', 'Allow access to ' + url.hostname + ' in the browser’s extension settings, then rescan.');
         return;
       }
-      portal.value = url.origin;
-      updatePortal();
-      showEmpty('Moodle portal detected', 'Confirm the address below to scan courses and download files from this site.');
-      $('#open-utm').hidden = true;
+      await showPicker(url.origin);
+      showEmpty('', '');
       return;
     }
     site = url;

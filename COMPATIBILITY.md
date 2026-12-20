@@ -1,6 +1,6 @@
 # Moodle preview coverage
 
-Checked 20 December 2026. The portal coverage below comes from [1.3 Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1). Preview 2 on main (internal version 1.2.91) adds automatic portal selection and waits up to five seconds for delayed dashboard cards. Its offline tests cover missing manifest fields, exact host matching and late course cards. The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+Checked 20 December 2026. **1.3 Preview 3** (internal version 1.2.92) adds a searchable picker for the same ten portals. Automatic detection and delayed dashboard checks were introduced in Preview 2. The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
 
@@ -14,7 +14,7 @@ All ten listed portals passed the same local folder scan. It used sample HTML wi
 | [MMU eBwise](https://ebwise.mmu.edu.my/) | Preview 2 detected the public portal from a toolbar click and preselected its domain before permission was granted. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | No access to a private MMU course. Legacy MMLS is outside this preview. |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | Public homepage opened. Recommended courses were skipped. | Enrolments and downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
-| [UPM PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Public Diploma portal opened. | Only the listed Learning Hub host is included. Private courses unverified. |
+| [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Opened the public programme chooser and [Diploma portal](https://learninghub.upm.edu.my/blastdip/). Search for UPM, PutraBLAST or Universiti Putra Malaysia. | Only `learninghub.upm.edu.my` is enabled on request. Separate On Campus and Foundation hosts are outside this preview. Private courses unverified. |
 | [UKM UKMFolio](https://ukmfolio.ukm.my/) | The public address redirected to [UKMFolio v2](https://ukmfoliov2.ukm.my/). Select the final hostname. | Enrolments and downloads unverified. |
 | [Monash Moodle](https://learning.monash.edu/) | The portal redirected to university sign-in. The sign-in provider was outside the site list. | No sign-in attempted. Courses unverified. |
 | [Mount Orange University](https://school.moodledemo.net/) | Moodle's public demo homepage opened. | No demo account used. |

@@ -21,11 +21,45 @@ function extension(granted = [], config = manifest) {
     permissions: { getAll: async () => ({ origins: granted }) }
   };
   const env = vm.createContext({ chrome, URL, AbortController, importScripts() {} });
-  for (const file of ['sites.js', 'course.js', 'background/service-worker.js', 'popup/scanner.js']) {
+  for (const file of ['sites.js', 'course.js', 'background/service-worker.js', 'popup/scanner.js', 'popup/portal-picker.js']) {
     vm.runInContext(read(file), env, { filename: file });
   }
-  return { env, ...vm.runInContext('({MoodleSites, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };
+  return { env, ...vm.runInContext('({MoodleSites, PortalPicker, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };
 }
+
+test('UPM can be found by institution, portal, domain or course address', () => {
+  const { PortalPicker, MoodleSites } = extension();
+  const entries = PortalPicker.sites();
+  const upm = 'https://learninghub.upm.edu.my';
+  for (const query of ['UPM', 'universiti putra malaysia', 'PutraBLAST', '  putra   upm  ',
+    'learninghub.upm.edu.my', upm + '/blastdip/course/view.php?id=3']) {
+    const matches = PortalPicker.search(entries, query);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].origin, upm);
+    assert.equal(matches[0].code, 'UPM');
+    assert.equal(matches[0].portal, 'PutraBLAST');
+    assert.equal(matches[0].host, 'learninghub.upm.edu.my');
+  }
+  assert.deepEqual(Array.from(MoodleSites.permissions(upm).origins), [upm + '/*']);
+  assert.equal(entries.find(entry => entry.code === 'UPM').home, upm + '/hub2/PutraBLAST.html');
+  assert.equal(PortalPicker.search(entries, upm + '.example.org').length, 0);
+});
+
+test('the picker only lists declared portals and never a storage provider', () => {
+  const { PortalPicker, MoodleSites } = extension();
+  const sites = PortalPicker.sites();
+  assert.equal(PortalPicker.search(sites, '').length, 10);
+  assert.deepEqual(Array.from(sites, site => site.origin), [MoodleSites.primary, ...MoodleSites.optional]);
+  for (const entry of sites) {
+    assert.notEqual(entry.code, 'LMS');
+    assert.equal(new URL(entry.home).origin, entry.origin);
+    assert.equal(PortalPicker.search(sites, entry.host)[0].origin, entry.origin);
+  }
+  assert.equal(PortalPicker.search(sites, bucket).length, 0);
+  assert.equal(PortalPicker.search(sites, 'something else').length, 0);
+  const restricted = extension([], { ...manifest, optional_host_permissions: [] });
+  assert.equal(restricted.PortalPicker.sites().length, 1);
+});
 
 test('UTM is the only default, portals are exact HTTPS hosts', async () => {
   const { MoodleSites: sites } = extension([mmu + '/*']);

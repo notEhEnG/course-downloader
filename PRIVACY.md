@@ -1,6 +1,8 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.3 preview · 20 December 2026**
+**Course Downloader for Moodle · 1.3 Preview 3 · 20 December 2026**
+
+Portal search runs in the popup. It does not send your search to a server or save it in extension storage. Selecting a result lets you review the domain. Granting site access is a separate action.
 
 **The developer does not receive your password, matric number, student ID, login cookies, course list or downloads through this extension.** There is no developer account, backend, analytics tracker or crash reporting service in this version. You sign in directly with your institution. If the extension ever appears to ask for a password or student ID, stop and check where you installed it from.
 

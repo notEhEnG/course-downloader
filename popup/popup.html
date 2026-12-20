@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="popup.css">
   <script src="../course.js" defer></script>
   <script src="../sites.js" defer></script>
+  <script src="portal-picker.js" defer></script>
   <script src="scanner.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
@@ -31,13 +32,40 @@
     <p id="empty-detail"></p>
     <button id="reload-extension" hidden>Reload extension</button>
     <div id="site-picker" hidden>
-      <label for="portal">Moodle site</label>
-      <select id="portal"><option value="">Choose a site…</option></select>
-      <button id="connect" disabled>Allow site</button>
-      <p id="access-note" role="status">Other sites stay unchanged. Manage access in your browser’s extension settings.</p>
+      <div class="picker-heading">
+        <h2 id="site-title">Choose a Moodle site</h2>
+        <span id="site-count" role="status"></span>
+        <button id="return-site" type="button" hidden>Cancel</button>
+      </div>
+      <button id="site-choice" type="button" aria-haspopup="listbox" aria-controls="portal-list" aria-expanded="false" hidden>
+        <span id="chosen-site"></span>
+        <span id="change-site">Change</span>
+      </button>
+      <div id="site-menu" hidden>
+        <div class="portal-search">
+          <input id="portal" type="text" role="combobox" aria-label="Search Moodle sites" aria-expanded="true"
+            aria-controls="portal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+            placeholder="Search by university or domain">
+          <button type="button" id="clear-portal" hidden>Clear</button>
+        </div>
+        <div id="portal-list" role="listbox" aria-label="Supported Moodle sites"></div>
+        <p id="portal-missing" hidden>No matching site. Try the university’s initials or domain.</p>
+      </div>
+      <p id="access-note" role="status"></p>
+      <button id="connect" type="button" hidden>Allow site</button>
     </div>
     <button id="open-utm">Open UTM eLearning</button>
   </section>
+
+  <template id="portal-label">
+    <span class="portal-info">
+      <span class="portal-code"></span>
+      <span class="portal-copy">
+        <strong></strong>
+        <span class="portal-address"></span>
+      </span>
+    </span>
+  </template>
 
   <main hidden>
     <section class="toolbar" aria-label="Filter and select files">
