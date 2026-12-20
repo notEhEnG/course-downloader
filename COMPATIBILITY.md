@@ -1,8 +1,12 @@
 # Moodle preview coverage
 
-Checked 20 December 2026. This page describes the **moodle-preview** branch, identified as **1.3 preview 1** (internal version 1.2.90). The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+Checked 20 December 2026. This page describes [1.3 Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1) (internal version 1.2.90). The [stable v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
-## What was actually tested
+## Simulated tests
+
+All ten listed portals passed the same local folder scan. It used sample HTML with hidden resources, a PDF, a Word file, duplicate links and a link to a different host. The UTM and eBwise simulations also saved six sample files across four course folders after the popup closed. These checks verify how the code handles sample data. They cannot establish how a university’s private pages behave.
+
+## Live access and limits
 
 | Portal | Evidence | Limit |
 | --- | --- | --- |

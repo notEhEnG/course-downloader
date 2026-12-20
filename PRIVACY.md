@@ -41,4 +41,4 @@ For ordinary problems, see [Support](SUPPORT.md). For a possible exposure of pri
 
 GitHub issues are public. A developer or anyone else can see information you choose to post there. Share only your browser version, the steps that failed and a redacted error message. Remove names, email addresses, matric numbers, course lists, file paths and private links from screenshots. Never share passwords, login codes, cookies or session tokens.
 
-This independent tool is unaffiliated with Moodle and the listed universities. Use it only for materials you are permitted to access and save. Follow your course rules and respect the authors' rights. Downloading a file does not grant permission to redistribute it.
+Please respect your university’s terms of use, privacy rules and academic integrity policies. Course files may contain confidential information or copyrighted material. Only download files you are authorized to save. Do not share personal information or redistribute protected materials without permission. See the [full disclaimer](SUPPORT.md#disclaimer-and-responsible-use).

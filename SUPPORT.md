@@ -16,4 +16,10 @@ The [stable download](https://github.com/notEhEnG/course-downloader/releases/lat
 
 Moodle sites can differ in their themes, sign-in systems and file storage. A public homepage does not prove private materials are downloadable. A file count is an estimate based on links, icons and labels. Links may expire or point to a login page, unsupported file type or external service. Confirm important files yourself.
 
-This is an independent project. No university, Moodle vendor or browser maker sponsors or endorses it. No guarantee is made that every file will be detected, saved or kept up to date. Course materials belong to their respective rights holders. A download does not give you permission to republish it.
+## Disclaimer and responsible use
+
+**Please respect your university’s terms of use, acceptable use policy, academic integrity rules and course instructions.** Use your own account or an explicitly public guest course. Only save materials you are authorized to download. If your institution restricts automated or bulk downloads, follow those restrictions. Never bypass access controls.
+
+**Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
+
+**Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.

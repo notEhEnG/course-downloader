@@ -2,19 +2,21 @@
 
 Save lecture notes from one course or several at once. Choose the files you want, then let the extension sort them into course folders while you keep browsing.
 
-**[Download the preview branch ZIP](https://github.com/notEhEnG/course-downloader/archive/refs/heads/moodle-preview.zip)** · [Site coverage and evidence](COMPATIBILITY.md) · [Privacy](PRIVACY.md) · [Stable UTM release](https://github.com/notEhEnG/course-downloader/releases/latest)
+**[Download 1.3 Preview 1 (.zip)](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip)** · [Install](#install) · [University support](#university-support-and-test-results) · [Privacy](PRIVACY.md) · [Stable UTM release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0)
 
-This branch is a test build. **UTM is enabled by default.** Nine other Moodle sites, including [Multimedia University eBwise](https://ebwise.mmu.edu.my/), are opt-in. Their signed-in workflows remain unverified. You do not need Git or a terminal. This independent project is unaffiliated with Moodle or any university.
+This desktop preview lets you try selected Moodle portals. Check the [test results](#university-support-and-test-results) for your university before trying a batch. You do not need Git or a terminal.
 
 > **Sign in on your university’s site.** The extension uses your existing session. It does not ask for your password or send your password, matric number, student ID, cookies or course list to the developer. The university and its file services can log requests. [See what the extension reads and stores](PRIVACY.md).
 
-## Try MMU or another portal
+## Connect your university’s Moodle portal
 
-1. [Install the preview](#install) in a separate browser profile, or disable the stable copy while testing.
-2. Open your institution's Moodle site. For MMU, use [eBwise](https://ebwise.mmu.edu.my/), sign in normally and choose **My courses → In Progress** as described in [MMU's guide](https://ebwise.mmu.edu.my/guide/?p=14177).
-3. Open **Course Downloader for Moodle (Preview)**. Select the exact site, such as `ebwise.mmu.edu.my`, and click **Allow site**. Review the browser's permission prompt. QMplus also requests its named file storage host. No access is requested for every website.
-4. Reopen the extension on a course page if the permission window closed the popup. Try one file first. For a separate Moodle folder, open that folder and rescan. If your portal is missing, use the [feedback guide](CONTRIBUTING.md).
-5. To withdraw access, use your browser's extension site settings or remove the preview. Unpacked builds require manual updates.
+1. [Install the preview](#install) in a separate browser profile or disable the stable copy while testing.
+2. Sign in through your university’s official portal. Open **My courses** or a course you can access and wait for it to load.
+3. Open **Course Downloader for Moodle (Preview)**. If prompted, select the exact domain shown in your address bar and click **Allow site**. Check each address in the browser prompt, including any file storage host. If your site is missing, do not select a different university.
+4. Reopen the extension if the permission prompt closed it. Click **Clear**, select one permitted file and try downloading it. If your course uses a separate Moodle folder, open it and rescan.
+5. To withdraw access, use your browser’s extension settings or remove the preview. Unpacked builds require manual updates.
+
+If your portal is missing, [request support](CONTRIBUTING.md) with its public homepage only. Never share credentials or private course links.
 
 | Pick individual files | Select several courses |
 | :---: | :---: |
@@ -22,11 +24,34 @@ This branch is a test build. **UTM is enabled by default.** Nine other Moodle si
 
 *Previews use fictional courses and simulated download statuses. No student account data is pictured.*
 
+## University support and test results
+
+**Checked 20 December 2026.** The preview recognizes the sites below. UTM is enabled by default. The other nine portals require your permission.
+
+| University or institution | Portal | Simulation | Live verification |
+| --- | --- | --- | --- |
+| Universiti Teknologi Malaysia (UTM) | [eLearning](https://elearning.utm.my/) | Batch and folder passed | **Signed-in download** on stable v1.2.0. The preview has not repeated that account test. |
+| Queen Mary University of London | [QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | Folder passed | **Guest download**. Found 30 resources and verified one public PDF. |
+| Guildhall School of Music & Drama | [Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder passed | **Guest scan**. Found seven resources. No download tested. |
+| Multimedia University (MMU) | [eBwise](https://ebwise.mmu.edu.my/) | Batch and folder passed | **Public homepage only**. Private courses unverified. |
+| Universiti Malaya (UM) | [SPeCTRUM](https://spectrum.um.edu.my/) | Folder passed | **Public homepage only**. Recommendations were skipped. |
+| Universiti Sains Malaysia (USM) | [eLearn](https://elearning.usm.my/sidang2627/) | Folder passed | **Public homepage only**. |
+| Universiti Putra Malaysia (UPM) | [PutraBLAST](https://learninghub.upm.edu.my/blastdip/) | Folder passed | **Public homepage only** on the Learning Hub domain. |
+| Universiti Kebangsaan Malaysia (UKM) | [UKMFolio v2](https://ukmfoliov2.ukm.my/) | Folder passed | **Public homepage only** after redirect to UKMFolio v2. |
+| Monash University | [Moodle](https://learning.monash.edu/) | Folder passed | **Sign-in page only**. No account used. |
+| Mount Orange University (Moodle demo) | [Demo site](https://school.moodledemo.net/) | Folder passed | **Public homepage only**. No demo account used. |
+
+**Folder** means the scanner found the expected files on a simulated Moodle folder page. **Batch** means six sample files were saved into four course folders. Both tests used local sample data. They do not establish access to real student accounts.
+
+Live guest checks used a test build with site permissions predeclared. **The browser’s native permission approval and signed-in downloads outside UTM remain unverified.**
+
+[Full test details and known limitations](COMPATIBILITY.md)
+
 ## Install
 
 ### 1. Download and extract the ZIP
 
-1. [Download the preview ZIP](https://github.com/notEhEnG/course-downloader/archive/refs/heads/moodle-preview.zip). This is a snapshot of a development branch, so its contents may change. The stable v1.2.0 release only supports UTM.
+1. [Download the preview ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip). Under **Assets**, choose `course-downloader-1.3.0-preview.1.zip`. Skip the automatic source archives. The stable v1.2.0 release only supports UTM.
 2. Open your Downloads folder. On **Windows**, right-click the ZIP and choose **Extract All**. On **macOS**, double-click it. On **Linux**, use your file manager's **Extract** option.
 3. Put the extracted folder somewhere permanent, such as **Documents → Course Downloader**. Open it once. You should see `manifest.json`, `course.js`, and the `background`, `icons` and `popup` folders together.
 4. Keep that folder in place. The browser runs the extension from there. You can remove the ZIP after installation.
@@ -56,7 +81,7 @@ Use a current **desktop** browser. Copy the address from your row into the brows
 
 ## Download your first file
 
-1. Sign in at [UTM eLearning](https://elearning.utm.my/) or an enabled Moodle portal in the same browser profile where you installed the extension.
+1. Sign in to your university’s Moodle portal in the same browser profile where you installed the extension.
 2. Open a course and wait for its sections to load. Click the downloader icon.
 3. PDFs start selected. For a first test, click **Clear** and tick just one file. The arrow beside a file opens its original portal link.
 4. Click **Edit** beside the destination to rename the course folder or group files by week or chapter. Click **Save**.
@@ -94,7 +119,7 @@ The scanner can find collapsed sections that are already loaded. It cannot acces
 
 ## Update or remove
 
-**Update manually.** Finish any downloads first. Extract the [current preview](https://github.com/notEhEnG/course-downloader/archive/refs/heads/moodle-preview.zip) and copy the contents into the existing preview folder. Keep `manifest.json` at the same level. Click **Reload** on the downloader card and refresh your course tab.
+**Update manually.** Finish any downloads first. Extract the [current preview](https://github.com/notEhEnG/course-downloader/releases/download/v1.3.0-preview.1/course-downloader-1.3.0-preview.1.zip) and copy the contents into the existing preview folder. Keep `manifest.json` at the same level. Click **Reload** on the downloader card and refresh your course tab.
 
 **Remove.** In the extension manager, choose **Remove** on the downloader card. Your downloaded course files stay on your device.
 
@@ -103,3 +128,11 @@ The scanner can find collapsed sections that are already loaded. It cannot acces
 ## Help and project policies
 
 [Support and acceptable use](SUPPORT.md) · [Privacy](PRIVACY.md) · [Report a security concern](SECURITY.md) · [Feedback and contributions](CONTRIBUTING.md) · [Release checklist](.github/RELEASING.md)
+
+## Disclaimer and responsible use
+
+**Please respect your university’s terms of use, acceptable use policy, academic integrity rules and course instructions.** Use your own account or an explicitly public guest course. Only save materials you are authorized to download. If your institution restricts automated or bulk downloads, follow those restrictions. Never bypass access controls.
+
+**Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
+
+**Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
