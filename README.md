@@ -29,9 +29,15 @@ In **Chrome**, paste `chrome://extensions` into the address bar and press **Ente
   <img src="docs/images/chrome-load-unpacked.png" width="380" alt="Step 2. Click Load unpacked on Chrome’s Extensions page.">
 </p>
 
-Choose the **extracted folder** containing `manifest.json` and click **Select Folder**. Keep that folder in place.
+3. Choose the extracted **course-downloader-1.4.0** folder and click **Select Folder**. Keep the folder in place.
+4. Click the **puzzle piece** in Chrome’s toolbar, then the **pin** next to **Course Downloader for Moodle (Preview)**.
 
-Click the puzzle piece in Chrome’s toolbar and pin **Course Downloader for Moodle (Preview)**.
+<p>
+  <img src="docs/images/chrome-select-folder.png" width="380" alt="Step 3. Select the course-downloader-1.4.0 folder, then click Select Folder.">
+  <img src="docs/images/chrome-pin-extension.png" width="380" alt="Step 4. Open Chrome’s puzzle-piece menu and click the pin to the right of Course Downloader.">
+</p>
+
+**Unsure which folder?** Check for `manifest.json` in File Explorer. Chrome’s folder picker may hide files.
 
 <details>
 <summary><strong>Using Edge, Brave, Opera or Vivaldi?</strong></summary>
