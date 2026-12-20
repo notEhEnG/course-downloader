@@ -1,5 +1,10 @@
 # Course Downloader for Moodle changelog
 
+## [v1.5.3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.3) — 21 Dec 2026
+
+- The popup opens on **PDFs** for individual courses and **My courses**. Rescanning also resets the filter to PDFs.
+- Pages with no detected PDFs show **PDFs (0)** and a **Show all files** button. Choose another format to include videos or other files. No new permissions.
+
 ## [v1.5.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.2) — 21 Dec 2026
 
 - Fixed a temporary ZIP cleanup error when Chrome briefly kept the staging file locked. Cleanup now retries before the next batch can start.

@@ -15,6 +15,7 @@ const semester = major > 1 || (major === 1 && minor >= 5);
 
 const flat = major > 1 || minor > 5 || (minor === 5 && patch >= 1);
 const checksCleanup = major > 1 || minor > 5 || (minor === 5 && patch >= 2);
+const pdfDefault = major > 1 || minor > 5 || (minor === 5 && patch >= 3);
 const origin = 'https://elearning.utm.my';
 const firstCourse = '/course/view.php?id=992001';
 const secondCourse = '/course/view.php?id=992002';
@@ -57,7 +58,7 @@ async function waitForText(locator, expected) {
 async function checkMenus(popup) {
   const type = popup.locator('#type');
   await type.waitFor();
-  if (semester) {
+  if (semester && !pdfDefault) {
     await popup.locator('#refresh:enabled').waitFor();
     assert.equal(await type.inputValue(), 'all');
     await waitForText(popup.locator('#summary'), /^4 of 4 selected$/);
@@ -198,7 +199,8 @@ async function checkFolders(popup) {
   await dialog.waitFor({ state: 'hidden' });
   await popup.reload();
   await waitForText(popup.locator('#folder-name'), /^Offline fixtures$/);
-  await waitForText(popup.locator('#summary'), semester ? /^4 of 4 selected$/ : /^2 of 3 selected$/);
+  await waitForText(popup.locator('#summary'), pdfDefault ? /^3 of 3 selected$/ :
+    semester ? /^4 of 4 selected$/ : /^2 of 3 selected$/);
   await destination.click();
   assert.equal(await input.inputValue(), savedFolder);
   if (!flat) assert.equal(await group.isChecked(), false);
@@ -280,7 +282,8 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#section'), /^2 on this page$/);
   const summary = popup.locator('#summary');
   const group = popup.getByRole('button', { name: /^Offline fixtures\b/ });
-  if (semester) await popup.locator('#type').selectOption('PDF');
+  if (pdfDefault) assert.equal(await popup.locator('#type').inputValue(), 'PDF');
+  else if (semester) await popup.locator('#type').selectOption('PDF');
 
   await waitForText(summary, /^4 of 4 selected$/);
   assert.equal(await group.getAttribute('aria-expanded'), 'false');
@@ -428,6 +431,10 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   const reopened = await openPopup('/my/courses.php');
   await reopened.locator('#refresh:enabled').waitFor();
   await waitForText(reopened.locator('#status'), /^4 saved in ZIP$/);
+  if (pdfDefault) {
+    await waitForText(reopened.locator('#summary'), /^0 of 4 selected$/);
+    await reopened.locator('#type').selectOption('all');
+  }
   await waitForText(reopened.locator('#summary'), /^1 of 5 selected$/);
   await reopened.locator('#clear').click();
   // Simulate removing the ZIP in Explorer, outside the browser.
@@ -443,7 +450,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   assert.equal(await reopened.locator('#historyList .unavailable').count(), 4);
   await reopened.reload();
   await reopened.locator('#refresh:enabled').waitFor();
-  await waitForText(reopened.locator('#summary'), /^5 of 5 selected$/);
+  await waitForText(reopened.locator('#summary'), pdfDefault ? /^4 of 4 selected$/ : /^5 of 5 selected$/);
   await reopened.locator('#progress-wrap').waitFor({ state: 'hidden' });
   await reopened.close();
   console.log('PASS popup closed, flat multi-course ZIP, external deletion, automatic reselection and stale session on reopen');

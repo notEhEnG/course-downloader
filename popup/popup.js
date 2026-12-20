@@ -49,10 +49,8 @@ function applyResolvedType(ids, format = 'MP4') {
     changed = true;
   }
   if (changed) {
-    const current = type.value;
-    setupTypes();
-    if (current === 'all') type.value = current;
-    else if (current && type.value === 'all') type.value = format;
+    // Keep the user's filter unless its last unknown file just changed type.
+    setupTypes(type.value, format);
     const top = list.scrollTop;
     renderList();
     list.scrollTop = top;
@@ -308,8 +306,16 @@ function renderList() {
   }
   list.replaceChildren(fragment);
   list.scrollTop = 0;
+  $('.actions').hidden = !visible.length;
   list.hidden = !visible.length;
   $('#no-results').hidden = !!visible.length;
+  if (!visible.length) {
+    const noPdfs = type.value === 'PDF' && !query;
+    $('#no-results h2').textContent = noPdfs ? 'No PDFs found' : 'No matches';
+    $('#no-results p').textContent = noPdfs
+      ? 'Other file types are available on this page.'
+      : 'Try another name or file type.';
+  }
   update();
 }
 
@@ -391,9 +397,9 @@ function update() {
     group.changes.textContent = saved ? 'Saved' : revised && added ? (revised + added) + ' changes' :
       revised ? revised + ' updated' : added + ' new';
   }
-  $('footer').hidden = !course && !running() && !error;
-  $('#options').hidden = !course;
-  $('#download').hidden = !course || running();
+  $('footer').hidden = !visible.length && !running() && !thisCourse() && !error;
+  $('#options').hidden = !visible.length;
+  $('#download').hidden = !visible.length || running();
   $('#download').disabled = busy || !count;
   const noun = filtering ? (count === 1 ? 'match' : 'matches') : (count === 1 ? 'file' : 'files');
   const scope = course?.courses ? ' from ' + folders.size + (folders.size === 1 ? ' course' : ' courses') : '';
@@ -486,10 +492,9 @@ function showEmpty(title, detail) {
   update();
 }
 
-function setupTypes() {
-  const counts = new Map();
+function setupTypes(preferred = 'PDF', fallback = 'all') {
+  const counts = new Map([['PDF', 0]]);
   for (const item of course.items) counts.set(item.fileType, (counts.get(item.fileType) || 0) + 1);
-  const current = type.value;
   const showCounts = CSS.supports('appearance', 'base-select') && CSS.supports('selector(select::picker(select))');
   function choice(label, key, n) {
     const text = label + ' (' + n + ')';
@@ -511,7 +516,7 @@ function setupTypes() {
     const label = key === 'PDF' ? 'PDFs' : key === 'FILE' ? 'Other' : key === 'VIDEO' ? 'Video' : key;
     type.add(choice(label, key, n));
   }
-  type.value = counts.has(current) ? current : 'all';
+  type.value = preferred === 'all' || counts.has(preferred) ? preferred : fallback;
 }
 
 async function prepareOverview(payload) {
@@ -609,7 +614,6 @@ async function scan() {
       collapsed.clear();
       automaticFolds.clear();
       search.value = '';
-      type.replaceChildren();
     }
     const info = CourseFolder.parse(payload.courseName, site.origin === MoodleSites.primary);
     const custom = prefs[preferenceKey];

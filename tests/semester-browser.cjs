@@ -60,7 +60,10 @@ async function checkSemester(tab, popup, worker) {
 
   await lecture.waitFor();
   await popup.locator('#refresh:enabled').waitFor();
-  assert.equal(await type.inputValue(), 'all');
+  assert.equal(await type.inputValue(), 'PDF');
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Lecture notes']);
+  assert.deepEqual(await popup.evaluate(() => chosen().map(item => item.fileType)), ['PDF']);
+  await type.selectOption('all');
   assert.deepEqual(await badges.allTextContents(), Array(4).fill('Newly added'));
   assert.equal(await popup.locator('.file input:checked').count(), 4);
   await popup.locator('#destination').click();
@@ -74,10 +77,10 @@ async function checkSemester(tab, popup, worker) {
     ['Orientation.mp4', 'Tutorial', 'Demonstration']);
   assert.equal(await popup.locator('.file input:checked').count(), 3);
   assert.match(await popup.locator('#download').innerText(), /Download ZIP/);
-  await type.selectOption('PDF');
   console.log('PASS MP4 resource titles, details, direct links, all selected and ZIP + skip defaults');
 
   await rescan(popup);
+  assert.equal(await type.inputValue(), 'PDF', 'rescan resets a manual MP4 filter');
   assert.equal(await badges.count(), 0, 'unchanged files should lose their first-scan badge');
   await lecture.getByRole('checkbox').uncheck();
   await tab.locator('main').evaluate((main, html) => main.insertAdjacentHTML('beforeend', html), nextWeek);
@@ -124,6 +127,20 @@ async function checkSemester(tab, popup, worker) {
   await lecture.locator('.fresh:visible').filter({ hasText: 'Newly added' }).waitFor();
   assert.deepEqual(await badges.allTextContents(), ['Newly added', 'Newly added']);
   console.log('PASS clear, opt-out across scans and explicit re-enabling');
+
+  await tab.locator('a[href$=".pdf"]').evaluateAll(links => links.forEach(link => link.remove()));
+  await rescan(popup);
+  assert.equal(await type.inputValue(), 'PDF');
+  assert.equal(await type.locator('option:checked').evaluate(option => option.label), 'PDFs (0)');
+  await popup.getByRole('heading', { name: 'No PDFs found' }).waitFor();
+  assert.ok(await popup.locator('#download').isDisabled());
+  assert.equal(await popup.evaluate(() => chosen().length), 0);
+  await popup.setViewportSize({ width: 360, height: 320 });
+  await popup.getByRole('button', { name: 'Show all files' }).click();
+  assert.equal(await type.inputValue(), 'all');
+  assert.equal(await popup.locator('.file input:checked').count(), 3);
+  assert.ok(await popup.locator('#download').isEnabled());
+  console.log('PASS PDF-only default, manual formats, rescan and explicit access to video-only courses');
 }
 
 async function run() {

@@ -3,7 +3,7 @@
 <p align="center">Download notes from one course or a whole semester. Keep all your files in one folder per course.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.2/course-downloader-1.5.2.zip"><strong>⬇️ Download v1.5.2</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.3/course-downloader-1.5.3.zip"><strong>⬇️ Download v1.5.3</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
@@ -30,7 +30,7 @@
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.2/course-downloader-1.5.2.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.3/course-downloader-1.5.3.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -72,7 +72,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
 2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
-3. Review the checked files, including videos. All formats start checked except verified previous downloads. Use the file type menu to narrow the list.
+3. Every scan starts on **PDFs**, including on **My courses**. Use the file type menu to choose **All files**, **MP4** or another format. If you see **PDFs (0)**, click **Show all files**.
 4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). One file downloads directly. Multiple files go into one ZIP by default. Each course has one folder, with no week or chapter subfolders. Turn off **Save multiple files as one ZIP** for separate downloads.
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
@@ -113,7 +113,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new v1.5.2 cleanup error points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 or v1.5.3 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
@@ -126,7 +126,7 @@ Chrome can keep an old error while showing the new code. After upgrading from v1
 
 - **Missing manifest?** Extract the ZIP and select the inner folder containing `manifest.json`.
 - **Updating or seeing a startup error?** Finish your downloads, copy the new files into the existing extension folder, then click **Reload** in your browser’s extension manager.
-- **Missing files?** Check site access, clear filters and rescan. Open separate Moodle folders or additional course pages individually.
+- **Missing files?** Choose **All files** and clear the search. Check site access and open separate Moodle folders or additional course pages individually.
 - **Download failed?** Sign in again, refresh the course and choose **Retry failed**.
 - **Removing the extension?** Choose **Remove** in the extension manager. Your downloaded files stay on your device.
 
