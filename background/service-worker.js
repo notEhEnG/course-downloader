@@ -3,6 +3,20 @@
 importScripts('../course.js', '../sites.js', 'history.js', 'resources.js', 'archive.js');
 
 const JOB_KEY = 'downloadJob';
+const RECOVERY_ALARM = 'course-download-recovery';
+
+// Keep progress polling responsive while the worker is active. A periodic
+// alarm can wake a suspended worker even if its in-memory timers disappeared.
+async function setRecoveryAlarm(enabled) {
+  if (!chrome.alarms) return;
+  try {
+    if (enabled) await chrome.alarms.create(RECOVERY_ALARM, { periodInMinutes: 1 });
+    else await chrome.alarms.clear(RECOVERY_ALARM);
+  } catch {
+    // Download events and reopening the popup also resume the queue.
+  }
+}
+
 // Serialise session and history writes from popup commands and download events.
 // Network probes run outside the queue so cancellation can interrupt them.
 let queue = Promise.resolve();
@@ -21,6 +35,7 @@ async function readJob() {
 
 async function saveJob(job, updateBadge = true) {
   await chrome.storage.session.set({ [JOB_KEY]: job });
+  if (job.status !== 'running' && !job.archiveKey) await setRecoveryAlarm(false);
   const updates = [chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job })]; // Popup may be closed.
   if (updateBadge) {
     const running = job.status === 'running';
@@ -49,9 +64,10 @@ async function failItem(job, item, error) {
 }
 
 function allowedFinalUrl(record, job) {
-  if (!record.finalUrl) return true;
+  const address = record.finalUrl || record.url;
+  if (!address) return false;
   try {
-    return MoodleSites.downloadTarget(new URL(record.finalUrl), job.origin || MoodleSites.primary);
+    return MoodleSites.downloadTarget(new URL(address), job.origin || MoodleSites.primary);
   } catch {
     return false;
   }
@@ -151,13 +167,16 @@ async function startItem(job, item) {
           }
           const namedItem = { ...item, courseName: item.courseName || job.courseName };
           item.resolvedFilename = CourseFolder.rename(namedItem, target.fileName, job.renameMode || 'original');
+          // Persist the handoff before invoking Chrome. If interrupted after
+          // acceptance but before storing its ID, do not submit the file twice.
+          item.status = 'downloading';
+          await saveJob(job, false);
           item.downloadId = await chrome.downloads.download({
             url: target.url,
             filename: CourseFolder.path(job, item),
             conflictAction: 'uniquify',
             saveAs: false
           });
-          item.status = 'downloading';
           item.bytesReceived = 0;
           item.totalBytes = null;
         } catch (err) {
@@ -179,7 +198,7 @@ async function resumeJob(id) {
   if (id != null && active?.downloadId !== id) return job;
   if (active) {
     if (active.downloadId == null) {
-      await failItem(job, active, 'Download tracking unavailable. Check Chrome Downloads.');
+      await failItem(job, active, 'Download tracking unavailable. Check your browser downloads.');
     } else {
       let record;
       try {
@@ -303,7 +322,10 @@ async function handleMessage(message, sender = {}) {
   };
   if (batch.incognito) batch.skipSaved = false;
   if (message.bundle && batch.total > 1) await startArchive(batch);
-  else await advance(batch);
+  else {
+    await setRecoveryAlarm(true);
+    await advance(batch);
+  }
   return { ok: true, job: batch };
 }
 
@@ -311,13 +333,31 @@ const messageTypes = new Set([
   'START_DOWNLOADS', 'GET_JOB_STATE', 'CANCEL_DOWNLOADS', 'CLEAR_JOB_STATE',
   'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'RESOLVE_PREVIEW', 'CHECK_FILE_TYPE', 'ZIP_EVENT'
 ]);
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!messageTypes.has(message?.type)) return false;
+// An extension page may be an iframe, a side panel or a tab. Check the
+// sending document itself and restrict each page to its own commands.
+function trustedSender(type, sender) {
+  if (!sender || sender.id !== chrome.runtime.id || typeof sender.url !== 'string') return false;
+  const path = type === 'ZIP_EVENT' ? archivePage :
+    type === 'RESOLVE_PREVIEW' ? 'viewer/viewer.html' : 'popup/popup.html';
+  return sender.url.split(/[?#]/, 1)[0] === chrome.runtime.getURL(path);
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!messageTypes.has(message?.type) || !trustedSender(message.type, sender)) return false;
   const reply = ['RESOLVE_PREVIEW', 'CHECK_FILE_TYPE'].includes(message.type)
     ? handleMessage(message)
-    : enqueue(() => handleMessage(message, _sender));
+    : enqueue(() => handleMessage(message, sender));
   reply.then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
   return true;
+});
+
+chrome.alarms?.onAlarm.addListener(alarm => {
+  if (alarm.name !== RECOVERY_ALARM) return;
+  enqueue(async () => {
+    const job = await readJob();
+    if (job?.status !== 'running' || job.archiveKey) return setRecoveryAlarm(false);
+    await resumeJob();
+  });
 });
 
 async function cleanIdleArchive() {

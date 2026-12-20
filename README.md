@@ -17,16 +17,13 @@
   <img src="docs/images/features.svg" width="100%" alt="Download courses in one ZIP, preview PDFs, save MP4 lectures, rename files, skip saved files and keep up to 180 days of local history.">
 </picture>
 
-<details>
-<summary><strong>View extension screenshots</strong></summary>
-
 <p align="center">
-  <img src="docs/images/course.png" width="43%" alt="New PDF and MP4 files selected for one ZIP in a sample course">
-  &nbsp;
-  <img src="docs/images/my-courses.png" width="43%" alt="Selecting files across six sample courses">
+  <img src="docs/images/course.png" width="31%" alt="PDFs selected by default on a sample course">
+  <img src="docs/images/viewer.png" width="31%" alt="Reading a PDF and choosing whether to download it">
+  <img src="docs/images/my-courses.png" width="31%" alt="Course folders and file type counts under All files">
 </p>
 
-</details>
+<p align="center"><a href="docs/images/demo.gif">Watch the short demo</a> · <a href="#install">Install the extension</a></p>
 
 ## Install
 
@@ -43,7 +40,7 @@ In **Chrome**, paste `chrome://extensions` into the address bar and press **Ente
 </p>
 
 3. Choose the extracted **course-downloader** folder for your version and click **Select Folder**. Keep the folder in place.
-4. Click the **puzzle piece** in Chrome’s toolbar, then the **pin** next to **Course Downloader for Moodle (Preview)**.
+4. Click the **puzzle piece** in Chrome’s toolbar, then the **pin** next to **Course Downloader for Moodle**.
 
 <p>
   <img src="docs/images/chrome-select-folder.png" width="380" alt="Step 3. Select the extracted course-downloader folder for your version, then click Select Folder.">
@@ -79,14 +76,15 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 ### Choosing and saving files
 
-The popup and PDF viewer use one dark theme. PDFs keep their original page colors. The file type menu shows a count for each format. Use the arrow keys and **Enter** to choose an option, or **Esc** to close the menu without changing it.
+Use **New & updated** to narrow the current results when history finds changes. In **My courses**, select **All files** to see the formats in each collapsed course.
 
-- **Preview** a PDF with the eye button. Browse matching PDFs, change pages or open the viewer beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
+- **Preview** a PDF with the eye button. Toggle **Include in download** inside the popup. Use **← / →** for pages, type a page number and press **Enter**, or use **+ / −** to zoom and **0** to fit the width. Expand to read beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
 - **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
-- [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. History shows its storage use and remembers up to 1,000 outcomes from this extension.
+- [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. Search up to 1,000 results by course, file or ZIP name.
 - **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
 - **Skip previously saved files** is on by default. If you delete a ZIP or file, reopen the popup or rescan. Once the browser reports it missing, its files are selected again unless another saved copy is available. This can take a few seconds. The extension can’t check extracted copies or changes inside a ZIP.
 - **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Protected streams and external video players are unsupported.
+- **Separate downloads** use a browser alarm to resume progress checks if the worker sleeps. [Review permissions](PRIVACY.md#why-the-browser-asks-for-permissions).
 - **Progress** counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
 
 ## University support

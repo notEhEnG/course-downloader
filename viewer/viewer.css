@@ -20,7 +20,32 @@ header, nav, footer, .control-group { display: flex; align-items: center; }
 header, nav, footer { gap: 6px; padding: 7px 10px; }
 header { grid-row: 1; min-height: 56px; }
 nav, footer { justify-content: space-between; }
-nav { grid-row: 2; border-top: 1px solid var(--line); }
+nav { grid-row: 2; border-top: 1px solid var(--line); flex-wrap: wrap; justify-content: center; }
+#select-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#select-file { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+#select-label:has(:disabled), #select-file:disabled { color: var(--muted); cursor: default; }
+#page-number {
+  width: 4.5ch;
+  height: 28px;
+  padding: 0 3px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--bg);
+  text-align: center;
+}
+#page-number:invalid { border-color: var(--error); }
 footer { grid-row: 4; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .heading { flex: 1; min-width: 0; margin-inline: 3px; }
 .meta {
@@ -60,7 +85,7 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-output {
+output, #page-indicator {
   padding-inline: 4px;
   color: var(--muted);
   font-size: 12px;

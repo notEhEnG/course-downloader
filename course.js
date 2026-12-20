@@ -6,6 +6,7 @@ const CourseFolder = (() => {
 
   function segment(raw, fallback, length = limit) {
     const name = String(raw || '')
+      .replace(/[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
       .replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(/^[.\s]+/, '')
@@ -49,8 +50,9 @@ const CourseFolder = (() => {
   // Rename only the stem. The resolver determines the actual file type.
   function rename(item, original, mode) {
     const suffix = original.match(/\.[a-z0-9]{1,8}$/i)?.[0];
-    if (!suffix || !['title', 'smart'].includes(mode)) return original;
+    if (!suffix) return segment(original, 'Document', 90);
     const stem = original.slice(0, -suffix.length);
+    if (!['title', 'smart'].includes(mode)) return segment(stem, 'Document', 90) + suffix;
     const title = item.title?.trim().replace(/(?:\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4))+$/i, '');
     let name = title && !/^untitled resource$/i.test(title) ? title : stem;
     if (mode === 'smart') {
@@ -69,7 +71,7 @@ const CourseFolder = (() => {
       }
       name = [code, section, name].filter(Boolean).join(' - ');
     }
-    return segment(name.replace(/[\u202a-\u202e\u2066-\u2069]/g, ''), 'Document', 90) + suffix;
+    return segment(name, 'Document', 90) + suffix;
   }
 
   return { parse, segment, path, rename, limit };

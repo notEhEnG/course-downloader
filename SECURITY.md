@@ -1,8 +1,8 @@
 # Security and responsible reporting
 
-Use the [latest stable release](https://github.com/notEhEnG/course-downloader/releases/latest). Preview branches are for testing. Only install a local extension folder you trust. Check the requested sites and permissions before loading a new version.
+Use the [latest stable release](https://github.com/notEhEnG/course-downloader/releases/latest). Only install a local extension folder you trust. Check the requested sites and permissions before loading a new version.
 
-The Moodle preview has an optional site picker. Only enable the domain you recognize. For QMplus, the prompt includes the specific file storage address listed in [PRIVACY.md](PRIVACY.md). If the requested sites differ, decline and verify the package. No tester needs to provide another person with an account, course files or a signed download link.
+The extension has an optional site picker. Only enable the domain you recognize. For QMplus, the prompt includes the specific file storage address listed in [PRIVACY.md](PRIVACY.md). If the requested sites differ, decline and verify the package. No tester needs to provide another person with an account, course files or a signed download link.
 
 ## If something looks wrong
 

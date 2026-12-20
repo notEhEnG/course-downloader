@@ -59,6 +59,14 @@ async function checkSemester(tab, popup, worker) {
   const history = () => worker.evaluate(() => DownloadHistory.read());
 
   await lecture.waitFor();
+  assert.ok(await popup.evaluate(() => {
+    const item = { ...course.items[0], fileType: 'TXT', isPdf: false };
+    return ['https://example.invalid/doc.txt', 'https://ebwise.mmu.edu.my/doc.txt'].every(url => {
+      const row = makeFile({ ...item, url });
+      rows.pop();
+      return !row.querySelector('a').hasAttribute('href');
+    });
+  }));
   await popup.locator('#refresh:enabled').waitFor();
   assert.equal(await type.inputValue(), 'PDF');
   assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Lecture notes']);
@@ -89,6 +97,11 @@ async function checkSemester(tab, popup, worker) {
   assert.ok(await guide.locator('.fresh').isVisible());
   assert.ok(await selectGuide.isChecked(), 'new PDF should be selected despite previous picks');
   assert.ok(await lecture.getByRole('checkbox').isChecked(), 'unsaved files start checked on a new scan');
+  const changes = popup.locator('#changes-only');
+  await changes.click();
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Lab guide']);
+  await changes.click();
+  assert.equal(await popup.locator('.file input:checked').count(), 2);
   console.log('PASS 180-day default, first encounter, repeat scan and new week');
 
   await seedDownload(popup, worker);
@@ -104,6 +117,9 @@ async function checkSemester(tab, popup, worker) {
   assert.deepEqual(await badges.allTextContents(), ['Updated']);
   assert.ok(await guide.locator('.fresh').isVisible());
   assert.ok(await selectGuide.isChecked(), 'a revised PDF at the same URL should be selected');
+  await changes.click();
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Lab guide']);
+  await changes.click();
   console.log('PASS saved PDF, manual recheck and revised resource at the same link');
 
   await openHistory(popup, 180);

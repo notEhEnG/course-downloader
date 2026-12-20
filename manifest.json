@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Course Downloader for Moodle (Preview)",
+  "name": "Course Downloader for Moodle",
   "version": "1.5.3",
   "description": "Save selected course files from UTM eLearning and opt-in Moodle sites into course folders.",
   "icons": {
@@ -10,7 +10,7 @@
   },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "Course Downloader for Moodle (Preview)",
+    "default_title": "Course Downloader for Moodle",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",
@@ -19,6 +19,7 @@
   },
   "permissions": [
     "activeTab",
+    "alarms",
     "scripting",
     "downloads",
     "storage",

@@ -87,6 +87,7 @@
           <input id="select-all" type="checkbox" aria-label="Select all visible files">
           <span id="summary" role="status"></span>
         </label>
+        <button id="changes-only" aria-pressed="false" hidden>New &amp; updated</button>
         <button id="clear">Clear</button>
         <button id="expand" hidden>Collapse all</button>
       </div>
@@ -127,9 +128,14 @@
     </div>
   </footer>
 
-  <dialog id="settings" aria-labelledby="settings-title">
+  <dialog id="settings" closedby="any" aria-labelledby="settings-title">
     <form id="folder-form">
-      <h2 id="settings-title">Download settings</h2>
+      <div class="dialog-head">
+        <h2 id="settings-title">Download settings</h2>
+        <button type="button" class="icon" id="settingsClose" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
       <div class="field-label">
         <label for="folder-input">Course folder name</label>
         <button id="automatic" type="button">Use default</button>
@@ -164,8 +170,8 @@
     </form>
   </dialog>
 
-  <dialog id="historyDialog" aria-labelledby="historyTitle">
-    <div class="history-head">
+  <dialog id="historyDialog" closedby="any" aria-labelledby="historyTitle">
+    <div class="dialog-head">
       <h2 id="historyTitle">Download history</h2>
       <button class="icon" id="historyClose" aria-label="Close history" autofocus>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
@@ -183,16 +189,22 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </span>
     </label>
-    <p id="historyNote">Only Moodle links and results from this extension are tracked here. Clear history anytime without deleting your files.</p>
+    <p id="historyNote">Only this extension’s Moodle activity is tracked. Clearing history keeps your files.</p>
     <p id="historyUsage" hidden></p>
     <div id="historyConfirm" hidden>
       <p id="confirmText"></p>
       <div class="buttons"><button id="historyKeep">Cancel</button><button id="historyDelete">Clear history</button></div>
     </div>
+    <label id="historySearchField" class="search" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+      <input type="search" id="historySearch" aria-label="Search download history" aria-controls="historyList"
+        placeholder="Search courses, files or ZIPs" autocomplete="off" spellcheck="false">
+    </label>
     <div id="historyFilters" role="group" aria-label="Filter history" hidden>
       <button data-filter="all" aria-pressed="true">All</button>
       <button data-filter="saved" aria-pressed="false">Saved</button>
       <button data-filter="failed" aria-pressed="false">Failed</button>
+      <span id="historyCount" role="status"></span>
     </div>
     <p id="historyError" role="alert" hidden></p>
     <div id="historyEmpty" role="status"></div>
@@ -233,7 +245,7 @@
       <div class="group-head">
         <input type="checkbox">
         <button aria-expanded="true">
-          <span class="name"></span><span class="changes" hidden></span><span class="count"></span>
+          <span class="group-label"><span class="name"></span><span class="formats" hidden></span></span><span class="changes" hidden></span><span class="count"></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>

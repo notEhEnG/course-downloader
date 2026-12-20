@@ -1,5 +1,5 @@
 import { AnnotationMode, getDocument, GlobalWorkerOptions } from './pdfjs/pdf.min.mjs';
-import { previewKey, readPdfBytes, resolvedPreviewUrl, selectPreview } from './preview-data.mjs';
+import { parsePageNumber, previewKey, readPdfBytes, resolvedPreviewUrl, selectPreview } from './preview-data.mjs';
 
 const asset = path => new URL('./pdfjs/' + path, import.meta.url).href;
 GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
@@ -12,6 +12,9 @@ const ui = {
   context: byId('file-context'),
   title: byId('file-title'),
   files: byId('file-controls'),
+  fileNavigation: byId('file-navigation'),
+  selectLabel: byId('select-label'),
+  selectFile: byId('select-file'),
   fileNumber: byId('file-indicator'),
   prevFile: byId('prev-file'),
   nextFile: byId('next-file'),
@@ -20,7 +23,8 @@ const ui = {
   error: byId('viewer-error'),
   slot: byId('page-slot'),
   pages: byId('page-controls'),
-  pageNumber: byId('page-indicator'),
+  pageNumber: byId('page-number'),
+  pageCount: byId('page-indicator'),
   prevPage: byId('prev-page'),
   nextPage: byId('next-page'),
   zoomOut: byId('zoom-out'),
@@ -52,7 +56,9 @@ function notify(message, error = false) {
 function updatePageControls() {
   ui.pages.hidden = !pdf;
   if (!pdf) return;
-  ui.pageNumber.value = pageNumber + ' / ' + pdf.numPages;
+  if (document.activeElement !== ui.pageNumber) ui.pageNumber.value = pageNumber;
+  ui.pageNumber.style.width = Math.max(4.5, String(pdf.numPages).length + 1.5) + 'ch';
+  ui.pageCount.textContent = '/ ' + pdf.numPages;
   ui.prevPage.disabled = pageNumber <= 1;
   ui.nextPage.disabled = pageNumber >= pdf.numPages;
   ui.zoomOut.disabled = renderedScale <= MIN_ZOOM;
@@ -132,10 +138,14 @@ function setDetails(item, original) {
   ui.context.textContent = [item?.courseName, item?.section].filter(Boolean).join(' / ');
   ui.context.title = ui.context.textContent;
   ui.context.hidden = !ui.context.textContent;
-  ui.files.hidden = !preview || preview.items.length < 2;
+  ui.fileNavigation.hidden = !preview || preview.items.length < 2;
+  ui.selectLabel.hidden = !embedded || !original || typeof item?.id !== 'string' || typeof item.selected !== 'boolean';
+  ui.selectFile.checked = item?.selected === true;
+  ui.selectFile.disabled = item?.selectionDisabled === true;
+  ui.files.hidden = ui.fileNavigation.hidden && ui.selectLabel.hidden;
   ui.prevFile.disabled = fileIndex <= 0;
   ui.nextFile.disabled = !preview || fileIndex >= preview.items.length - 1;
-  ui.fileNumber.value = preview ? (fileIndex + 1) + ' / ' + preview.items.length : '';
+  ui.fileNumber.value = preview ? 'PDF ' + (fileIndex + 1) + ' / ' + preview.items.length : '';
   ui.expand.hidden = !embedded || !original;
   ui.original.hidden = !original;
   if (original) ui.original.href = original.href;
@@ -232,9 +242,8 @@ function changeFile(delta) {
   void showFile();
 }
 
-function changePage(delta) {
-  const number = pageNumber + delta;
-  if (!pdf || number < 1 || number > pdf.numPages) return;
+function goToPage(number) {
+  if (!pdf || number === pageNumber || !Number.isInteger(number) || number < 1 || number > pdf.numPages) return;
   pageNumber = number;
   updatePageControls();
   notify('Rendering page ' + number + '…');
@@ -255,7 +264,9 @@ function closePreview() {
 
 function expandPreview() {
   if (!preview || !embedded) return;
-  const context = { ...preview, index: fileIndex, page: pageNumber, surface: 'expanded' };
+  // Selection belongs only to the open picker, never the independent side panel.
+  const items = preview.items.map(({ id, selected, selectionDisabled, ...file }) => file);
+  const context = { ...preview, items, index: fileIndex, page: pageNumber, surface: 'expanded' };
   const saved = chrome.storage.session.set({ [previewKey(windowId, false)]: context });
   const openTab = async () => {
     await saved;
@@ -276,17 +287,56 @@ function expandPreview() {
 
 ui.close.hidden = !embedded;
 ui.close.addEventListener('click', closePreview);
+ui.selectFile.addEventListener('change', () => {
+  const item = preview?.items[fileIndex];
+  if (!embedded || !item || ui.selectLabel.hidden || ui.selectFile.disabled) return;
+  item.selected = ui.selectFile.checked;
+  window.parent.postMessage({ type: 'PREVIEW_SELECTION', id: item.id, checked: item.selected }, location.origin);
+});
+
+ui.pageNumber.addEventListener('focus', () => ui.pageNumber.select());
+ui.pageNumber.addEventListener('input', () => ui.pageNumber.setCustomValidity(''));
+ui.pageNumber.addEventListener('blur', () => {
+  ui.pageNumber.setCustomValidity('');
+  ui.pageNumber.value = pageNumber;
+});
+ui.pageNumber.addEventListener('keydown', event => {
+  if (event.isComposing || !pdf || !['Enter', 'Escape'].includes(event.key)) return;
+  event.preventDefault();
+  const target = parsePageNumber(ui.pageNumber.value, pdf.numPages);
+  if (event.key === 'Enter' && !target) {
+    ui.pageNumber.setCustomValidity('Enter a page from 1 to ' + pdf.numPages + '.');
+    ui.pageNumber.reportValidity();
+    ui.pageNumber.select();
+    return;
+  }
+  ui.viewport.focus({ preventScroll: true });
+  if (event.key === 'Enter') goToPage(target);
+});
+
 window.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
   if (embedded && event.key === 'Escape') {
     event.preventDefault();
     closePreview();
+    return;
   }
+  if (!pdf || event.target === ui.pageNumber || event.target.isContentEditable) return;
+  switch (event.key) {
+    case 'ArrowLeft': goToPage(pageNumber - 1); break;
+    case 'ArrowRight': goToPage(pageNumber + 1); break;
+    case '+': case '=': changeZoom(1.2); break;
+    case '-': changeZoom(1 / 1.2); break;
+    case '0': changeZoom(null); break;
+    default: return;
+  }
+  event.preventDefault();
 });
 ui.expand.addEventListener('click', expandPreview);
 ui.prevFile.addEventListener('click', () => changeFile(-1));
 ui.nextFile.addEventListener('click', () => changeFile(1));
-ui.prevPage.addEventListener('click', () => changePage(-1));
-ui.nextPage.addEventListener('click', () => changePage(1));
+ui.prevPage.addEventListener('click', () => goToPage(pageNumber - 1));
+ui.nextPage.addEventListener('click', () => goToPage(pageNumber + 1));
 ui.zoomOut.addEventListener('click', () => changeZoom(1 / 1.2));
 ui.zoomIn.addEventListener('click', () => changeZoom(1.2));
 ui.fitWidth.addEventListener('click', () => changeZoom(null));

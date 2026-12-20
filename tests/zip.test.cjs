@@ -114,7 +114,7 @@ test('failed streams and cancelled reads roll back bytes and release the name', 
 test('rejects unsafe and oversized paths and stops after failed rollback', async () => {
   const file = new MemoryFile();
   const zip = new ZipWriter(file);
-  for (const path of ['../evil', 'good/../evil', '/absolute', 'x\\..\\evil', 'C:/x', 'a//b', 'a/./b', 'aux.pdf']) {
+  for (const path of ['../evil', 'good/../evil', '/absolute', 'x\\..\\evil', 'C:/x', 'a//b', 'a/./b', 'aux.pdf', 'a/\u202enotes.pdf', 'a\x7f/file', 'a\u2069/file']) {
     await assert.rejects(zip.add(path, stream()), /Unsafe ZIP path/);
   }
   await assert.rejects(zip.add('é'.repeat(32768), stream()), /65,535/);

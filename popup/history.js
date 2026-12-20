@@ -6,6 +6,9 @@ const DownloadHistory = (() => {
   const dialog = get('historyDialog');
   const days = get('historyDays');
   const filters = get('historyFilters');
+  const statusButtons = filters.querySelectorAll('button');
+  const searchField = get('historySearchField');
+  const search = get('historySearch');
   const list = get('historyList');
   const empty = get('historyEmpty');
   const notice = get('historyError');
@@ -87,9 +90,14 @@ const DownloadHistory = (() => {
       if (!unavailable.has(id)) check(id);
     }
   }, 11000);
-  dialog.addEventListener('close', () => historyRows.clear());
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    if (!saving) ++revision;
+    historyRows.clear();
+    search.value = '';
+  });
 
-  function row(entry) {
+  function row(entry, previousIds) {
     const li = document.createElement('li');
     const details = document.createElement('div');
     const title = document.createElement('strong');
@@ -128,7 +136,7 @@ const DownloadHistory = (() => {
       const id = entry.downloadId;
       if (!historyRows.has(id)) {
         historyRows.set(id, []);
-        if (!unavailable.has(id)) check(id);
+        if (!previousIds.has(id) && !unavailable.has(id)) check(id);
       }
       historyRows.get(id).push(li);
       if (unavailable.has(id)) markUnavailable(li);
@@ -138,12 +146,21 @@ const DownloadHistory = (() => {
 
   function render(append = false) {
     days.value = String(period);
-    filters.hidden = !entries.length;
+    searchField.hidden = filters.hidden = !entries.length;
     get('historyClear').hidden = !hasRecords() || !confirm.hidden;
-    const visible = entries.filter(entry => filter === 'all' || entry.status === filter);
-    for (const button of filters.children) {
+    // Filter retained records before paging. The query never leaves this dialog.
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const visible = entries.filter(entry => {
+      if (filter !== 'all' && entry.status !== filter) return false;
+      if (!terms.length) return true;
+      const text = [entry.courseName, entry.title, entry.filename, entry.archiveName].join(' ').toLowerCase();
+      return terms.every(term => text.includes(term));
+    });
+    get('historyCount').textContent = visible.length + (visible.length === 1 ? ' result' : ' results');
+    for (const button of statusButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
     }
+    const previousIds = new Set(historyRows.keys());
     if (!append) {
       historyRows.clear();
       shown = 0;
@@ -151,13 +168,14 @@ const DownloadHistory = (() => {
       list.scrollTop = 0;
     }
     const page = visible.slice(shown, shown + 30);
-    list.append(...page.map(row));
+    list.append(...page.map(entry => row(entry, previousIds)));
     shown += page.length;
     more.hidden = shown >= visible.length;
     if (append) list.children[shown - page.length]?.scrollIntoView({ block: 'start' });
     list.hidden = !visible.length;
     empty.hidden = !list.hidden;
     empty.textContent = !period ? 'History is off. Choose Semester to track new links for 180 days.' :
+      terms.length ? 'No matches. Try another search or filter.' :
       entries.length ? 'No ' + filter + ' files.' : 'Your next downloads will appear here.';
   }
 
@@ -176,7 +194,10 @@ const DownloadHistory = (() => {
       period = result.days;
       entries = result.entries;
       trackedCount = result.trackedCount || 0;
-      if (!entries.length) filter = 'all';
+      if (!entries.length) {
+        filter = 'all';
+        search.value = '';
+      }
       render();
       if (saving) {
         dialog.dispatchEvent(new CustomEvent('historychange', {
@@ -214,22 +235,44 @@ const DownloadHistory = (() => {
     else load({ type: 'SET_HISTORY', days: value });
   };
   get('historyClear').onclick = () => ask();
+  search.oninput = () => render();
   more.onclick = () => render(true);
   get('historyKeep').onclick = () => {
     confirm.hidden = true;
     days.disabled = get('historyClear').hidden = false;
     days.focus();
   };
-  for (const button of filters.children) {
+  for (const button of statusButtons) {
     button.onclick = () => { filter = button.dataset.filter; render(); list.scrollTop = 0; };
   }
+  const settingsDialog = get('settings');
+  get('settingsClose').onclick = () => settingsDialog.close();
   get('historyClose').onclick = () => dialog.close();
+
+  // Older Chromium builds ignore closedby. Only a full click outside the
+  // bounds should dismiss, never a click on padding or a drag from inside.
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    for (const modal of [settingsDialog, dialog]) {
+      let startedOutside = false;
+      const outside = event => {
+        if (event.target !== modal) return false;
+        const { left, right, top, bottom } = modal.getBoundingClientRect();
+        return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+      };
+      modal.addEventListener('pointerdown', event => { startedOutside = outside(event); });
+      modal.addEventListener('click', event => {
+        if (startedOutside && outside(event) && !(modal === dialog && saving)) modal.close();
+        startedOutside = false;
+      });
+    }
+  }
   dialog.oncancel = event => { if (saving) event.preventDefault(); };
   get('historyButton').onclick = () => {
     filter = 'all';
     entries = [];
     list.replaceChildren();
-    filters.hidden = list.hidden = more.hidden = usage.hidden = get('historyClear').hidden = confirm.hidden = true;
+    search.value = '';
+    searchField.hidden = filters.hidden = list.hidden = more.hidden = usage.hidden = get('historyClear').hidden = confirm.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Checking this device…';
     dialog.showModal();

@@ -23,6 +23,7 @@ function worker(initialState = 'in_progress') {
   const requests = [];
   const lookups = [];
   const timers = new Map();
+  const alarms = new Map();
   const errors = [];
   const names = [];
   let timerId = 0;
@@ -56,6 +57,11 @@ function worker(initialState = 'in_progress') {
       onStartup: event(),
       onInstalled: event(),
       sendMessage: async ({ job }) => progress.push(structuredClone(job))
+    },
+    alarms: {
+      onAlarm: event(),
+      create: async (name, options) => alarms.set(name, structuredClone(options)),
+      clear: async name => alarms.delete(name)
     },
     windows: { onRemoved: event() },
     permissions: { getAll: async () => ({ origins: [origin + '/*', mmu + '/*'] }) },
@@ -108,7 +114,9 @@ function worker(initialState = 'in_progress') {
     return rename(entry, original, mode);
   };
 
-  function send(type, args = {}, sender = {}) {
+  function send(type, args = {}, sender) {
+    sender ||= { id: chrome.runtime.id,
+      url: chrome.runtime.getURL(type === 'RESOLVE_PREVIEW' ? 'viewer/viewer.html' : 'popup/popup.html') };
     return new Promise(resolve => {
       assert.deepEqual(chrome.runtime.onMessage.emit({ type, ...args }, sender, data => resolve(structuredClone(data))), [true]);
     });
@@ -137,7 +145,7 @@ function worker(initialState = 'in_progress') {
 
   return {
     send, start, flush, env, chrome, progress, requests, messages, lookups, errors, names,
-    local, session, records, timers, tickPoll, advance: days => { now += days * day; }
+    local, session, records, timers, alarms, tickPoll, advance: days => { now += days * day; }
   };
 }
 
@@ -454,6 +462,111 @@ test('skip verifies immediately, avoids the resolver, and downloads again when t
   assert.equal(w.messages.length, 2);
 });
 
+test('worker checks the sending extension page, including viewer frames and popup tabs', async () => {
+  const w = worker();
+  const { id, getURL, onMessage } = w.chrome.runtime;
+  const popup = { id, tab: { id: 12 }, url: getURL('popup/popup.html') };
+  const viewer = { id, tab: { id: 12 }, frameId: 1, url: getURL('viewer/viewer.html?embedded=1') };
+  for (const sender of [{}, { ...popup, id: 'other' }, { id, url: origin + '/popup/popup.html' },
+    { id, url: getURL('popup/popup.html.fake') }, viewer, { id, url: getURL('background/archive.html') }]) {
+    assert.deepEqual(onMessage.emit({ type: 'CLEAR_HISTORY' }, sender, assert.fail), [false]);
+  }
+  assert.deepEqual(onMessage.emit({ type: 'ZIP_EVENT' }, popup, assert.fail), [false]);
+  assert.deepEqual(onMessage.emit({ type: 'RESOLVE_PREVIEW', item }, popup, assert.fail), [false]);
+  assert.equal((await w.send('GET_HISTORY', {}, popup)).days, 180);
+  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }, viewer), { url: pdf });
+});
+
+test('completed downloads require an allowed final URL or a valid original URL fallback', async () => {
+  for (const [finalUrl, url, completed] of [
+    [pdf, undefined, 1], ['', pdf, 1], [undefined, undefined, 0], [undefined, mmu, 0],
+    [mmu, pdf, 0], ['not a URL', pdf, 0]
+  ]) {
+    const w = worker();
+    await w.start();
+    Object.assign(w.records.get(200), { state: 'complete', finalUrl, url });
+    await w.tickPoll();
+    assert.equal(w.session.downloadJob.completed, completed);
+    assert.equal(w.session.downloadJob.failed, 1 - completed);
+  }
+});
+
+test('probing a resource and embedded document omits referrers and cached responses', async () => {
+  const w = worker();
+  const probes = [];
+  w.env.fetch = async (url, options) => {
+    probes.push([options.referrerPolicy, options.cache]);
+    return url === pdf ? response(pdf) : response(url, 'text/html', { text: () => '<iframe src="' + pdf + '"></iframe>' });
+  };
+  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }), { url: pdf });
+  assert.deepEqual(probes, [['no-referrer', 'no-store'], ['no-referrer', 'no-store']]);
+});
+
+test('a sleeping worker resumes a saved resolver once and tracks the browser ID until completion', async () => {
+  const w = worker();
+  const name = 'course-download-recovery';
+  // A fresh worker has no in-memory probe or poll timer.
+  w.session.downloadJob = { origin, courseName: 'Engineering', status: 'running', total: 1,
+    completed: 0, failed: 0, items: [{ ...item, status: 'resolving' }] };
+  const wake = () => w.chrome.alarms.onAlarm.emit({ name });
+  w.chrome.alarms.onAlarm.emit({ name: 'unrelated' });
+  await w.flush();
+  assert.equal(w.requests.length, 0);
+  wake();
+  wake();
+  await w.flush();
+  await w.flush();
+  assert.equal(w.requests.length, 1);
+  assert.equal(w.session.downloadJob.items[0].downloadId, 200);
+  w.records.get(200).state = 'complete';
+  wake();
+  await w.flush();
+  assert.equal(w.session.downloadJob.completed, 1);
+  assert.equal(w.requests.length, 1);
+  assert.equal(w.timers.size, 0);
+});
+
+test('an interrupted browser handoff without an ID is never submitted a second time', async () => {
+  const w = worker();
+  w.chrome.downloads.download = async options => {
+    w.requests.push(options);
+    return new Promise(() => {});
+  };
+  // Simulate losing the worker between browser acceptance and saving the ID.
+  await w.send('START_DOWNLOADS', { origin, items: [item] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.requests.length, 1);
+  const fresh = worker();
+  fresh.session.downloadJob = w.session.downloadJob;
+  fresh.chrome.alarms.onAlarm.emit({ name: 'course-download-recovery' });
+  await fresh.flush();
+  assert.equal(fresh.requests.length, 0);
+  assert.equal(fresh.session.downloadJob.failed, 1);
+  assert.match(fresh.session.downloadJob.items[0].error, /Check your browser downloads/);
+});
+
+test('non-ZIP recovery starts and stops with the batch and tolerates unavailable alarms', async () => {
+  const w = worker();
+  const name = 'course-download-recovery';
+  await w.start();
+  assert.deepEqual(w.alarms.get(name), { periodInMinutes: 1 });
+  await w.send('CANCEL_DOWNLOADS');
+  assert.equal(w.alarms.size, 0);
+  const done = worker('complete');
+  await done.start();
+  assert.equal(done.alarms.size, 0);
+  const archive = await archiveWorker();
+  assert.equal(archive.alarms.size, 0);
+  archive.chrome.alarms.onAlarm.emit({ name });
+  await archive.flush();
+  assert.equal(archive.session.downloadJob.status, 'running');
+  for (const unavailable of [undefined, { create() { throw new Error('unavailable'); } }]) {
+    const fallback = worker('complete');
+    fallback.chrome.alarms = unavailable;
+    assert.equal((await fallback.start()).completed, 1);
+  }
+});
+
 test('live byte progress polls, wakes on completion and stops once finished', async () => {
   const w = worker();
   const job = await w.start();
@@ -610,7 +723,8 @@ test('startup and updates clean old staging files but never remove a running ZIP
 test('ZIP saves once and records members only after verified browser completion', async () => {
   const w = await archiveWorker();
   assert.equal(w.job.archiveName, 'Engineering.zip');
-  assert.equal((await w.send('ZIP_EVENT', { key: w.job.archiveKey, event: 'begin', index: 0 })).ok, false);
+  const fake = { type: 'ZIP_EVENT', key: w.job.archiveKey, event: 'begin', index: 0 };
+  assert.deepEqual(w.chrome.runtime.onMessage.emit(fake, {}, assert.fail), [false]);
   for (const index of [0, 1]) {
     assert.equal((await w.signal('begin', { index })).granted, true);
     await w.signal('progress', { index, received: 32, total: 64 });

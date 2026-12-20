@@ -127,6 +127,16 @@ select:hover { border-color: var(--muted); }
 .group-head:has([aria-expanded=false]) { border-radius: 10px; }
 .group-head button { min-height: 37px; padding: 6px 0; font-weight: 700; }
 .group-head .name { font-weight: 700; }
+.group-label { min-width: 0; display: grid; gap: 2px; }
+.formats { font-size: 11px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
+.group-head [aria-expanded=true] .formats { display: none; }
+#changes-only { padding: 0 6px; white-space: nowrap; font-size: 11.5px; }
+#changes-only[aria-pressed=true] { color: var(--on-brand); background: var(--brand); }
+@media (max-width: 400px) {
+  .actions:has(#changes-only:not([hidden])) { font-size: 11px; gap: 4px; }
+  .actions:has(#changes-only:not([hidden])) #expand { padding-left: 5px; }
+  #changes-only { font-size: 11px; padding-inline: 4px; }
+}
 .group-head .count { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 .group-head .changes { margin-left: auto; flex: none; }
 .group-head .changes:not([hidden]) + .count { margin-left: 0; }
@@ -320,9 +330,9 @@ dialog select { font-size: 12.5px; height: 34px; }
 #skipHint, #historyNote { color: var(--muted); font-size: 12px; margin-top: -8px; }
 #historyDialog[open] { width: min(432px, 96vw); display: flex; flex-direction: column; padding: 16px; }
 :root:has(#historyDialog[open]) { height: 576px; }
-.history-head, .history-foot, #historyList li, #historyFilters { display: flex; align-items: center; gap: 8px; }
-.history-head, .history-foot { justify-content: space-between; }
-.history-head h2 { margin: 0; }
+.dialog-head, .history-foot, #historyList li, #historyFilters { display: flex; align-items: center; gap: 8px; }
+.dialog-head, .history-foot { justify-content: space-between; }
+.dialog-head h2 { margin: 0; }
 #historyDialog .folders { border-top: 1px solid var(--line); padding-top: 12px; flex: none; }
 #historyNote { margin-top: -4px; }
 #historyUsage { font-size: 11.5px; color: var(--muted); margin-top: 5px; font-variant-numeric: tabular-nums; }
@@ -330,13 +340,15 @@ dialog select { font-size: 12.5px; height: 34px; }
 #historyDialog .folders { flex-wrap: wrap; }
 #settings .folders { gap: 6px; margin-block: 9px; }
 #settings .buttons { margin-top: 12px; }
-#settings-title { margin-bottom: 9px; }
+#settings .dialog-head { margin: -5px -5px 6px 0; }
 .progress-meta { flex-wrap: wrap; }
 .progress-meta #status { min-width: 0; }
 .progress-meta #status.error { font-weight: 500; }
 .result[data-state=packed] { color: var(--brand); }
 #historyMore { flex: none; color: var(--brand); min-height: 32px; }
-#historyFilters { margin: 14px 0 8px; gap: 4px; }
+#historySearchField { flex: none; margin-top: 12px; }
+#historyCount { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#historyFilters { margin: 8px 0; gap: 4px; flex-wrap: wrap; }
 #historyFilters button { padding: 6px 12px; color: var(--muted); font-size: 12px; }
 #historyFilters [aria-pressed=true] { color: var(--brand); background: var(--tint); }
 #historyEmpty, #historyConfirm { padding: 16px; margin-top: 14px; background: var(--bg); border-radius: 10px; }
@@ -358,12 +370,16 @@ dialog select { font-size: 12.5px; height: 34px; }
 #previewFrame { display: block; width: 100%; height: 100%; border: 0; }
 @media (max-height: 510px) {
   #settings { padding: 14px 16px; }
-  #settings-title { margin-bottom: 8px; }
   #settings .folders { margin-block: 9px; }
   #settings .buttons { margin-top: 12px; }
 }
 @media (max-height: 450px) {
-  #historyDialog[open] { display: block; }
+  #historyDialog[open] { display: block; padding-block: 8px; }
+  #historyDialog .folders { padding-top: 6px; margin-block: 4px 7px; }
+  #historyNote { font-size: 11px; }
+  #historyUsage { margin-top: 2px; }
+  #historySearchField { margin-top: 6px; height: 32px; }
+  #historyFilters { margin-block: 4px; }
   #historyList { max-height: 38vh; }
 }
 

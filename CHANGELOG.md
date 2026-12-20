@@ -3,7 +3,12 @@
 ## [v1.5.3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.3) — 21 Dec 2026
 
 - The popup opens on **PDFs** for individual courses and **My courses**. Rescanning also resets the filter to PDFs.
-- Pages with no detected PDFs show **PDFs (0)** and a **Show all files** button. Choose another format to include videos or other files. No new permissions.
+- Pages with no detected PDFs show **PDFs (0)** and a **Show all files** button. Choose another format to include videos or other files.
+- **New & updated** narrows the current list to changes. The dashboard shows format counts under **All files**. Download history now searches courses, filenames and ZIPs.
+- The PDF preview supports selecting files, jumping to a page, navigating with arrow keys and zooming with the keyboard. Settings and history close with a click outside or the close button.
+- The **alarms** permission lets the browser wake an interrupted separate-file batch. There are no new site permissions.
+- File and folder names strip misleading direction controls. The worker validates message senders and download destinations. Resource requests omit the referrer.
+- Removed the Preview label. GitHub Actions runs offline tests on pushes and pull requests.
 
 ## [v1.5.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.2) — 21 Dec 2026
 

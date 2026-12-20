@@ -1,5 +1,11 @@
 export const MAX_PDF_BYTES = 32 * 1024 * 1024;
 
+export function parsePageNumber(value, total) {
+  if (typeof value !== 'string' || !/^\d+$/.test(value.trim())) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 && number <= total ? number : null;
+}
+
 export function previewKey(windowId, embedded) {
   return 'preview:' + windowId + (embedded ? '' : ':expanded');
 }

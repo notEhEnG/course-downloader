@@ -262,6 +262,24 @@ async function checkPreview(popup) {
     body.querySelector('#file-context').textContent = 'Very long bilingual course name '.repeat(8);
     return body.scrollWidth <= body.clientWidth && body.querySelector('#viewport').scrollWidth <= body.clientWidth;
   }), 'the full toolbar and fitted PDF should stay within the viewer');
+  if (pdfDefault) {
+    await viewer.locator('#page-number').fill('2');
+    await viewer.locator('#page-number').press('Enter');
+    await checkRenderedPage(viewer, 2);
+    await popup.keyboard.press('ArrowLeft');
+    await checkRenderedPage(viewer, 1);
+    await popup.keyboard.press('ArrowRight');
+    await checkRenderedPage(viewer, 2);
+    await popup.keyboard.press('=');
+    await viewer.locator('#fit-width[aria-pressed="false"]').waitFor();
+    await popup.keyboard.press('-');
+    await popup.keyboard.press('0');
+    await viewer.locator('#fit-width[aria-pressed="true"]').waitFor();
+    await popup.keyboard.press('ArrowLeft');
+    await checkRenderedPage(viewer, 1);
+    await viewer.locator('#select-file').uncheck();
+    await popup.waitForFunction(() => !document.querySelector('.file input').checked, null, { polling: 100 });
+  }
   await viewer.locator('#next-page').click();
   await checkRenderedPage(viewer, 2);
   await viewer.locator('#prev-page').click();
@@ -272,6 +290,7 @@ async function checkPreview(popup) {
   await viewer.locator('#prev-file').click();
   await waitForText(viewer.locator('#file-title'), 'Lecture slides');
   await checkRenderedPage(viewer, 1);
+  if (pdfDefault) assert.equal(await viewer.locator('#select-file').isChecked(), false);
   await viewer.locator('#close-preview').click();
   await popup.locator('#previewFrame').waitFor({ state: 'hidden' });
   console.log('PASS embedded PDF render, page and file navigation, and dismissal');
@@ -282,7 +301,13 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#section'), /^2 on this page$/);
   const summary = popup.locator('#summary');
   const group = popup.getByRole('button', { name: /^Offline fixtures\b/ });
-  if (pdfDefault) assert.equal(await popup.locator('#type').inputValue(), 'PDF');
+  if (pdfDefault) {
+    const type = popup.locator('#type');
+    assert.equal(await type.inputValue(), 'PDF');
+    await type.selectOption('all');
+    await waitForText(group.locator('.formats'), /3 PDF · 1 DOCX/);
+    await type.selectOption('PDF');
+  }
   else if (semester) await popup.locator('#type').selectOption('PDF');
 
   await waitForText(summary, /^4 of 4 selected$/);
@@ -448,6 +473,18 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   await reopened.locator('#historyButton').click();
   await reopened.locator('#historyList .unavailable').first().waitFor();
   assert.equal(await reopened.locator('#historyList .unavailable').count(), 4);
+  if (pdfDefault) {
+    await reopened.locator('#historySearch').fill('handbook');
+    await waitForText(reopened.locator('#historyCount'), /^1 result$/);
+    assert.equal(await reopened.locator('#historyList li').count(), 1);
+    await reopened.locator('#historyFilters [data-filter=failed]').click();
+    await waitForText(reopened.locator('#historyCount'), /^0 results$/);
+    await reopened.mouse.click(3, 3);
+    await reopened.locator('#historyDialog').waitFor({ state: 'hidden' });
+    await reopened.locator('#destination').click();
+    await reopened.locator('#settingsClose').click();
+    await reopened.locator('#settings').waitFor({ state: 'hidden' });
+  }
   await reopened.reload();
   await reopened.locator('#refresh:enabled').waitFor();
   await waitForText(reopened.locator('#summary'), pdfDefault ? /^4 of 4 selected$/ : /^5 of 5 selected$/);

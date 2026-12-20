@@ -2,7 +2,7 @@
 
 **Course Downloader for Moodle · 1.5.3 · 21 December 2026**
 
-Portal search runs in the popup. It does not send your search to a server or save it in extension storage. Selecting a result lets you review the domain. Granting site access is a separate action.
+Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
 **The developer does not receive your password, matric number, student ID, login cookies, course list or downloads through this extension.** There is no developer account, backend, analytics tracker or crash reporting service in this version. You sign in directly with your institution. If the extension ever appears to ask for a password or student ID, stop and check where you installed it from.
 
@@ -21,7 +21,7 @@ The extension does not make you anonymous to your university. University sign-in
 | --- | --- | --- |
 | Browser's local extension storage | Folder names, ZIP, naming and skip preferences | Remove the extension to clear its local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
-| Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
+| Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
 | Temporary extension storage | A ZIP is built locally by streaming selected files to a private temporary file. Space is needed for both the archive and the saved copy. | The extension removes the temporary archive after saving, failure or cancellation. If the browser still holds the file open, cleanup retries for up to three seconds. It also checks for leftovers on browser startup and extension updates. |
 | Your device | Saved files and the browser's download history | Manage these separately. Removing the extension leaves the files in place. |
 
@@ -41,9 +41,17 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |
 | [`sidePanel`](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) | Open the PDF viewer beside your course in supported browsers. |
 | `storage` | Keep preferences and let a batch continue when the popup closes. |
+| [`alarms`](https://developer.chrome.com/docs/extensions/reference/api/alarms) | Wake a suspended download worker to check an active separate-file batch. The one-minute alarm is cleared when that batch ends. It does not schedule course scans. |
 | [`offscreen`](https://developer.chrome.com/docs/extensions/reference/api/offscreen) | Prepare and save one ZIP in a hidden local document while the popup is closed. |
 
-You can inspect the [manifest](manifest.json), [site rules](sites.js), [scanner](popup/scanner.js), [popup](popup/popup.js) and [download worker](background/service-worker.js). Chrome documents [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [download permissions](https://developer.chrome.com/docs/extensions/reference/api/downloads). To withdraw access, use the extension's site access controls or remove the preview.
+### Inspect the code
+
+- [Manifest](manifest.json), [site rules](sites.js), [portal picker](popup/portal-picker.js) and [course scanner](popup/scanner.js)
+- [Popup](popup/popup.js), [local history interface](popup/history.js), [history storage and matching](background/history.js) and [filename rules](course.js)
+- [Download worker](background/service-worker.js), [resource requests](background/resources.js), [ZIP coordinator](background/archive.js), [offscreen document](background/archive-page.js) and [ZIP writer](background/zip.js)
+- [PDF viewer](viewer/viewer.mjs) and [preview data handling](viewer/preview-data.mjs)
+
+Chrome documents [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage) and [download permissions](https://developer.chrome.com/docs/extensions/reference/api/downloads). To withdraw access, use the extension’s site access controls or remove the extension.
 
 ## When asking for help
 

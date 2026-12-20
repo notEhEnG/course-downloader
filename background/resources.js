@@ -126,7 +126,8 @@ async function resolveDownloadTarget(item, signal, origin, preview = false, gran
   for (let step = 0; step < 2; step++) {
     let response;
     try {
-      response = await fetch(url.href, { credentials: 'include', redirect: 'follow', cache: 'no-store', signal });
+      response = await fetch(url.href, { credentials: 'include', redirect: 'follow', cache: 'no-store',
+        referrerPolicy: 'no-referrer', signal });
     } catch (err) {
       if (signal.aborted) throw err;
       throw new Error('Cannot reach this file. Check your login, connection and portal permissions.');

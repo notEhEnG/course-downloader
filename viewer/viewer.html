@@ -29,15 +29,19 @@
   </header>
 
   <nav id="file-controls" aria-label="Course PDFs" hidden>
-    <button id="prev-file" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
-      <span>Previous PDF</span>
-    </button>
-    <output id="file-indicator" aria-live="polite"></output>
-    <button id="next-file" type="button">
-      <span>Next PDF</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-    </button>
+    <label id="select-label" hidden>
+      <input id="select-file" type="checkbox">
+      Include in download
+    </label>
+    <div class="control-group" id="file-navigation">
+      <button id="prev-file" type="button" aria-label="Previous PDF" title="Previous PDF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <output id="file-indicator" aria-live="polite"></output>
+      <button id="next-file" type="button" aria-label="Next PDF" title="Next PDF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
   </nav>
 
   <main id="viewport" aria-label="PDF page" tabindex="0">
@@ -48,20 +52,22 @@
 
   <footer id="page-controls" hidden>
     <div class="control-group" role="group" aria-label="Page navigation">
-      <button id="prev-page" type="button" aria-label="Previous page" title="Previous page">
+      <button id="prev-page" type="button" aria-label="Previous page" title="Previous page (←)" aria-keyshortcuts="ArrowLeft">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
       </button>
-      <output id="page-indicator" aria-live="polite"></output>
-      <button id="next-page" type="button" aria-label="Next page" title="Next page">
+      <input id="page-number" type="text" inputmode="numeric" autocomplete="off" maxlength="8"
+             aria-label="Page number" aria-describedby="page-indicator" title="Enter a page number">
+      <span id="page-indicator"></span>
+      <button id="next-page" type="button" aria-label="Next page" title="Next page (→)" aria-keyshortcuts="ArrowRight">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
       </button>
     </div>
     <div class="control-group zoom" role="group" aria-label="Zoom">
-      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">
+      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)" aria-keyshortcuts="-">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
       </button>
-      <button id="fit-width" type="button" aria-pressed="true">Fit width</button>
-      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">
+      <button id="fit-width" type="button" title="Fit width (0)" aria-keyshortcuts="0" aria-pressed="true">Fit width</button>
+      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)" aria-keyshortcuts="+">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
       </button>
     </div>

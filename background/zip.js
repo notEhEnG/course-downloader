@@ -28,7 +28,7 @@ const ZipWriter = class {
   #uniquePath(path) {
     if (typeof path !== 'string') throw new Error('Invalid ZIP path.');
     const parts = path.normalize('NFC').split('/');
-    if (parts.some(part => !part || /[\\<>:"|?*\x00-\x1f]|[. ]$/.test(part) ||
+    if (parts.some(part => !part || /[\\<>:"|?*\x00-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|[. ]$/.test(part) ||
         /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))) {
       throw new Error('Unsafe ZIP path. Use a relative file path without traversal.');
     }

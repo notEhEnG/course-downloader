@@ -74,7 +74,7 @@ function worker(fetch) {
     downloads: {
       onChanged: event, onErased: event,
       download: async options => downloads.push(options),
-      search: async () => [{ state: 'complete', exists: true, mime: 'video/mp4' }]
+      search: async ({ id }) => [{ state: 'complete', exists: true, mime: 'video/mp4', url: downloads[id - 1].url }]
     }
   };
   const env = vm.createContext({

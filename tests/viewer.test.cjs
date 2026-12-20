@@ -18,6 +18,15 @@ function sites() {
   return vm.runInContext('MoodleSites', environment);
 }
 
+test('page jump accepts only whole pages inside the current PDF', async () => {
+  const { parsePageNumber } = await core;
+  assert.equal(parsePageNumber(' 01 ', 3), 1);
+  assert.equal(parsePageNumber('3', 3), 3);
+  for (const invalid of [null, '', '0', '-1', '+1', '1.1', '2e0', '4', '2 3', '1abc']) {
+    assert.equal(parsePageNumber(invalid, 3), null);
+  }
+});
+
 test('inline and expanded preview are scoped to their window', async () => {
   const { previewKey, selectPreview } = await core;
   assert.equal(previewKey(4, true), 'preview:4');

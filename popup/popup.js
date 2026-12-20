@@ -4,6 +4,9 @@ const $ = selector => document.querySelector(selector);
 const list = $('#list');
 const search = $('#search');
 const type = $('#type');
+const changesOnly = $('#changes-only');
+const changedFile = item => newIds.has(item.id) || updatedIds.has(item.id);
+let previewItems = [];
 const folderInput = $('#folder-input');
 const settings = $('#settings');
 folderInput.maxLength = CourseFolder.limit;
@@ -129,6 +132,7 @@ async function matchSaved(track = false) {
         }
       }
     }
+    if (changesOnly.ariaPressed === 'true') renderList();
     if (settings.open) updateSkipHint();
     update();
   } catch {
@@ -146,12 +150,14 @@ async function preview(item) {
   const pdfs = visible.filter(file => file.isPdf);
   const index = pdfs.indexOf(item);
   if (index < 0 || previewDialog.open) return;
-  const items = pdfs.map(({ url, title, section, courseName }) => {
+  const items = pdfs.map(({ id, url, title, section, courseName }) => {
     const info = CourseFolder.parse(courseName || course.courseName, course.origin === MoodleSites.primary);
-    return { url, title, section, courseName: info.code || info.name, isPdf: true, fileType: 'PDF' };
+    return { id, url, title, section, courseName: info.code || info.name, isPdf: true, fileType: 'PDF',
+      selected: selected.has(id), selectionDisabled: running() || scanning || pending };
   });
   try {
     await chrome.storage.session.set({ ['preview:' + windowId]: { items, index, windowId, surface: 'embedded' } });
+    previewItems = pdfs;
     previewFrame.src = '../viewer/viewer.html?embedded=1';
     previewDialog.showModal();
     previewFrame.focus();
@@ -161,12 +167,18 @@ async function preview(item) {
   }
 }
 previewDialog.onclose = () => {
+  previewItems = [];
   previewFrame.removeAttribute('src');
   chrome.storage.session.remove('preview:' + windowId);
 };
 window.addEventListener('message', event => {
-  if (event.origin === location.origin && event.source === previewFrame.contentWindow &&
-      event.data?.type === 'CLOSE_PREVIEW') previewDialog.close();
+  if (!previewDialog.open || event.origin !== location.origin || event.source !== previewFrame.contentWindow) return;
+  const message = event.data;
+  if (message?.type === 'CLOSE_PREVIEW') return previewDialog.close();
+  if (message?.type !== 'PREVIEW_SELECTION' || typeof message.checked !== 'boolean' ||
+      running() || scanning || pending) return;
+  const item = previewItems.find(file => file.id === message.id);
+  if (item && course?.items.includes(item)) changeSelection([item], message.checked, true);
 });
 
 function selectUnsaved() {
@@ -205,6 +217,16 @@ function makeGroup(section, items) {
   const group = { section, items, input, button, children, count, changes: el.querySelector('.changes') };
   groups.push(group);
   el.querySelector('.name').textContent = section;
+  if (course.courses && type.value === 'all') {
+    const counts = new Map();
+    for (const item of items) counts.set(item.fileType, (counts.get(item.fileType) || 0) + 1);
+    const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([key, count]) =>
+      count + ' ' + (key === 'FILE' ? 'other' : key === 'VIDEO' ? 'video' : key));
+    const summary = el.querySelector('.formats');
+    summary.title = parts.join(' · ');
+    summary.textContent = parts.length <= 3 ? summary.title : parts.slice(0, 3).join(' · ') + ' · +' + (parts.length - 3);
+    summary.hidden = false;
+  }
   children.id = 'chapter-' + groups.length;
   button.setAttribute('aria-controls', children.id);
   input.setAttribute('aria-label', 'Select files in ' + section);
@@ -257,10 +279,12 @@ function makeFile(item) {
       }
     };
   }
-  link.href = item.url;
+  const target = MoodleSites.detect(item.url);
+  if (target?.origin === course.origin) link.href = target.href;
+  else link.hidden = true;
   link.title = 'Open ' + item.title + ' in a new tab';
   link.setAttribute('aria-label', link.title);
-  if (item.isPdf) {
+  if (item.isPdf && target?.origin === course.origin) {
     const button = el.querySelector('.preview-file');
     link.hidden = true;
     button.hidden = false;
@@ -277,6 +301,7 @@ function makeFile(item) {
 function renderList() {
   const query = search.value.trim().toLowerCase();
   visible = course.items.filter(item =>
+    (changesOnly.ariaPressed !== 'true' || changedFile(item)) &&
     (type.value === 'all' || type.value === item.fileType) &&
     [item.title, item.filename, item.section, item.fileType, item.courseFolder || '', item.courseName || '']
       .some(s => s.toLowerCase().includes(query))
@@ -306,11 +331,13 @@ function renderList() {
   }
   list.replaceChildren(fragment);
   list.scrollTop = 0;
-  $('.actions').hidden = !visible.length;
+  $('.actions').hidden = !visible.length && changesOnly.ariaPressed !== 'true';
   list.hidden = !visible.length;
   $('#no-results').hidden = !!visible.length;
   if (!visible.length) {
-    const noPdfs = type.value === 'PDF' && !query;
+    const triage = changesOnly.ariaPressed === 'true';
+    $('#reset').textContent = triage ? 'Clear change filter' : 'Show all files';
+    const noPdfs = type.value === 'PDF' && !query && !triage;
     $('#no-results h2').textContent = noPdfs ? 'No PDFs found' : 'No matches';
     $('#no-results p').textContent = noPdfs
       ? 'Other file types are available on this page.'
@@ -340,7 +367,9 @@ function update() {
   const count = selection.length;
   const activeBatch = running() && thisCourse();
   const folders = new Set((activeBatch ? job.items : selection).map(i => i.courseFolder));
-  const filtering = !!search.value.trim() || type.value !== 'all';
+  changesOnly.hidden = !course || (!historyDays || (!newIds.size && !updatedIds.size)) && changesOnly.ariaPressed !== 'true';
+  changesOnly.disabled = busy;
+  const filtering = !!search.value.trim() || type.value !== 'all' || changesOnly.ariaPressed === 'true';
   $('#summary').textContent = count + ' of ' + visible.length + ' selected';
   const master = $('#select-all');
   master.disabled = busy || !visible.length;
@@ -485,7 +514,7 @@ function showEmpty(title, detail) {
   $('#empty-title').hidden = $('#empty-detail').hidden = !title;
   $('#open-utm').hidden = !overviewUrl;
   $('#open-utm').textContent = 'Open My courses';
-  $('#course-code').textContent = site?.hostname || 'Moodle preview';
+  $('#course-code').textContent = site?.hostname || 'Moodle';
   $('#section').textContent = '';
   $('#course-name').textContent = 'Course Downloader';
   $('#course-name').title = '';
@@ -546,7 +575,8 @@ async function scan() {
   site = null;
   update();
   try {
-    if (MoodleSites.needsReload || !chrome.runtime.getManifest().permissions?.includes('offscreen')) {
+    const permissions = chrome.runtime.getManifest().permissions || [];
+    if (MoodleSites.needsReload || !permissions.includes('offscreen') || !permissions.includes('alarms')) {
       showEmpty('Reload to finish the update', 'Your browser is using an older extension configuration. Click Reload extension, then reopen the downloader on your course page.');
       return;
     }
@@ -625,6 +655,7 @@ async function scan() {
     }
     savedIds.clear();
     savedDownloads = [];
+    changesOnly.ariaPressed = 'false';
     selectUnsaved();
     setupTypes();
     $('#course-code').textContent = info.code || site.hostname;
@@ -657,7 +688,17 @@ async function scan() {
 
 search.oninput = renderList;
 type.onchange = renderList;
+changesOnly.onclick = () => {
+  changesOnly.ariaPressed = String(changesOnly.ariaPressed !== 'true');
+  renderList();
+};
 $('#reset').onclick = () => {
+  if (changesOnly.ariaPressed === 'true') {
+    changesOnly.ariaPressed = 'false';
+    renderList();
+    search.focus();
+    return;
+  }
   search.value = '';
   type.value = 'all';
   renderList();
@@ -710,7 +751,9 @@ $('#historyDialog').addEventListener('historychange', event => {
     newIds.clear();
     updatedIds.clear();
     selectUnsaved();
-    update();
+    changesOnly.ariaPressed = 'false';
+    if (course) renderList();
+    else update();
     return;
   }
   matchSaved(wasOff).then(() => DownloadHistory.refresh());
@@ -763,7 +806,7 @@ $('#reveal').onclick = async () => {
   try {
     await chrome.downloads.show(item.downloadId);
   } catch {
-    error = 'File unavailable. Check Chrome Downloads.';
+    error = 'File unavailable. Check your browser downloads.';
     update();
   }
 };
