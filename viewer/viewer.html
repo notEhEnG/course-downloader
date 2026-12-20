@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF preview</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script src="../sites.js" defer></script>
+  <script src="viewer.mjs" type="module"></script>
+</head>
+<body>
+  <header>
+    <button id="close-preview" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg>
+      Back
+    </button>
+    <div class="heading">
+      <p id="file-context" class="meta">PDF preview</p>
+      <h1 id="file-title">PDF preview</h1>
+    </div>
+    <button id="expand-preview" type="button" title="Open in side panel" aria-label="Open in side panel" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg>
+    </button>
+    <a id="open-original" title="Open original" aria-label="Open original" target="_blank" rel="noopener noreferrer" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6M19 5l-8 8M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+    </a>
+  </header>
+
+  <nav id="file-controls" aria-label="Course PDFs" hidden>
+    <button id="prev-file" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      <span>Previous PDF</span>
+    </button>
+    <output id="file-indicator" aria-live="polite"></output>
+    <button id="next-file" type="button">
+      <span>Next PDF</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
+  </nav>
+
+  <main id="viewport" aria-label="PDF page" tabindex="0">
+    <p id="viewer-status" role="status">Opening preview…</p>
+    <p id="viewer-error" role="alert" hidden></p>
+    <div id="page-slot" hidden></div>
+  </main>
+
+  <footer id="page-controls" hidden>
+    <div class="control-group" role="group" aria-label="Page navigation">
+      <button id="prev-page" type="button" aria-label="Previous page" title="Previous page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <output id="page-indicator" aria-live="polite"></output>
+      <button id="next-page" type="button" aria-label="Next page" title="Next page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+    <div class="control-group zoom" role="group" aria-label="Zoom">
+      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <button id="fit-width" type="button" aria-pressed="true">Fit width</button>
+      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
+      </button>
+    </div>
+  </footer>
+</body>
+</html>
