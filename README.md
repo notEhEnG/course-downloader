@@ -78,8 +78,10 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 
 ## 🔒 Privacy and responsible use
 
-**Your password, matric number, student ID and cookies are never sent to the developer.** The extension uses your existing session. Your university may log requests. [Privacy details](PRIVACY.md)
+> **Sign in on your university’s site.** The extension uses your existing session. It does not ask for your password or send your password, matric number, student ID, cookies or course list to the developer. The university and its file services can log requests. [See what the extension reads and stores](PRIVACY.md).
 
-Please respect your university’s terms, academic integrity rules and restrictions on bulk downloads. Only save authorized materials. Keep private files confidential and respect copyright. Downloading a file does not grant redistribution rights.
+**Please respect your university’s terms of use, acceptable use policy, academic integrity rules and course instructions.** Use your own account or an explicitly public guest course. Only save materials you are authorized to download. If your institution restricts automated or bulk downloads, follow those restrictions. Never bypass access controls.
 
-Independent project, unaffiliated with Moodle or any university. [Full disclaimer](SUPPORT.md#disclaimer-and-responsible-use)
+**Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
+
+**Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
