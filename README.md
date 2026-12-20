@@ -17,19 +17,35 @@
 
 ## Install
 
-1. **[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip)** and extract it. Keep the folder containing `manifest.json` in Documents.
-2. **Open your desktop browser’s extensions page** using the address or menu below.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.0/course-downloader-1.4.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
-   | Browser | Address or menu |
-   | --- | --- |
-   | Chrome / Chromium | `chrome://extensions` |
-   | Microsoft Edge | `edge://extensions` |
-   | Brave | `brave://extensions` |
-   | Opera / Opera GX | `opera://extensions` |
-   | Vivaldi | **Menu → Tools → Extensions** |
+In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
-3. Turn on **Developer mode** and click **Load unpacked**. Select the folder containing `manifest.json`.
-4. Pin **Course Downloader for Moodle (Preview)** from the Extensions menu. Leave the folder in place.
+1. Turn on **Developer mode** at the top right.
+2. Click **Load unpacked** at the top left.
+
+<p>
+  <img src="docs/images/chrome-developer-mode.png" width="380" alt="Step 1. Turn on the Developer mode switch in Chrome.">
+  <img src="docs/images/chrome-load-unpacked.png" width="380" alt="Step 2. Click Load unpacked on Chrome’s Extensions page.">
+</p>
+
+Choose the **extracted folder** containing `manifest.json` and click **Select Folder**. Keep that folder in place.
+
+Click the puzzle piece in Chrome’s toolbar and pin **Course Downloader for Moodle (Preview)**.
+
+<details>
+<summary><strong>Using Edge, Brave, Opera or Vivaldi?</strong></summary>
+
+Open your browser’s extensions page, then follow the same steps. In Edge, look for **Developer mode** in the left sidebar.
+
+| Browser | Address or menu |
+| --- | --- |
+| Microsoft Edge | `edge://extensions` |
+| Brave | `brave://extensions` |
+| Opera / Opera GX | `opera://extensions` |
+| Vivaldi | **Menu → Tools → Extensions** |
+
+</details>
 
 Tested on Chrome and Edge for Windows. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
 
