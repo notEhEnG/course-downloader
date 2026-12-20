@@ -92,4 +92,6 @@ The scanner can find collapsed sections that are already loaded. It cannot acces
 
 [Report a problem](https://github.com/notEhEnG/course-downloader/issues) with your browser version and the steps that failed. Public reports are visible to others. Redact personal details, course names, filenames and private links. Never post login details, cookies or tokens.
 
-[Maintainer release checklist](.github/RELEASING.md)
+## Help and project policies
+
+[Support and acceptable use](SUPPORT.md) · [Privacy](PRIVACY.md) · [Report a security concern](SECURITY.md) · [Feedback and contributions](CONTRIBUTING.md) · [Release checklist](.github/RELEASING.md)

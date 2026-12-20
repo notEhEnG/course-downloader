@@ -35,6 +35,8 @@ You can inspect the [manifest](manifest.json), [scanner](popup/scanner.js), [pop
 
 ## When asking for help
 
+For ordinary problems, see [Support](SUPPORT.md). For a possible exposure of private information, use the [security reporting instructions](SECURITY.md).
+
 GitHub issues are public. A developer or anyone else can see information you choose to post there. Share only your browser version, the steps that failed and a redacted error message. Remove names, email addresses, matric numbers, course lists, file paths and private links from screenshots. Never share passwords, login codes, cookies or session tokens.
 
 This is an independent student tool with no official UTM affiliation. Use it only for materials you are permitted to access and save. Follow your course rules and respect the authors' rights. Downloading a file does not grant permission to redistribute it.
