@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('../course.js', '../sites.js');
+importScripts('../course.js', '../sites.js', 'history.js');
 
 const JOB_KEY = 'downloadJob';
 const SESSION_ERROR = 'Check your Moodle login. Files on another site are not supported.';
@@ -92,7 +92,7 @@ function extractEmbeddedFileUrl(html, base) {
   throw new Error('No downloadable file found in this Moodle resource.');
 }
 
-async function resolveDownloadTarget(item, signal, origin) {
+async function resolveDownloadTarget(item, signal, origin, preview = false) {
   let url = new URL(item.url);
   const resource = /\/mod\/resource\/view\.php$/i.test(url.pathname);
   if (!MoodleSites.allowed(url, origin) || (!resource && !isPluginFile(url))) throw new Error('Invalid Moodle resource link.');
@@ -117,6 +117,10 @@ async function resolveDownloadTarget(item, signal, origin) {
       if (!MIME_EXT[mime] && !/^(application\/(?:octet-stream|force-download|x-download|download|binary)|binary\/octet-stream)$/.test(mime)) {
         throw new Error('The server did not return a document.');
       }
+      if (preview && MIME_EXT[mime] !== 'pdf' && (MIME_EXT[mime] ||
+          !/\.pdf$/i.test(parseContentDispositionFilename(response.headers.get('content-disposition') || '') || filenameFromUrl(target)))) {
+        throw new Error('This resource did not return a PDF.');
+      }
       return { url: target.href, fileName: chooseFilename(response, target, mime, item) };
     }
     if (target.origin !== origin) throw new Error(SESSION_ERROR);
@@ -132,10 +136,11 @@ async function resolveDownloadTarget(item, signal, origin) {
   throw new Error('Moodle returned a web page instead of a file.');
 }
 
-// Serialise session writes from popup commands and Chrome download events.
+// Serialise session and history writes from popup commands and download events.
 // Network probes run outside the queue so cancellation can interrupt them.
 let queue = Promise.resolve();
 let probe = null;
+let pollTimer = null;
 
 function enqueue(task) {
   const result = queue.then(task);
@@ -147,50 +152,117 @@ async function readJob() {
   return (await chrome.storage.session.get(JOB_KEY))[JOB_KEY] || null;
 }
 
-async function saveJob(job) {
+async function saveJob(job, updateBadge = true) {
   await chrome.storage.session.set({ [JOB_KEY]: job });
-  const running = job.status === 'running';
-  const text = running ? (job.completed + job.failed) + '/' + job.total :
-    job.cancelled ? '' : job.failed ? '!' : '✓';
-  const color = running ? '#0F8A9C' : job.failed ? '#B45309' : '#15803D';
-  await Promise.allSettled([
-    chrome.action.setBadgeText({ text }),
-    chrome.action.setBadgeBackgroundColor({ color }),
-    chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job }) // Popup may be closed.
-  ]);
+  const updates = [chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job })]; // Popup may be closed.
+  if (updateBadge) {
+    const running = job.status === 'running';
+    const finished = job.completed + job.failed + (job.skipped || 0);
+    const text = running ? finished + '/' + job.total : job.cancelled ? '' : job.failed ? '!' : '✓';
+    const color = running ? '#0F8A9C' : job.failed ? '#B45309' : '#15803D';
+    updates.push(chrome.action.setBadgeText({ text }), chrome.action.setBadgeBackgroundColor({ color }));
+  }
+  await Promise.allSettled(updates);
 }
 
-function failItem(job, item, error) {
+async function recordOutcome(job, item, status) {
+  try {
+    await DownloadHistory.record(job, item, status);
+  } catch (error) {
+    // Local history must not stop a download batch.
+    console.error('Course download history', error.name);
+  }
+}
+
+async function failItem(job, item, error) {
   item.status = 'error';
   item.error = error.message || String(error);
   job.failed++;
+  await recordOutcome(job, item, 'failed');
 }
 
-// A download ID means Chrome accepted the request, not that a file was saved.
-// Query immediately for very small files and again when Chrome wakes the worker.
-async function checkDownload(job, item) {
-  const [record] = await chrome.downloads.search({ id: item.downloadId });
-  if (record?.state === 'in_progress') return;
-  if (record?.state !== 'complete') {
-    failItem(job, item, record?.error || 'Download interrupted or removed.');
-  } else if (/html/i.test(record.mime) || (record.finalUrl && !MoodleSites.downloadTarget(new URL(record.finalUrl), job.origin || MoodleSites.primary))) {
-    failItem(job, item, SESSION_ERROR);
+function allowedFinalUrl(record, job) {
+  if (!record.finalUrl) return true;
+  try {
+    return MoodleSites.downloadTarget(new URL(record.finalUrl), job.origin || MoodleSites.primary);
+  } catch {
+    return false;
+  }
+}
+
+function basename(filename) {
+  return filename?.split(/[\\/]/).pop();
+}
+
+// A Chrome download ID means the request was accepted. Its record determines the outcome.
+async function checkDownload(job, item, record) {
+  if (record?.state === 'in_progress') {
+    const bytesReceived = record.bytesReceived ?? item.bytesReceived ?? 0;
+    const totalBytes = record.totalBytes > 0 ? record.totalBytes : null;
+    const changed = item.bytesReceived !== bytesReceived || item.totalBytes !== totalBytes;
+    item.bytesReceived = bytesReceived;
+    item.totalBytes = totalBytes;
+    return changed;
+  }
+  if (record?.state !== 'complete' || record.exists === false) {
+    await failItem(job, item, record?.error || 'Download interrupted or removed.');
+  } else if (/html/i.test(record.mime) || !allowedFinalUrl(record, job)) {
+    await failItem(job, item, SESSION_ERROR);
   } else {
     item.status = 'done';
-    item.resolvedFilename = record.filename?.split(/[\\/]/).pop() || item.resolvedFilename;
+    item.resolvedFilename = basename(record.filename) || item.resolvedFilename;
     job.completed++;
+    await recordOutcome(job, item, 'saved');
   }
+  return true;
+}
+
+function stopPolling() {
+  clearTimeout(pollTimer);
+  pollTimer = null;
+}
+
+function pollDownload(id) {
+  if (pollTimer !== null) return;
+  // Chrome does not send change events for bytesReceived.
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    enqueue(() => resumeJob(id));
+  }, 1000);
 }
 
 async function advance(job) {
-  const item = job.items.find(entry => ['queued', 'resolving'].includes(entry.status));
-  if (!item) {
-    job.status = job.failed ? 'done_with_errors' : 'done';
-    job.finishedAt = Date.now();
-    await saveJob(job);
-    return;
+  stopPolling();
+  let history = [];
+  if (job.skipSaved) {
+    try {
+      history = (await DownloadHistory.read()).entries;
+    } catch (error) {
+      console.error('Course download history', error.name);
+    }
   }
+  for (const item of job.items) {
+    if (!['queued', 'resolving'].includes(item.status)) continue;
+    if (history.length) {
+      const saved = await DownloadHistory.verifiedDownload(item, history);
+      if (saved) {
+        item.status = 'skipped';
+        item.downloadId = saved.id;
+        item.resolvedFilename = basename(saved.filename) || item.filename;
+        job.skipped = (job.skipped || 0) + 1;
+        await saveJob(job);
+        continue;
+      }
+    }
 
+    return startItem(job, item);
+  }
+  job.status = job.failed ? 'done_with_errors' : 'done';
+  job.finishedAt = Date.now();
+  await saveJob(job);
+}
+
+async function startItem(job, item) {
   item.status = 'resolving';
   await saveJob(job);
   const controller = new AbortController();
@@ -200,13 +272,14 @@ async function advance(job) {
     .then(target => ({ target }), error => ({ error }))
     .then(({ target, error }) => {
       clearTimeout(timeout);
-      controller.abort(); // Stop fetching the binary. Chrome handles the actual download.
+      controller.abort(); // Chrome handles the actual binary download.
       enqueue(async () => {
         if (probe !== controller) return; // Cancelled or replaced while fetching.
         probe = null;
         try {
           if (error) throw error;
-          item.resolvedFilename = target.fileName;
+          const namedItem = { ...item, courseName: item.courseName || job.courseName };
+          item.resolvedFilename = CourseFolder.rename(namedItem, target.fileName, job.renameMode || 'original');
           item.downloadId = await chrome.downloads.download({
             url: target.url,
             filename: CourseFolder.path(job, item),
@@ -214,14 +287,15 @@ async function advance(job) {
             saveAs: false
           });
           item.status = 'downloading';
+          item.bytesReceived = 0;
+          item.totalBytes = null;
         } catch (err) {
-          failItem(job, item, err.name === 'AbortError' ? 'Timed out opening resource.' : err);
+          await failItem(job, item, err.name === 'AbortError' ? 'Timed out opening resource.' : err);
           await advance(job);
           return;
         }
         await saveJob(job);
-        await checkDownload(job, item);
-        if (item.status !== 'downloading') await advance(job);
+        await resumeJob(item.downloadId);
       });
     });
 }
@@ -233,10 +307,21 @@ async function resumeJob(id) {
   if (id != null && active?.downloadId !== id) return job;
   if (active) {
     if (active.downloadId == null) {
-      failItem(job, active, 'Download tracking unavailable. Check Chrome Downloads.');
+      await failItem(job, active, 'Download tracking unavailable. Check Chrome Downloads.');
     } else {
-      await checkDownload(job, active);
-      if (active.status === 'downloading') return job;
+      let record;
+      try {
+        [record] = await chrome.downloads.search({ id: active.downloadId });
+      } catch (error) {
+        pollDownload(active.downloadId);
+        throw error;
+      }
+      const changed = await checkDownload(job, active, record);
+      if (active.status === 'downloading') {
+        if (changed) await saveJob(job, false);
+        pollDownload(active.downloadId);
+        return job;
+      }
     }
   }
   await advance(job);
@@ -244,15 +329,25 @@ async function resumeJob(id) {
 }
 
 async function cancelJob(job) {
+  stopPolling();
   probe?.abort();
   probe = null;
   for (const item of job.items) {
     if (item.status === 'downloading' && item.downloadId != null) {
-      await chrome.downloads.cancel(item.downloadId);
-      const [record] = await chrome.downloads.search({ id: item.downloadId });
-      if (record?.state === 'complete') {
-        await checkDownload(job, item);
-        continue;
+      try {
+        await chrome.downloads.cancel(item.downloadId);
+      } catch (error) {
+        pollDownload(item.downloadId);
+        throw error;
+      }
+      try {
+        const [record] = await chrome.downloads.search({ id: item.downloadId });
+        if (record?.state === 'complete') {
+          await checkDownload(job, item, record);
+          continue;
+        }
+      } catch (error) {
+        console.error('Course download cancellation', error.name);
       }
     }
     if (['queued', 'resolving', 'downloading'].includes(item.status)) item.status = 'cancelled';
@@ -263,8 +358,31 @@ async function cancelJob(job) {
   await saveJob(job);
 }
 
+async function resolvePreview(item) {
+  const url = MoodleSites.detect(item?.url);
+  if (!url) return { error: 'Invalid Moodle resource link.' };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 18000);
+  try {
+    const target = await resolveDownloadTarget({ ...item, isPdf: true }, controller.signal, url.origin, true);
+    return { url: target.url };
+  } catch (error) {
+    return { error: error.name === 'AbortError' ? 'Timed out opening resource.' : error.message };
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
+}
+
 async function handleMessage(message) {
-  if (message.type === 'GET_JOB_STATE') return { ok: true, job: await resumeJob() };
+  switch (message.type) {
+    case 'GET_JOB_STATE': return { ok: true, job: await resumeJob() };
+    case 'GET_HISTORY': return DownloadHistory.list();
+    case 'SET_HISTORY': return DownloadHistory.setDays(message.days);
+    case 'CLEAR_HISTORY': return DownloadHistory.clear();
+    case 'MATCH_HISTORY': return DownloadHistory.matches(message.items);
+    case 'RESOLVE_PREVIEW': return resolvePreview(message.item);
+  }
 
   const job = await readJob();
   const running = job?.status === 'running';
@@ -284,7 +402,7 @@ async function handleMessage(message) {
     return { ok: false, error: 'No files selected.' };
   }
   if (!await MoodleSites.granted(message.origin) ||
-      message.items.some(item => !MoodleSites.allowed(new URL(item.url), message.origin))) {
+      message.items.some(item => MoodleSites.detect(item?.url)?.origin !== message.origin)) {
     return { ok: false, error: 'Select files from one enabled Moodle site.' };
   }
   const batch = {
@@ -295,26 +413,39 @@ async function handleMessage(message) {
     courseKey: message.courseKey || '',
     folderName: CourseFolder.segment(message.folderName, CourseFolder.parse(message.courseName).folder),
     organizeByFolder: Boolean(message.organizeByFolder),
+    renameMode: ['smart', 'title'].includes(message.renameMode) ? message.renameMode : 'original',
+    skipSaved: Boolean(message.skipSaved),
     total: message.items.length,
     completed: 0,
     failed: 0,
+    skipped: 0,
     startedAt: Date.now(),
-    items: message.items.map(({ id, title, section, url, isPdf, fileType, filename, courseFolder }) => ({
-      id, title, section, url, isPdf, fileType, filename, courseFolder, status: 'queued', error: ''
+    items: message.items.map(({ id, title, section, url, isPdf, fileType, filename, courseFolder, courseName }) => ({
+      id, title, section, url, isPdf, fileType, filename, courseFolder, courseName, status: 'queued', error: ''
     }))
   };
   await advance(batch);
   return { ok: true, job: batch };
 }
 
+const messageTypes = new Set([
+  'START_DOWNLOADS', 'GET_JOB_STATE', 'CANCEL_DOWNLOADS', 'CLEAR_JOB_STATE',
+  'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'RESOLVE_PREVIEW'
+]);
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!['START_DOWNLOADS', 'GET_JOB_STATE', 'CANCEL_DOWNLOADS', 'CLEAR_JOB_STATE'].includes(message?.type)) {
-    return false;
-  }
-  enqueue(() => handleMessage(message)).then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
+  if (!messageTypes.has(message?.type)) return false;
+  const reply = message.type === 'RESOLVE_PREVIEW'
+    ? handleMessage(message)
+    : enqueue(() => handleMessage(message));
+  reply.then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
   return true;
 });
 
+chrome.runtime.onStartup?.addListener(() => enqueue(() => DownloadHistory.read()));
+chrome.windows?.onRemoved?.addListener(id => enqueue(() => {
+  const key = 'preview:' + id;
+  return chrome.storage.session.remove([key, key + ':expanded']);
+}));
 chrome.downloads.onChanged.addListener(delta => {
   if (['complete', 'interrupted'].includes(delta.state?.current)) enqueue(() => resumeJob(delta.id));
 });
