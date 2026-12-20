@@ -287,7 +287,6 @@ async function handleMessage(message, sender = {}) {
     courseName: message.courseName || 'Course',
     courseKey: message.courseKey || '',
     folderName: CourseFolder.segment(message.folderName, CourseFolder.parse(message.courseName).folder),
-    organizeByFolder: Boolean(message.organizeByFolder),
     renameMode: ['smart', 'title'].includes(message.renameMode) ? message.renameMode : 'original',
     skipSaved: Boolean(message.skipSaved),
     incognito: Boolean(message.incognito),

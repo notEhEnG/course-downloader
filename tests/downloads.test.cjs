@@ -269,7 +269,7 @@ test('only explicit changed revisions trigger updates, and only a successful sav
   assert.deepEqual((await scan(item, false)).updatedIds, [item.id]);
   await w.start([v2]);
   const saved = { ids: [item.id], days: 180, newIds: [], updatedIds: [], mp4Ids: [] };
-  assert.deepEqual(await scan(v2), saved);
+  assert.deepEqual(await scan(v2), { ...saved, downloadIds: [200] });
   assert.deepEqual(w.local.downloadHistory.seen, []);
   const v3 = { ...item, revision: 'third-marker' };
   const pending = { ...saved, ids: [], updatedIds: [item.id] };
@@ -285,8 +285,8 @@ test('only explicit changed revisions trigger updates, and only a successful sav
   const updated = await w.start([v3], { skipSaved: true });
   assert.equal(updated.completed, 1);
   assert.equal(updated.skipped, 0);
-  assert.deepEqual(await scan(v3, false), saved);
-  assert.deepEqual(await scan(v3), saved);
+  assert.deepEqual(await scan(v3, false), { ...saved, downloadIds: [201] });
+  assert.deepEqual(await scan(v3), { ...saved, downloadIds: [201] });
   assert.doesNotMatch(JSON.stringify(w.local), /-marker/);
   w.records.get(201).exists = false;
   assert.deepEqual(await scan(v3), { ...saved, ids: [] });
@@ -385,7 +385,7 @@ test('archive outcomes share one write and one targeted Chrome lookup per scan w
   };
   const scan = () => w.send('MATCH_HISTORY', { items: [notes, video], track: true });
   assert.deepEqual(await scan(), {
-    ids: [notes.id, video.id], days: 180, newIds: [], updatedIds: [], mp4Ids: [video.id]
+    ids: [notes.id, video.id], days: 180, newIds: [], updatedIds: [], mp4Ids: [video.id], downloadIds: [77]
   });
   assert.deepEqual(queries, [{ id: 77 }]);
   assert.equal((await history.verifiedDownload(video, await history.read())).filename, 'Recording.MP4');

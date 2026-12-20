@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.5.0 · 21 December 2026**
+**Course Downloader for Moodle · 1.5.1 · 21 December 2026**
 
 Portal search runs in the popup. It does not send your search to a server or save it in extension storage. Selecting a result lets you review the domain. Granting site access is a separate action.
 
@@ -19,7 +19,7 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| Browser's local extension storage | Folder names, grouping, ZIP, naming and skip preferences | Remove the extension to clear its local settings. |
+| Browser's local extension storage | Folder names, ZIP, naming and skip preferences | Remove the extension to clear its local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
 | Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
 | Temporary extension storage | A ZIP is built locally by streaming selected files to a private temporary file. Space is needed for both the archive and the saved copy. | The extension removes the temporary archive after saving, failure or cancellation and checks for leftovers at startup after an interruption. |
@@ -27,7 +27,7 @@ The extension does not make you anonymous to your university. University sign-in
 
 The extension uses local and session storage. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
 
-Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. Tracking starts when a supported page is scanned. The first scan establishes a baseline. The extension checks only the browser download IDs associated with its own results. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
+Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. Tracking starts when a supported page is scanned. The first scan establishes a baseline. The extension checks only the browser download IDs associated with its own results. While open, the popup rechecks files and ZIPs for the current selection list, last batch and displayed history. It cannot inspect extracted copies. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
 
 ## Why the browser asks for permissions
 

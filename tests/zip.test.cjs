@@ -53,6 +53,20 @@ function extract(bytes, t) {
   return JSON.parse(result.stdout);
 }
 
+test('one flat folder per course preserves duplicate names across sections and ignores old grouping settings', async t => {
+  const folder = vm.runInNewContext(readFileSync(join(__dirname, '../course.js'), 'utf8') + '\nCourseFolder');
+  const job = { folderName: 'My course', organizeByFolder: true };
+  const file = new MemoryFile();
+  const zip = new ZipWriter(file);
+  for (const [section, courseFolder, body] of [['Week 1', '', 'a'], ['Chapter 2', '', 'b'], ['Week 1', 'Lab', 'c']]) {
+    const path = folder.path(job, { courseFolder, section, resolvedFilename: 'Notes.pdf' });
+    await zip.add(path, stream(body));
+  }
+  await zip.finish();
+  const entries = extract(file.data, t);
+  if (entries) assert.deepEqual(entries, [['My course/Notes.pdf', '61'], ['My course/Notes (2).pdf', '62'], ['Lab/Notes.pdf', '63']]);
+});
+
 test('streams UTF-8 paths and case-insensitive duplicate names into an extractable ZIP', async t => {
   const file = new MemoryFile();
   const zip = new ZipWriter(file);

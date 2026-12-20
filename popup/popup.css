@@ -350,6 +350,7 @@ dialog select { font-size: 12.5px; height: 34px; }
 #historyList div span { font-size: 11px; color: var(--muted); }
 .history-result { color: var(--brand); font-size: 11px; font-weight: 600; }
 .history-result.failed { margin-right: 40px; }
+.history-result.unavailable { color: var(--muted); }
 .history-foot { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 12px; font-size: 12px; }
 .history-foot button { min-height: 30px; }
 #previewDialog { width: 100vw; height: 100vh; max-width: 464px; max-height: 576px; margin: 0; padding: 0; border: none; border-radius: 0; }

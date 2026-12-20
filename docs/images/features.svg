@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 984 254" width="984" height="254" role="img" aria-labelledby="title desc">
+  <title id="title">Course Downloader features</title>
+  <desc id="desc">Multi-course ZIP, PDF preview, MP4 downloads, Smart renaming, Skip saved files, Local history.</desc>
+  <defs>
+    <radialGradient id="glow" cx="14%" cy="40%" r="64%" gradientTransform="translate(0 -.52) scale(1 2.3)">
+      <stop stop-color="#16445b"/><stop offset=".46" stop-color="#142532"/><stop offset="1" stop-color="#10161e"/>
+    </radialGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.1" fill="#90e0ef" opacity=".22"/>
+    </pattern>
+    <linearGradient id="rear" x2=".25" y2="1">
+      <stop stop-color="#378ba9"/><stop offset="1" stop-color="#073349"/>
+    </linearGradient>
+    <linearGradient id="cover" x2=".8" y2="1">
+      <stop stop-color="#8de7f6"/><stop offset=".38" stop-color="#48cae4"/><stop offset="1" stop-color="#158ab5"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#f5fdff"/><stop offset="1" stop-color="#83b3d3"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="983" height="253" rx="18" fill="url(#glow)" stroke="#303c49"/>
+  <rect x="12" y="12" width="248" height="230" rx="24" fill="url(#dots)"/>
+  <!-- A folder with course notes and a recording. -->
+  <g transform="translate(17 10) rotate(-6 116 114)">
+    <path d="M31 89q0-12 12-12h49l12 15h87q12 0 12 12v95q0 12-12 12H43q-12 0-12-12z" fill="#07121d" opacity=".65"/>
+    <path d="M30 81q0-12 12-12h46l13 14h90q12 0 12 12v98q0 12-12 12H42q-12 0-12-12z" fill="url(#rear)" stroke="#72d3ea" stroke-width="1.5"/>
+    <g transform="rotate(-8 94 98)">
+      <rect x="57" y="36" width="100" height="121" rx="9" fill="url(#paper)"/>
+      <path d="M72 56h37M72 69h59M72 79h51M72 89h32" stroke-linecap="round" stroke-width="5" stroke="#5390ac"/>
+    </g>
+    <g transform="rotate(13 155 91)">
+      <rect x="112" y="49" width="86" height="92" rx="10" fill="#0e2c42" stroke="#90e0ef" stroke-width="2"/>
+      <rect x="122" y="59" width="66" height="44" rx="5" fill="#24546d"/>
+      <path d="M149 71l17 10-17 10z" fill="#caf0f8"/>
+    </g>
+    <path d="M30 193l10-76q2-12 14-12h56l14 12h82q12 0 10 12l-10 63q-2 13-15 13H42q-12 0-12-12Z" fill="url(#cover)" stroke="#8be8f5" stroke-width="1.6"/>
+    <path d="m38 185 8-64q1-10 11-10h50" fill="none" stroke="#d7f9ff" stroke-width="2" opacity=".55"/>
+    <path d="M124 138v26m-11-11 11 11 11-11M106 169v4q0 4 4 4h28q4 0 4-4v-4" stroke="#06344c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <path d="M278 28v198" stroke="#304354"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#f1f6fa">
+    <g transform="translate(313 30)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 18V6a2 2 0 0 1 2-2h5l2.5 3h7.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 10h18"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">Multi-course ZIP</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Keep one folder per course.</text>
+    </g>
+    <g transform="translate(646 30)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">PDF preview</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Read alongside your course.</text>
+    </g>
+    <g transform="translate(313 103)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="m10 9 5 3-5 3Z"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">MP4 downloads</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Save lectures for offline viewing.</text>
+    </g>
+    <g transform="translate(646 103)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5M13 21h8"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">Smart renaming</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Add course codes and titles.</text>
+    </g>
+    <g transform="translate(313 176)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m2 12 5 5L17 7m-6 8 2 2L23 7"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">Skip saved files</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Select unsaved files by default.</text>
+    </g>
+    <g transform="translate(646 176)">
+      <g transform="translate(0 1) scale(1.12)" fill="none" stroke="#48cae4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h6m3-5v5l3 2"/>
+      </g>
+      <text x="42" y="21" font-size="20" font-weight="600">Local history</text>
+      <text x="42" y="44" font-size="15.5" fill="#b0bed0">Track downloads for up to 180 days.</text>
+    </g>
+  </g>
+</svg>

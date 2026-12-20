@@ -1,5 +1,11 @@
 # Course Downloader for Moodle changelog
 
+## [v1.5.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.1) — 21 Dec 2026
+
+- ZIPs and separate downloads now keep one folder per course. Weekly and chapter headings stay in the picker. Duplicate filenames get a number so both copies survive.
+- When the browser reports a ZIP or file missing, the popup clears stale saved labels and selects the affected resources again unless another verified copy exists. History keeps the original result marked **Unavailable**.
+- No new permissions. Existing downloads stay where they are.
+
 ## [v1.5.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.0) — 21 Dec 2026
 
 - **History now defaults to one semester (180 days).** If you previously chose 7, 30 or 90 days, or explicitly selected **Off**, that setting stays in place. Your browser keeps up to 1,000 download results and 1,000 hashed resource identifiers from scans on this device. Clearing history leaves your files intact.

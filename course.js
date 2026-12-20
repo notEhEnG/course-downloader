@@ -41,15 +41,9 @@ const CourseFolder = (() => {
   }
 
   function path(job, item) {
-    // Let a batch that started on 1.1 finish in its original location.
-    const folderName = item.courseFolder || job.folderName;
-    if (!folderName && !job.organizeByFolder) return item.resolvedFilename;
-    const parts = folderName ? [segment(folderName, 'UTM eLearning')] :
-      ['UTM_eLearning', segment(job.courseName, 'UTM_eLearning', 60)];
-    const section = segment(item.section, '', 50);
-    if (job.organizeByFolder && section && !/^general$/i.test(section) &&
-        section.toLowerCase() !== parts.at(-1).toLowerCase()) parts.push(section);
-    return [...parts, item.resolvedFilename].join('/');
+    // Section names are for browsing and optional smart names only.
+    const folder = segment(item.courseFolder || job.folderName, parse(job.courseName).folder);
+    return folder + '/' + item.resolvedFilename;
   }
 
   // Rename only the stem. The resolver determines the actual file type.

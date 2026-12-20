@@ -13,6 +13,7 @@ const supportsPreview = major > 1 || (major === 1 && minor >= 4);
 const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch === 0);
 const semester = major > 1 || (major === 1 && minor >= 5);
 
+const flat = major > 1 || minor > 5 || (minor === 5 && patch >= 1);
 const origin = 'https://elearning.utm.my';
 const firstCourse = '/course/view.php?id=992001';
 const secondCourse = '/course/view.php?id=992002';
@@ -187,9 +188,10 @@ async function checkFolders(popup) {
 
   await destination.click();
   await dialog.waitFor();
-  await waitForText(dialog.locator('#path'), /Week 01/);
+  await waitForText(dialog.locator('#path'), flat ? /^ZZTEST1201 - Fictional Design$/ : /Week 01/);
   await input.fill(savedFolder);
-  await group.uncheck();
+  if (flat) assert.equal(await group.count(), 0);
+  else await group.uncheck();
   await waitForText(dialog.locator('#path'), semester ? /^Offline fixtures$/ : /^Downloads \/ Offline fixtures$/);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
@@ -198,7 +200,7 @@ async function checkFolders(popup) {
   await waitForText(popup.locator('#summary'), semester ? /^4 of 4 selected$/ : /^2 of 3 selected$/);
   await destination.click();
   assert.equal(await input.inputValue(), savedFolder);
-  assert.equal(await group.isChecked(), false);
+  if (!flat) assert.equal(await group.isChecked(), false);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   console.log('PASS folder path, settings and selection defaults after popup reload');
 }
@@ -289,7 +291,7 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#folder-name'), /^1 course folder$/);
   await popup.locator('#destination').click();
   await waitForText(popup.locator('#settings #path'),
-    semester ? /^Offline fixtures \/ Week or chapter$/ :
+    flat ? /^Offline fixtures$/ : semester ? /^Offline fixtures \/ Week or chapter$/ :
       supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
   await popup.locator('#settings').getByRole('button', { name: 'Cancel', exact: true }).click();
   await group.click();
@@ -330,6 +332,92 @@ async function checkLayout(popup) {
   await popup.keyboard.press('Tab');
   assert.equal(await popup.locator('#type').evaluate(el => el.matches(':focus-visible')), true);
   console.log('PASS 360 × 320 popup layout, list scrolling, keyboard focus and system color preferences');
+}
+
+async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
+  // Save only fictional fixtures in a fresh directory for this browser run.
+  const fs = require('node:fs');
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'course-zip-'));
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
+  await dashboard.setViewportSize({ width: 464, height: 576 });
+  await dashboard.locator('#destination').click();
+  await dashboard.locator('#renameMode').selectOption('original');
+  await dashboard.locator('#apply').click();
+  await dashboard.locator('#select-all').check();
+  // Playwright page routes don't intercept an extension offscreen document.
+  // Hold startup until Chrome's Fetch domain can serve these four local PDFs.
+  await worker.evaluate(() => {
+    const create = chrome.offscreen.createDocument;
+    chrome.offscreen.createDocument = async options => {
+      await create(options);
+      await new Promise(resolve => { globalThis.releaseFixture = resolve; });
+    };
+  });
+  await dashboard.locator('#download').click();
+  await dashboard.waitForFunction(() => job?.archiveKey, null, { polling: 100 });
+  assert.equal(await dashboard.evaluate(() => job.archiveName), 'My courses.zip');
+  await dashboard.close();
+  for (let n = 0; n < 50 && !await worker.evaluate(() => !!globalThis.releaseFixture); n++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  const targetId = targetInfos.find(t => t.url === new URL('archive.html', worker.url()).href)?.targetId;
+  assert.ok(targetId, 'offscreen fixture missing: ' + targetInfos.map(t => t.type + ' ' + t.url).join(', '));
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId });
+  let sequence = 0;
+  const send = (method, params) => cdp.send('Target.sendMessageToTarget', {
+    sessionId, message: JSON.stringify({ id: ++sequence, method, params })
+  });
+  const urls = new Set(['lab.pdf', 'practice.pdf', 'lecture.pdf', 'handbook.pdf'].map(name => origin + resource(name)));
+  cdp.on('Target.receivedMessageFromTarget', event => {
+    if (event.sessionId !== sessionId) return;
+    const { method, params } = JSON.parse(event.message);
+    if (method !== 'Fetch.requestPaused') return;
+    assert.ok(urls.has(params.request.url));
+    send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/pdf' }], body: pdf.toString('base64') });
+  });
+  await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/pluginfile.php/*' }] });
+  await worker.evaluate(() => globalThis.releaseFixture());
+  let job;
+  for (let n = 0; n < 100; n++) {
+    job = await worker.evaluate(() => readJob());
+    if (job.status !== 'running') break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(job.status, 'done', JSON.stringify(job.items.map(item => item.error)));
+  assert.equal(job.completed, 4);
+  // CDP's download override can substitute the blob UUID for the requested name.
+  const files = fs.readdirSync(directory);
+  assert.equal(files.length, 1);
+  assert.match(files[0], /^(My courses|[a-f0-9-]{36})\.zip$/i);
+  const file = path.join(directory, files[0]);
+  const entries = require('node:child_process').execFileSync('python', ['-c',
+    'import sys,zipfile,json; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps(sorted(z.namelist())))', file]);
+  assert.deepEqual(JSON.parse(entries), ['Offline fixtures/lab.pdf', 'Offline fixtures/lecture.pdf',
+    'Offline fixtures/practice.pdf', 'ZZTEST1202 - Fixture Lab/handbook.pdf']);
+  const reopened = await openPopup('/my/courses.php');
+  await reopened.locator('#refresh:enabled').waitFor();
+  await waitForText(reopened.locator('#status'), /^4 saved in ZIP$/);
+  await waitForText(reopened.locator('#summary'), /^1 of 5 selected$/);
+  await reopened.locator('#clear').click();
+  // Simulate removing the ZIP in Explorer, outside the browser.
+  fs.unlinkSync(file);
+  fs.rmdirSync(directory);
+  await reopened.waitForFunction(() => document.querySelector('#summary').textContent === '4 of 5 selected',
+    null, { polling: 150, timeout: 26000 });
+  assert.ok(await reopened.locator('#progress-wrap').isHidden());
+  assert.ok(await reopened.locator('#reveal').isHidden());
+  assert.doesNotMatch(await reopened.locator('#list').innerText(), /saved/i);
+  await reopened.locator('#historyButton').click();
+  await reopened.locator('#historyList .unavailable').first().waitFor();
+  assert.equal(await reopened.locator('#historyList .unavailable').count(), 4);
+  await reopened.reload();
+  await reopened.locator('#refresh:enabled').waitFor();
+  await waitForText(reopened.locator('#summary'), /^5 of 5 selected$/);
+  await reopened.locator('#progress-wrap').waitFor({ state: 'hidden' });
+  await reopened.close();
+  console.log('PASS popup closed, flat multi-course ZIP, external deletion, automatic reselection and stale session on reopen');
 }
 
 async function run() {
@@ -404,8 +492,9 @@ async function run() {
     const dashboard = await openPopup('/my/courses.php');
     await checkDashboard(dashboard);
     await checkLayout(dashboard);
+    if (flat) await checkArchive(cdp, worker, openPopup, dashboard, pdf);
     if (supportsMenus) {
-      await dashboard.close();
+      if (!flat) await dashboard.close();
       await checkLongMenu(await openPopup(manyTypes));
     }
     assert.deepEqual(errors, [], 'the browser should have no unhandled page errors');

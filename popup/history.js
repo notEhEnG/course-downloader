@@ -41,6 +41,54 @@ const DownloadHistory = (() => {
     notice.hidden = !message;
   }
 
+  // Chrome can return cached existence before its disk check finishes.
+  // Watch only IDs from this popup's results, last batch and visible history.
+  const watched = new Set();
+  const unavailable = new Set();
+  const historyRows = new Map();
+  function missing(id) {
+    if (unavailable.has(id) || !(watched.has(id) || historyRows.has(id))) return;
+    unavailable.add(id);
+    for (const row of historyRows.get(id) || []) markUnavailable(row);
+    if (watched.has(id)) dialog.dispatchEvent(new CustomEvent('downloadmissing', { detail: id }));
+  }
+
+  function markUnavailable(row) {
+    const label = row.querySelector('.history-result');
+    label.textContent = 'Unavailable';
+    label.className = 'history-result unavailable';
+    row.querySelector('button')?.remove();
+  }
+
+  async function check(id) {
+    try {
+      const [file] = await chrome.downloads.search({ id });
+      if (file?.id !== id || file.state !== 'complete' || file.exists === false ||
+          (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) missing(id);
+    } catch { /* An API error does not establish that the file was removed. */ }
+  }
+
+  function watch(ids, verified) {
+    watched.clear();
+    for (const id of ids) {
+      if (!Number.isInteger(id) || id < 0 || watched.has(id)) continue;
+      watched.add(id);
+      if (!verified.has(id) && !unavailable.has(id)) check(id);
+    }
+  }
+
+  chrome.downloads.onChanged.addListener(change => {
+    if (change.exists?.current === false) missing(change.id);
+  });
+  chrome.downloads.onErased.addListener(missing);
+  // Browser disk checks are throttled to once per 10 seconds.
+  setInterval(() => {
+    for (const id of new Set([...watched, ...historyRows.keys()])) {
+      if (!unavailable.has(id)) check(id);
+    }
+  }, 11000);
+  dialog.addEventListener('close', () => historyRows.clear());
+
   function row(entry) {
     const li = document.createElement('li');
     const details = document.createElement('div');
@@ -66,7 +114,10 @@ const DownloadHistory = (() => {
         try {
           const [file] = await chrome.downloads.search({ id: entry.downloadId });
           if (!file?.exists || file.state !== 'complete' ||
-              (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) throw new Error();
+              (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) {
+            missing(entry.downloadId);
+            throw new Error();
+          }
           await chrome.downloads.show(entry.downloadId);
           showError('');
         } catch {
@@ -74,6 +125,13 @@ const DownloadHistory = (() => {
         }
       };
       li.append(show);
+      const id = entry.downloadId;
+      if (!historyRows.has(id)) {
+        historyRows.set(id, []);
+        if (!unavailable.has(id)) check(id);
+      }
+      historyRows.get(id).push(li);
+      if (unavailable.has(id)) markUnavailable(li);
     }
     return li;
   }
@@ -87,6 +145,7 @@ const DownloadHistory = (() => {
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
     }
     if (!append) {
+      historyRows.clear();
       shown = 0;
       list.replaceChildren();
       list.scrollTop = 0;
@@ -176,5 +235,5 @@ const DownloadHistory = (() => {
     dialog.showModal();
     load();
   };
-  return { refresh() { if (dialog.open && confirm.hidden && !saving) load(); } };
+  return { watch, unavailable, refresh() { if (dialog.open && confirm.hidden && !saving) load(); } };
 })();

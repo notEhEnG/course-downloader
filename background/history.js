@@ -209,12 +209,14 @@ const DownloadHistory = (() => {
       return match && { ...match, id: item.id, verified: await verify(match, entries, lookups) };
     }));
     const ids = [], newIds = [], updatedIds = [], mp4Ids = [];
+    const downloadIds = new Set();
     const changes = new Map();
     for (const result of results) {
       if (!result) continue;
       const { id, key, previous, revision, updated, verified } = result;
       if (verified) {
         ids.push(id);
+        downloadIds.add(verified.file.id);
         if (/\.mp4$/i.test(verified.entry.filename)) mp4Ids.push(id);
       }
       if (updated) updatedIds.push(id);
@@ -235,7 +237,9 @@ const DownloadHistory = (() => {
       history.seen = [...changes.values(), ...unchanged].slice(0, maxEntries);
       await persist(history);
     }
-    return typeof track === 'boolean' ? { ids, days, newIds, updatedIds, mp4Ids } : { ids, days };
+    return typeof track === 'boolean' ? {
+      ids, days, newIds, updatedIds, mp4Ids, ...(ids.length ? { downloadIds: [...downloadIds] } : {})
+    } : { ids, days };
   }
 
   return { read, list, setDays, clear, record, recordBatch, verifiedDownload, matches };

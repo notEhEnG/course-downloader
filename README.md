@@ -1,13 +1,24 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 
-<p align="center">Download notes from one course or a whole semester. Keep them organized by course and week.</p>
+<p align="center">Download notes from one course or a whole semester. Keep all your files in one folder per course.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.0/course-downloader-1.5.0.zip"><strong>⬇️ Download v1.5.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.1/course-downloader-1.5.1.zip"><strong>⬇️ Download v1.5.1</strong></a>
+  &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
   &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>
 </p>
+
+## Features
+
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/images/features-compact.svg">
+  <img src="docs/images/features.svg" width="100%" alt="Download courses in one ZIP, preview PDFs, save MP4 lectures, rename files, skip saved files and keep up to 180 days of local history.">
+</picture>
+
+<details>
+<summary><strong>View extension screenshots</strong></summary>
 
 <p align="center">
   <img src="docs/images/course.png" width="43%" alt="New PDF and MP4 files selected for one ZIP in a sample course">
@@ -15,9 +26,11 @@
   <img src="docs/images/my-courses.png" width="43%" alt="Selecting files across six sample courses">
 </p>
 
+</details>
+
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.0/course-downloader-1.5.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.1/course-downloader-1.5.1.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -60,7 +73,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
 2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
 3. Review the checked files, including videos. All formats start checked except verified previous downloads. Use the file type menu to narrow the list.
-4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). One file downloads directly. Multiple files go into one ZIP with course folders by default. Turn off **Save multiple files as one ZIP** for separate downloads.
+4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). One file downloads directly. Multiple files go into one ZIP by default. Each course has one folder, with no week or chapter subfolders. Turn off **Save multiple files as one ZIP** for separate downloads.
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
 
@@ -72,7 +85,7 @@ The popup and PDF viewer use one dark theme. PDFs keep their original page color
 - **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
 - [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. History shows its storage use and remembers up to 1,000 outcomes from this extension.
 - **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
-- **Skip previously saved files** is on by default. A saved ZIP counts for all files it contains while the browser still reports it present. If you delete the ZIP after extracting it, the extension cannot check the extracted copies. A new scan selects unsaved files again.
+- **Skip previously saved files** is on by default. If you delete a ZIP or file, reopen the popup or rescan. Once the browser reports it missing, its files are selected again unless another saved copy is available. This can take a few seconds. The extension can’t check extracted copies or changes inside a ZIP.
 - **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Protected streams and external video players are unsupported.
 - **Progress** counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
 
