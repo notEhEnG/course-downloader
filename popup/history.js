@@ -16,6 +16,25 @@ const DownloadHistory = (() => {
   let filter = 'all';
   let saving = false;
   let revision = 0;
+  let trackedCount = 0;
+  let shown = 0;
+  const more = get('historyMore');
+  const usage = get('historyUsage');
+  const hasRecords = () => entries.length > 0 || trackedCount > 0;
+
+  async function measure() {
+    const ticket = revision;
+    usage.hidden = true;
+    if (!period) return;
+    try {
+      const bytes = await chrome.storage.local.getBytesInUse('downloadHistory');
+      if (ticket !== revision) return;
+      const size = bytes < 1024 ? bytes + ' B' : bytes < 1048576 ?
+        (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(2) + ' MB';
+      usage.textContent = entries.length + ' of 1,000 results · ' + size + ' used locally';
+      usage.hidden = false;
+    } catch { /* Measuring space should never prevent access to history. */ }
+  }
 
   function showError(message) {
     notice.textContent = message;
@@ -31,22 +50,23 @@ const DownloadHistory = (() => {
     const saved = entry.status === 'saved';
     title.textContent = entry.filename || entry.title || 'Resource';
     const course = CourseFolder.parse(entry.courseName, false);
-    meta.textContent = [course.code || entry.courseName, date.format(entry.time)].filter(Boolean).join(' · ');
-    meta.title = entry.courseName || '';
+    meta.textContent = [course.code || entry.courseName, entry.archiveName ? 'ZIP' : '', date.format(entry.time)].filter(Boolean).join(' · ');
+    meta.title = [entry.courseName, entry.archiveName].filter(Boolean).join(' · ');
     details.append(title, meta);
     label.className = 'history-result ' + (saved ? 'saved' : 'failed');
     label.textContent = saved ? 'Saved' : 'Failed';
     li.append(details, label);
     if (saved && Number.isInteger(entry.downloadId)) {
       const show = document.createElement('button');
-      show.title = 'Show in folder';
+      show.title = entry.archiveName ? 'Show ' + entry.archiveName + ' in folder' : 'Show in folder';
       show.setAttribute('aria-label', 'Show ' + title.textContent + ' in folder');
       show.className = 'icon';
       show.append(document.querySelector('#destination svg').cloneNode(true));
       show.onclick = async () => {
         try {
           const [file] = await chrome.downloads.search({ id: entry.downloadId });
-          if (!file?.exists || file.state !== 'complete') throw new Error();
+          if (!file?.exists || file.state !== 'complete' ||
+              (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) throw new Error();
           await chrome.downloads.show(entry.downloadId);
           showError('');
         } catch {
@@ -58,18 +78,27 @@ const DownloadHistory = (() => {
     return li;
   }
 
-  function render() {
+  function render(append = false) {
     days.value = String(period);
     filters.hidden = !entries.length;
-    get('historyClear').hidden = !entries.length || !confirm.hidden;
+    get('historyClear').hidden = !hasRecords() || !confirm.hidden;
     const visible = entries.filter(entry => filter === 'all' || entry.status === filter);
     for (const button of filters.children) {
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
     }
-    list.replaceChildren(...visible.map(row));
+    if (!append) {
+      shown = 0;
+      list.replaceChildren();
+      list.scrollTop = 0;
+    }
+    const page = visible.slice(shown, shown + 30);
+    list.append(...page.map(row));
+    shown += page.length;
+    more.hidden = shown >= visible.length;
+    if (append) list.children[shown - page.length]?.scrollIntoView({ block: 'start' });
     list.hidden = !visible.length;
     empty.hidden = !list.hidden;
-    empty.textContent = !period ? 'History is off. Choose a time period above to remember downloads and skip saved files.' :
+    empty.textContent = !period ? 'History is off. Choose Semester to track new links for 180 days.' :
       entries.length ? 'No ' + filter + ' files.' : 'Your next downloads will appear here.';
   }
 
@@ -87,9 +116,15 @@ const DownloadHistory = (() => {
       if (!Array.isArray(result?.entries)) throw new Error();
       period = result.days;
       entries = result.entries;
+      trackedCount = result.trackedCount || 0;
       if (!entries.length) filter = 'all';
       render();
-      if (saving) dialog.dispatchEvent(new CustomEvent('historychange', { detail: period }));
+      if (saving) {
+        dialog.dispatchEvent(new CustomEvent('historychange', {
+          detail: { days: period, cleared: message.type === 'CLEAR_HISTORY' || !period }
+        }));
+      }
+      measure();
     } catch {
       days.value = String(period);
       showError('Could not access local history. Reopen the extension and try again.');
@@ -101,7 +136,7 @@ const DownloadHistory = (() => {
   function ask(nextDays) {
     const clear = nextDays === undefined;
     days.value = String(period);
-    get('confirmText').textContent = (clear ? 'Clear this extension’s history?' :
+    get('confirmText').textContent = (clear ? 'Clear download history and forget which links you’ve seen?' :
       nextDays ? 'Delete records older than ' + nextDays + ' days?' : 'Turn history off and clear all records?') +
       ' Saved files and browser downloads will stay untouched.';
     get('historyDelete').textContent = clear ? 'Clear history' : nextDays ? 'Change period' : 'Turn off';
@@ -116,10 +151,11 @@ const DownloadHistory = (() => {
 
   days.onchange = () => {
     const value = Number(days.value);
-    if (value < period && entries.length) ask(value);
+    if (value < period && hasRecords()) ask(value);
     else load({ type: 'SET_HISTORY', days: value });
   };
   get('historyClear').onclick = () => ask();
+  more.onclick = () => render(true);
   get('historyKeep').onclick = () => {
     confirm.hidden = true;
     days.disabled = get('historyClear').hidden = false;
@@ -134,11 +170,11 @@ const DownloadHistory = (() => {
     filter = 'all';
     entries = [];
     list.replaceChildren();
-    filters.hidden = list.hidden = get('historyClear').hidden = confirm.hidden = true;
+    filters.hidden = list.hidden = more.hidden = usage.hidden = get('historyClear').hidden = confirm.hidden = true;
     empty.hidden = false;
     empty.textContent = 'Checking this device…';
     dialog.showModal();
     load();
   };
-  return { refresh() { if (dialog.open && confirm.hidden) load(); } };
+  return { refresh() { if (dialog.open && confirm.hidden && !saving) load(); } };
 })();

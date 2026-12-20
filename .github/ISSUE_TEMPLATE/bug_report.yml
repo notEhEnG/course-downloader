@@ -1,0 +1,32 @@
+name: Report a bug
+description: Describe a problem with the extension or ask for a private reporting channel.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Use a fictional example. Leave out logs, page source and course files.
+
+        For a possible security or privacy issue, follow the [security guide](https://github.com/notEhEnG/course-downloader/blob/main/SECURITY.md) first.
+        If you need a private channel, write only **Private contact requested** in the title and report. Leave the environment field empty.
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened?
+      description: For an ordinary bug, include the page you were on, what you tried, what you expected and what happened.
+      placeholder: On a course page I rescanned Week 2. I expected three PDFs, but the popup listed two.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: For ordinary bugs, include the extension version, desktop browser and version, and operating system.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting
+      options:
+        - label: I removed names, student IDs, matric numbers, email addresses, private course details and private links from the title, text and any screenshots.
+          required: true
+        - label: I left out passwords, login codes, cookies, tokens and session data.
+          required: true

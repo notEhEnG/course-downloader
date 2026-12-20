@@ -1,8 +1,10 @@
 # Moodle portal coverage
 
-**v1.4.1** keeps the same ten portal addresses as v1.4.0. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.5.0** keeps the same ten portal addresses as v1.4.1. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
+
+On 21 December 2026, **v1.5.0** tests used local Moodle fixtures. The tests covered the semester defaults, changing revision markers, MP4 identification, separate files, a multi-course ZIP after closing the popup, partial failures, retry and cancellation. The new ZIP permission does not grant access to additional portals. Private university courses were not used for this release’s automated checks.
 
 Chrome and Edge passed v1.4.0 tests using fictional Moodle courses, including selection, dashboard scanning, local history settings and PDF browsing. Chrome also opened the native side panel on the selected page. Signed-in university downloads remain unverified on v1.4.0.
 
@@ -13,7 +15,7 @@ Earlier portal tests covered all ten addresses. The folder scan used sample HTML
 | Portal | Evidence | Limit |
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | Preview 2 detected the public portal from a toolbar click and preselected its domain before permission was granted. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | No access to a private MMU course. Legacy MMLS is outside this preview. |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test of v1.5.0. Legacy MMLS is outside this preview. |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | Public homepage opened. Recommended courses were skipped. | Enrolments and downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Opened the public programme chooser and [Diploma portal](https://learninghub.upm.edu.my/blastdip/). Search for UPM, PutraBLAST or Universiti Putra Malaysia. | Only `learninghub.upm.edu.my` is enabled on request. Separate On Campus and Foundation hosts are outside this preview. Private courses unverified. |

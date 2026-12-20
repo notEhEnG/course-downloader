@@ -3,21 +3,21 @@
 <p align="center">Download notes from one course or a whole semester. Keep them organized by course and week.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.4.1/course-downloader-1.4.1.zip"><strong>⬇️ Download v1.4.1</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.0/course-downloader-1.5.0.zip"><strong>⬇️ Download v1.5.0</strong></a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
-  &nbsp; · &nbsp; <a href="https://github.com/notEhEnG/course-downloader/releases">Releases</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/course.png" width="43%" alt="File type menu with counts and the selected PDF filter in a sample course">
+  <img src="docs/images/course.png" width="43%" alt="New PDF and MP4 files selected for one ZIP in a sample course">
   &nbsp;
   <img src="docs/images/my-courses.png" width="43%" alt="Selecting files across six sample courses">
 </p>
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.4.1/course-downloader-1.4.1.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.0/course-downloader-1.5.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -59,8 +59,8 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
 2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
-3. Select courses or individual files. PDFs start selected. For slides and documents, choose **All files** and tick the extra files.
-4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). Check the file count and click **Download**.
+3. Review the checked files, including videos. All formats start checked except verified previous downloads. Use the file type menu to narrow the list.
+4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). One file downloads directly. Multiple files go into one ZIP with course folders by default. Turn off **Save multiple files as one ZIP** for separate downloads.
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
 
@@ -70,19 +70,22 @@ The popup and PDF viewer use one dark theme. PDFs keep their original page color
 
 - **Preview** a PDF with the eye button. Browse matching PDFs, change pages or open the viewer beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
 - **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
-- **History** is off by default. Choose 7, 30 or 90 days to remember up to 250 results on this device. Use **Edit → Skip previously saved files** to skip matching links when the browser still reports a saved file. Turn skipping off to fetch revisions at the same link.
+- [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. History shows its storage use and remembers up to 1,000 outcomes from this extension.
+- **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
+- **Skip previously saved files** is on by default. A saved ZIP counts for all files it contains while the browser still reports it present. If you delete the ZIP after extracting it, the extension cannot check the extracted copies. A new scan selects unsaved files again.
+- **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Protected streams and external video players are unsupported.
 - **Progress** counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
 
 ## University support
 
-UTM is enabled by default. Other portals require permission. **Simulations use sample files.** Signed-in downloads outside UTM remain unverified.
+UTM is enabled by default. Other portals require permission. **Simulations use sample files.** Community reports are listed separately from independent tests.
 
 | University · Portal | Simulation | Live check |
 | --- | --- | --- |
 | UTM · [eLearning](https://elearning.utm.my/) | Folder + batch | Dashboard scan · PDF saved on v1.2.0 |
 | Queen Mary · [QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | Folder | Guest PDF saved |
 | Guildhall · [Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder | Guest scan only |
-| MMU · [eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Portal detected |
+| MMU · [eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Working downloads reported by an MMU user |
 | UM · [SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Homepage only |
 | USM · [eLearn](https://elearning.usm.my/sidang2627/) | Folder | Homepage only |
 | UPM · [PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on `learninghub.upm.edu.my` only |
@@ -90,7 +93,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 | Monash · [Moodle](https://learning.monash.edu/) | Folder | Sign-in page only |
 | Mount Orange · [Demo](https://school.moodledemo.net/) | Folder | Homepage only |
 
-[Full test results](COMPATIBILITY.md) · [Request a portal](CONTRIBUTING.md)
+[Full test results](COMPATIBILITY.md) · [Request a portal](https://github.com/notEhEnG/course-downloader/issues/new?template=portal_request.yml)
 
 ## Troubleshooting
 
@@ -105,7 +108,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 
 </details>
 
-[Get help](SUPPORT.md) · [Report a bug](https://github.com/notEhEnG/course-downloader/issues) · [Report a security concern](SECURITY.md)
+[Get help](SUPPORT.md) · [Report a bug](https://github.com/notEhEnG/course-downloader/issues/new?template=bug_report.yml) · [Report a security concern](SECURITY.md)
 
 ## 🔒 Privacy and responsible use
 
@@ -116,3 +119,5 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 **Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
 
 **Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
+
+[Community guidelines](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Releases](https://github.com/notEhEnG/course-downloader/releases)

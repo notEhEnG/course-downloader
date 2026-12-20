@@ -1,0 +1,167 @@
+'use strict';
+
+// Same PLAYWRIGHT_PATH and optional unpacked-extension argument as browser-smoke.cjs.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+const extension = path.resolve(process.argv[2] || path.join(__dirname, '..'));
+const courseUrl = 'https://elearning.utm.my/course/view.php?id=992010';
+const courseHtml = `
+  <header id="page-header"><h1>ZZTEST1210-01 Fictional Semester</h1></header>
+  <main id="region-main">
+    <section class="course-section"><h2>Week 01</h2>
+      <a href="/pluginfile.php/992010/mod_resource/content/1/lecture.pdf">Lecture notes</a>
+      <div class="activity"><a href="/mod/resource/view.php?id=992011">Orientation.mp4</a></div>
+      <div class="activity"><a href="/mod/resource/view.php?id=992012">Tutorial</a>
+        <span class="resourcelinkdetails">MP4, 12 MB</span></div>
+      <a href="/pluginfile.php/992013/mod_resource/content/1/demo.mp4">Demonstration</a>
+    </section>
+  </main>`;
+const nextWeek = `
+  <section class="course-section"><h2>Week 02</h2>
+    <a id="guide" data-timemodified="1750000000"
+       href="/pluginfile.php/992014/mod_resource/content/1/guide.pdf">Lab guide</a>
+  </section>`;
+
+async function rescan(popup) {
+  await popup.locator('#refresh').click();
+  await popup.locator('#refresh:enabled').waitFor();
+  await popup.locator('#type').waitFor();
+}
+
+async function openHistory(popup, expectedDays) {
+  await popup.locator('#historyButton').click();
+  const days = popup.locator('#historyDays:enabled');
+  await days.waitFor();
+  assert.equal(await days.inputValue(), String(expectedDays));
+}
+
+async function seedDownload(popup, worker) {
+  // Use the real scanned revision and history writer, without creating a file.
+  const guide = await popup.evaluate(() => course.items.find(item => item.title === 'Lab guide'));
+  assert.ok(guide.revision, 'the scanner should capture the resource modification time');
+  await worker.evaluate(async item => {
+    const downloadId = 992014;
+    chrome.downloads.search = async ({ id }) => id === downloadId
+      ? [{ id, exists: true, state: 'complete', byExtensionId: chrome.runtime.id }]
+      : [];
+    await DownloadHistory.record({ courseName: 'Fictional Semester' }, { ...item, downloadId }, 'saved');
+  }, guide);
+}
+
+async function checkSemester(tab, popup, worker) {
+  const type = popup.locator('#type');
+  const lecture = popup.locator('.file').filter({ hasText: 'Lecture notes' });
+  const guide = popup.locator('.file').filter({ hasText: 'Lab guide' });
+  const selectGuide = guide.getByRole('checkbox');
+  const badges = popup.locator('.file .fresh:visible');
+  const history = () => worker.evaluate(() => DownloadHistory.read());
+
+  await lecture.waitFor();
+  await popup.locator('#refresh:enabled').waitFor();
+  assert.equal(await type.inputValue(), 'all');
+  assert.deepEqual(await badges.allTextContents(), Array(4).fill('Newly added'));
+  assert.equal(await popup.locator('.file input:checked').count(), 4);
+  await popup.locator('#destination').click();
+  assert.ok(await popup.locator('#bundle').isChecked());
+  assert.ok(await popup.locator('#skipSaved').isChecked());
+  await popup.locator('#discard').click();
+  await openHistory(popup, 180);
+  await popup.locator('#historyClose').click();
+  await type.selectOption('MP4');
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(),
+    ['Orientation.mp4', 'Tutorial', 'Demonstration']);
+  assert.equal(await popup.locator('.file input:checked').count(), 3);
+  assert.match(await popup.locator('#download').innerText(), /Download ZIP/);
+  await type.selectOption('PDF');
+  console.log('PASS MP4 resource titles, details, direct links, all selected and ZIP + skip defaults');
+
+  await rescan(popup);
+  assert.equal(await badges.count(), 0, 'unchanged files should lose their first-scan badge');
+  await lecture.getByRole('checkbox').uncheck();
+  await tab.locator('main').evaluate((main, html) => main.insertAdjacentHTML('beforeend', html), nextWeek);
+  await rescan(popup);
+  assert.deepEqual(await badges.allTextContents(), ['Newly added']);
+  assert.ok(await guide.locator('.fresh').isVisible());
+  assert.ok(await selectGuide.isChecked(), 'new PDF should be selected despite previous picks');
+  assert.ok(await lecture.getByRole('checkbox').isChecked(), 'unsaved files start checked on a new scan');
+  console.log('PASS 180-day default, first encounter, repeat scan and new week');
+
+  await seedDownload(popup, worker);
+  await rescan(popup);
+  assert.ok(!await selectGuide.isChecked(), 'saved PDF should be deselected on rescan');
+  await lecture.getByRole('checkbox').uncheck();
+  assert.ok(await popup.locator('#download').isDisabled());
+  await selectGuide.check();
+  assert.ok(await popup.locator('#download').isEnabled(), 'manual recheck should allow another download');
+  await selectGuide.uncheck();
+  await tab.locator('#guide').evaluate(link => { link.dataset.timemodified = '1750604800'; });
+  await rescan(popup);
+  assert.deepEqual(await badges.allTextContents(), ['Updated']);
+  assert.ok(await guide.locator('.fresh').isVisible());
+  assert.ok(await selectGuide.isChecked(), 'a revised PDF at the same URL should be selected');
+  console.log('PASS saved PDF, manual recheck and revised resource at the same link');
+
+  await openHistory(popup, 180);
+  await popup.locator('#historyClear').click();
+  await popup.locator('#historyDelete').click();
+  await popup.locator('#historyClose').click();
+  assert.deepEqual(await history(), { days: 180, entries: [], seen: [] });
+  assert.equal(await badges.count(), 0);
+  await rescan(popup);
+  assert.deepEqual(await badges.allTextContents(), ['Newly added', 'Newly added']);
+  await openHistory(popup, 180);
+  await popup.locator('#historyDays').selectOption('0');
+  await popup.locator('#historyDelete').click();
+  await popup.locator('#historyClose').click();
+  await rescan(popup);
+  assert.equal(await badges.count(), 0);
+  assert.deepEqual(await history(), { days: 0, entries: [], seen: [] });
+  await openHistory(popup, 0);
+  await popup.locator('#historyDays').selectOption('180');
+  await popup.locator('#historyClose').click();
+  await lecture.locator('.fresh:visible').filter({ hasText: 'Newly added' }).waitFor();
+  assert.deepEqual(await badges.allTextContents(), ['Newly added', 'Newly added']);
+  console.log('PASS clear, opt-out across scans and explicit re-enabling');
+}
+
+async function run() {
+  const context = await chromium.launchPersistentContext('', {
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    executablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined,
+    headless: true,
+    args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+    ignoreDefaultArgs: ['--disable-extensions'],
+    viewport: { width: 464, height: 576 }
+  });
+  const errors = [];
+  context.on('weberror', error => errors.push(error.error().message));
+  context.setDefaultTimeout(8000);
+  try {
+    await context.route(/^https?:\/\//, route => route.request().url() === courseUrl
+      ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: courseHtml })
+      : route.abort());
+    const cdp = await context.browser().newBrowserCDPSession();
+    const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
+    const extensionUrl = 'chrome-extension://' + id + '/';
+    const worker = context.serviceWorkers().find(item => item.url().startsWith(extensionUrl)) ||
+      await context.waitForEvent('serviceworker', item => item.url().startsWith(extensionUrl));
+    const tab = context.pages()[0];
+    await tab.goto(courseUrl);
+    await tab.bringToFront();
+    const opened = context.waitForEvent('page', page => page.url().startsWith(extensionUrl));
+    await worker.evaluate(() => chrome.tabs.create({
+      url: chrome.runtime.getURL('popup/popup.html'), active: false
+    }));
+    await checkSemester(tab, await opened, worker);
+    assert.deepEqual(errors, [], 'no unhandled browser errors');
+  } finally {
+    await context.close();
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

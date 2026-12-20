@@ -1,0 +1,29 @@
+name: Request a Moodle portal
+description: Suggest a Moodle site using its public homepage.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Share only a public homepage that anyone can open without signing in.
+        Leave out course and file links, login redirects and anything after a question mark. We never need access to your account.
+  - type: input
+    id: portal
+    attributes:
+      label: Public Moodle homepage
+      placeholder: https://moodle.example.edu/
+    validations:
+      required: true
+  - type: input
+    id: institution
+    attributes:
+      label: Institution name
+      description: Include this only if you are comfortable sharing it publicly.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting
+      options:
+        - label: I checked the title and address and removed names of individuals, student IDs, matric numbers, email addresses and private links.
+          required: true
+        - label: I left out passwords, login codes, cookies, tokens and session data.
+          required: true

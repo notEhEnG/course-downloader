@@ -1,8 +1,7 @@
 'use strict';
 
 // Exact HTTPS origins only. The manifest is the single list of allowed sites.
-const MoodleSites = (() => {
-  const manifest = chrome.runtime.getManifest();
+function createMoodleSites(manifest) {
   const storageHosts = new Map([
     ['https://qmplus.qmul.ac.uk', 'https://qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com']
   ]);
@@ -62,4 +61,7 @@ const MoodleSites = (() => {
   }
 
   return { primary, optional, needsReload, detect, allowed, downloadTarget, permissions, granted };
-})();
+}
+
+// Offscreen documents receive the two host lists from the worker at startup.
+let MoodleSites = chrome.runtime.getManifest ? createMoodleSites(chrome.runtime.getManifest()) : null;

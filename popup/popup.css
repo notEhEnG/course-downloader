@@ -112,6 +112,9 @@ select:hover { border-color: var(--muted); }
 .file:has(label:hover), .group-head:hover { background: var(--hover); }
 .badge { border-radius: 5px; padding: 3px 6px; font-size: 10.5px; line-height: 1.25; letter-spacing: .25px; font-weight: 700; color: var(--muted); background: var(--bg); }
 .badge.pdf { background: var(--hover); color: var(--muted); }
+.check-type { color: var(--brand); min-height: 26px; }
+.check-type:hover { background: var(--tint); }
+.badge, .file .icon { flex: none; }
 .file svg { width: 16px; }
 .group-head {
   padding: 0 14px 0 12px;
@@ -125,6 +128,21 @@ select:hover { border-color: var(--muted); }
 .group-head button { min-height: 37px; padding: 6px 0; font-weight: 700; }
 .group-head .name { font-weight: 700; }
 .group-head .count { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.group-head .changes { margin-left: auto; flex: none; }
+.group-head .changes:not([hidden]) + .count { margin-left: 0; }
+.fresh, .changes {
+  display: inline-block;
+  border-radius: 5px;
+  background: var(--tint);
+  color: var(--brand);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.fresh { margin-left: 6px; }
+.file-title { min-width: 0; }
 .group-head:has(input:checked) .count { color: var(--brand); }
 .group-head svg { color: var(--muted); width: 16px; }
 .group-head [aria-expanded=false] svg { transform: rotate(-90deg); }
@@ -306,6 +324,17 @@ dialog select { font-size: 12.5px; height: 34px; }
 .history-head h2 { margin: 0; }
 #historyDialog .folders { border-top: 1px solid var(--line); padding-top: 12px; flex: none; }
 #historyNote { margin-top: -4px; }
+#historyUsage { font-size: 11.5px; color: var(--muted); margin-top: 5px; font-variant-numeric: tabular-nums; }
+#historyNote, #historyUsage { flex-shrink: 0; }
+#historyDialog .folders { flex-wrap: wrap; }
+#settings .folders { gap: 6px; margin-block: 9px; }
+#settings .buttons { margin-top: 12px; }
+#settings-title { margin-bottom: 9px; }
+.progress-meta { flex-wrap: wrap; }
+.progress-meta #status { min-width: 0; }
+.progress-meta #status.error { font-weight: 500; }
+.result[data-state=packed] { color: var(--brand); }
+#historyMore { flex: none; color: var(--brand); min-height: 32px; }
 #historyFilters { margin: 14px 0 8px; gap: 4px; }
 #historyFilters button { padding: 6px 12px; color: var(--muted); font-size: 12px; }
 #historyFilters [aria-pressed=true] { color: var(--brand); background: var(--tint); }
@@ -429,7 +458,7 @@ dialog select { font-size: 12.5px; height: 34px; }
     color: var(--muted);
     white-space: normal;
   }
-  #historyDays::picker(select) { width: min(144px, 85vw); }
+  #historyDays::picker(select) { width: min(200px, 85vw); }
   @media (max-height: 405px) {
     #renameMode option::after { display: none; }
     #renameMode::picker(select) { width: min(195px, 82vw); }

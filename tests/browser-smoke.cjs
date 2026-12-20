@@ -11,6 +11,7 @@ const { version } = JSON.parse(readFileSync(path.join(extension, 'manifest.json'
 const [major, minor, patch = 0] = version.split('.').map(Number);
 const supportsPreview = major > 1 || (major === 1 && minor >= 4);
 const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch === 0);
+const semester = major > 1 || (major === 1 && minor >= 5);
 
 const origin = 'https://elearning.utm.my';
 const firstCourse = '/course/view.php?id=992001';
@@ -54,6 +55,12 @@ async function waitForText(locator, expected) {
 async function checkMenus(popup) {
   const type = popup.locator('#type');
   await type.waitFor();
+  if (semester) {
+    await popup.locator('#refresh:enabled').waitFor();
+    assert.equal(await type.inputValue(), 'all');
+    await waitForText(popup.locator('#summary'), /^4 of 4 selected$/);
+    await type.selectOption('PDF');
+  }
   const supported = await popup.evaluate(() =>
     CSS.supports('appearance', 'base-select') && CSS.supports('selector(select::picker(select))'));
   if (!supported || !supportsMenus) {
@@ -80,7 +87,7 @@ async function checkMenus(popup) {
   ]);
   await popup.keyboard.press('ArrowDown');
   await popup.keyboard.press('Enter');
-  await waitForText(popup.locator('#summary'), /^0 of 1 selected$/);
+  await waitForText(popup.locator('#summary'), semester ? /^1 of 1 selected$/ : /^0 of 1 selected$/);
   await type.press('Space');
   await popup.keyboard.press('ArrowUp');
   await popup.keyboard.press('Enter');
@@ -109,7 +116,7 @@ async function checkMenus(popup) {
   await popup.locator('#historyButton').click();
   await checkOpenMenu('historyDays');
   await popup.keyboard.press('Escape');
-  assert.equal(await popup.locator('#historyDays').inputValue(), '0');
+  assert.equal(await popup.locator('#historyDays').inputValue(), semester ? '180' : '0');
   await popup.locator('#historyClose').click();
   console.log('PASS menu counts, keyboard selection, Escape, short popup and smart filename preview');
 }
@@ -145,9 +152,9 @@ async function checkFilters(popup) {
   await search.fill('');
   await type.selectOption('DOCX');
   await popup.getByRole('checkbox', { name: 'Select Design worksheet in Week 01' }).waitFor();
-  await waitForText(summary, /^0 of 1 selected$/);
+  await waitForText(summary, semester ? /^1 of 1 selected$/ : /^0 of 1 selected$/);
   await type.selectOption('all');
-  await waitForText(summary, /^2 of 4 selected$/);
+  await waitForText(summary, semester ? /^3 of 4 selected$/ : /^2 of 4 selected$/);
   await type.selectOption('PDF');
   await waitForText(summary, /^2 of 3 selected$/);
   console.log('PASS course scan, filters, no results, and collapsed section selection');
@@ -183,17 +190,17 @@ async function checkFolders(popup) {
   await waitForText(dialog.locator('#path'), /Week 01/);
   await input.fill(savedFolder);
   await group.uncheck();
-  await waitForText(dialog.locator('#path'), /^Downloads \/ Offline fixtures$/);
+  await waitForText(dialog.locator('#path'), semester ? /^Offline fixtures$/ : /^Downloads \/ Offline fixtures$/);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   await popup.reload();
   await waitForText(popup.locator('#folder-name'), /^Offline fixtures$/);
-  await waitForText(popup.locator('#summary'), /^2 of 3 selected$/);
+  await waitForText(popup.locator('#summary'), semester ? /^4 of 4 selected$/ : /^2 of 3 selected$/);
   await destination.click();
   assert.equal(await input.inputValue(), savedFolder);
   assert.equal(await group.isChecked(), false);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  console.log('PASS folder path, settings and selection persistence after popup reload');
+  console.log('PASS folder path, settings and selection defaults after popup reload');
 }
 
 async function checkRenderedPage(viewer, number) {
@@ -214,8 +221,9 @@ async function checkPreview(popup) {
   await popup.locator('#historyButton').click();
   await history.waitFor();
   await popup.locator('#historyEmpty').waitFor();
-  assert.equal(await popup.locator('#historyDays').inputValue(), '0');
+  assert.equal(await popup.locator('#historyDays').inputValue(), semester ? '180' : '0');
   await popup.locator('#historyDays').selectOption('30');
+  if (semester) await popup.locator('#historyDelete').click();
   await popup.locator('#historyClose').click();
   await history.waitFor({ state: 'hidden' });
   await popup.locator('#destination').click();
@@ -269,6 +277,7 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#section'), /^2 on this page$/);
   const summary = popup.locator('#summary');
   const group = popup.getByRole('button', { name: /^Offline fixtures\b/ });
+  if (semester) await popup.locator('#type').selectOption('PDF');
 
   await waitForText(summary, /^4 of 4 selected$/);
   assert.equal(await group.getAttribute('aria-expanded'), 'false');
@@ -280,7 +289,8 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#folder-name'), /^1 course folder$/);
   await popup.locator('#destination').click();
   await waitForText(popup.locator('#settings #path'),
-    supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
+    semester ? /^Offline fixtures \/ Week or chapter$/ :
+      supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
   await popup.locator('#settings').getByRole('button', { name: 'Cancel', exact: true }).click();
   await group.click();
   console.log('PASS dashboard course scan, saved folder, and selection scoped to one course');

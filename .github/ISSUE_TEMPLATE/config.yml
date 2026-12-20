@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security and privacy concerns
+    url: https://github.com/notEhEnG/course-downloader/blob/main/SECURITY.md
+    about: Read how to request a private reporting channel before sharing any details.
+  - name: Installation and troubleshooting
+    url: https://github.com/notEhEnG/course-downloader/blob/main/SUPPORT.md
+    about: Find setup help, download checks and guidance on acceptable use.

@@ -1,141 +1,8 @@
 'use strict';
 
-importScripts('../course.js', '../sites.js', 'history.js');
+importScripts('../course.js', '../sites.js', 'history.js', 'resources.js', 'archive.js');
 
 const JOB_KEY = 'downloadJob';
-const SESSION_ERROR = 'Check your Moodle login. Files on another site are not supported.';
-const DOCUMENT_EXT = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z)$/i;
-const MIME_EXT = {
-  'application/pdf': 'pdf',
-  'application/x-pdf': 'pdf',
-  'application/msword': 'doc',
-  'application/vnd.ms-powerpoint': 'ppt',
-  'application/vnd.ms-excel': 'xls',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  'application/zip': 'zip',
-  'application/x-zip-compressed': 'zip',
-  'application/x-7z-compressed': '7z',
-  'application/x-rar-compressed': 'rar',
-  'application/vnd.rar': 'rar',
-  'application/vnd.oasis.opendocument.text': 'odt',
-  'application/vnd.oasis.opendocument.presentation': 'odp',
-  'application/vnd.oasis.opendocument.spreadsheet': 'ods',
-  'text/plain': 'txt',
-  'text/csv': 'csv'
-};
-
-function parseContentDispositionFilename(header) {
-  const encoded = header.match(/filename\*\s*=\s*UTF-8'[^']*'([^;\r\n]+)/i);
-  if (encoded) {
-    try {
-      return decodeURIComponent(encoded[1].trim());
-    } catch {
-      // Try the legacy filename field instead.
-    }
-  }
-  const plain = header.match(/filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))/i);
-  return (plain?.[1] || plain?.[2] || '').trim();
-}
-
-function filenameFromUrl(url) {
-  const file = url.searchParams.get('file');
-  const last = (file || url.pathname).split('/').pop();
-  if (!last || /\.php$/i.test(last)) return '';
-  try {
-    return file ? last : decodeURIComponent(last);
-  } catch {
-    return last;
-  }
-}
-
-function chooseFilename(response, url, mime, item) {
-  const header = parseContentDispositionFilename(response.headers.get('content-disposition') || '');
-  const path = filenameFromUrl(url);
-  const name = header || (DOCUMENT_EXT.test(path) ? path : '') || item.filename || item.title || 'Document';
-  const namedExt = [header, path, item.filename, item.title, '.' + item.fileType]
-    .find(value => value && DOCUMENT_EXT.test(value))?.split('.').pop().toLowerCase();
-  let ext = MIME_EXT[mime] || namedExt || (item.isPdf ? 'pdf' : '');
-  // Moodle may serve zipped Office documents as archives and CSVs as plain text.
-  if (ext === 'zip' && /^(docx|pptx|xlsx|od[pts])$/.test(namedExt)) ext = namedExt;
-  if (namedExt === 'csv' && (ext === 'txt' || ext === 'xls')) ext = 'csv';
-  if (!ext || (item.isPdf && ext !== 'pdf')) {
-    throw new Error(item.isPdf ? 'This resource did not return a PDF.' : 'Unsupported file type.');
-  }
-  // Reserve space for the extension even with long Moodle filenames.
-  return CourseFolder.segment(name.replace(DOCUMENT_EXT, ''), 'Document', 90) + '.' + ext;
-}
-
-function isPluginFile(url) {
-  return /\/pluginfile\.php(?:\/|$)/i.test(url.pathname);
-}
-
-function extractEmbeddedFileUrl(html, base) {
-  // Service workers have no DOMParser. Prefer Moodle's embedded resource or
-  // fallback link over arbitrary links, theme assets and profile images.
-  const workaround = html.match(/<[^>]*\bclass\s*=\s*["'][^"']*\bresourceworkaround\b[^"']*["'][^>]*>[\s\S]*?<a\b[^>]*>/i);
-  const embeds = html.match(/<(?:object|iframe|embed)\b[^>]*>/gi) || [];
-  const links = html.match(/<a\b[^>]*>/gi) || [];
-  for (const tag of [...embeds, workaround?.[0] || '', ...links]) {
-    const src = tag.match(/\s(?:data|src|href)\s*=\s*["']([^"']+)["']/i)?.[1];
-    if (!src) continue;
-    try {
-      const url = new URL(src.replace(/&(?:amp|#38|#x26);/gi, '&'), base);
-      if (!MoodleSites.allowed(url, base.origin) || !isPluginFile(url)) continue;
-      if (/\/(user\/icon|theme|course\/overviewfiles)\//i.test(url.searchParams.get('file') || url.pathname)) continue;
-      if (DOCUMENT_EXT.test(filenameFromUrl(url))) return url;
-    } catch {
-      // Skip malformed resource links.
-    }
-  }
-  throw new Error('No downloadable file found in this Moodle resource.');
-}
-
-async function resolveDownloadTarget(item, signal, origin, preview = false) {
-  let url = new URL(item.url);
-  const resource = /\/mod\/resource\/view\.php$/i.test(url.pathname);
-  if (!MoodleSites.allowed(url, origin) || (!resource && !isPluginFile(url))) throw new Error('Invalid Moodle resource link.');
-  if (!await MoodleSites.granted(origin)) throw new Error('Site access removed. Enable this portal to download.');
-  if (resource) url.searchParams.set('redirect', '1');
-
-  // Probe direct and embedded files too. Expired sessions can return login
-  // HTML with HTTP 200 even for a URL ending in .pdf.
-  for (let step = 0; step < 2; step++) {
-    let response;
-    try {
-      response = await fetch(url.href, { credentials: 'include', redirect: 'follow', signal });
-    } catch (err) {
-      if (signal.aborted) throw err;
-      throw new Error('Cannot reach this file. Check your login, connection and portal permissions.');
-    }
-    const target = new URL(response.url);
-    if (!MoodleSites.downloadTarget(target, origin) || /\/login(?:\/|$)/i.test(target.pathname)) throw new Error(SESSION_ERROR);
-    if (!response.ok) throw new Error('HTTP ' + response.status + ' while opening resource.');
-    const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (mime !== 'text/html' && mime !== 'application/xhtml+xml') {
-      if (!MIME_EXT[mime] && !/^(application\/(?:octet-stream|force-download|x-download|download|binary)|binary\/octet-stream)$/.test(mime)) {
-        throw new Error('The server did not return a document.');
-      }
-      if (preview && MIME_EXT[mime] !== 'pdf' && (MIME_EXT[mime] ||
-          !/\.pdf$/i.test(parseContentDispositionFilename(response.headers.get('content-disposition') || '') || filenameFromUrl(target)))) {
-        throw new Error('This resource did not return a PDF.');
-      }
-      return { url: target.href, fileName: chooseFilename(response, target, mime, item) };
-    }
-    if (target.origin !== origin) throw new Error(SESSION_ERROR);
-    const html = await response.text();
-    const loginForm = /<form\b[^>]*\/login\/index\.php|<input\b[^>]*type\s*=\s*["']password/i.test(html);
-    const resourceWrapper = /<(?:object|iframe|embed)\b[^>]*pluginfile\.php|\bresourceworkaround\b/i.test(html);
-    if (/<body\b[^>]*\bid=["']page-login-index/i.test(html) || (loginForm && !resourceWrapper)) {
-      throw new Error(SESSION_ERROR);
-    }
-    if (!resource || step > 0) break;
-    url = extractEmbeddedFileUrl(html, target);
-  }
-  throw new Error('Moodle returned a web page instead of a file.');
-}
-
 // Serialise session and history writes from popup commands and download events.
 // Network probes run outside the queue so cancellation can interrupt them.
 let queue = Promise.resolve();
@@ -157,7 +24,7 @@ async function saveJob(job, updateBadge = true) {
   const updates = [chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job })]; // Popup may be closed.
   if (updateBadge) {
     const running = job.status === 'running';
-    const finished = job.completed + job.failed + (job.skipped || 0);
+    const finished = job.completed + job.failed + (job.skipped || 0) + (job.packed || 0);
     const text = running ? finished + '/' + job.total : job.cancelled ? '' : job.failed ? '!' : '✓';
     const color = job.failed ? '#8b3543' : '#0077b6';
     updates.push(chrome.action.setBadgeText({ text }), chrome.action.setBadgeBackgroundColor({ color }));
@@ -233,17 +100,17 @@ function pollDownload(id) {
 
 async function advance(job) {
   stopPolling();
-  let history = [];
+  let history;
   if (job.skipSaved) {
     try {
-      history = (await DownloadHistory.read()).entries;
+      history = await DownloadHistory.read();
     } catch (error) {
       console.error('Course download history', error.name);
     }
   }
   for (const item of job.items) {
     if (!['queued', 'resolving'].includes(item.status)) continue;
-    if (history.length) {
+    if (history?.entries?.length && !item.redownload) {
       const saved = await DownloadHistory.verifiedDownload(item, history);
       if (saved) {
         item.status = 'skipped';
@@ -278,6 +145,10 @@ async function startItem(job, item) {
         probe = null;
         try {
           if (error) throw error;
+          if (/\.mp4$/i.test(target.fileName)) {
+            item.fileType = 'MP4';
+            item.isPdf = false;
+          }
           const namedItem = { ...item, courseName: item.courseName || job.courseName };
           item.resolvedFilename = CourseFolder.rename(namedItem, target.fileName, job.renameMode || 'original');
           item.downloadId = await chrome.downloads.download({
@@ -303,6 +174,7 @@ async function startItem(job, item) {
 async function resumeJob(id) {
   const job = await readJob();
   if (job?.status !== 'running' || probe) return job;
+  if (job.archiveKey) return resumeArchive(job, id);
   const active = job.items.find(item => item.status === 'downloading');
   if (id != null && active?.downloadId !== id) return job;
   if (active) {
@@ -330,6 +202,7 @@ async function resumeJob(id) {
 
 async function cancelJob(job) {
   stopPolling();
+  if (job.archiveKey) return cancelArchive(job);
   probe?.abort();
   probe = null;
   for (const item of job.items) {
@@ -358,14 +231,14 @@ async function cancelJob(job) {
   await saveJob(job);
 }
 
-async function resolvePreview(item) {
+async function inspectResource(item, preview) {
   const url = MoodleSites.detect(item?.url);
   if (!url) return { error: 'Invalid Moodle resource link.' };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 18000);
   try {
-    const target = await resolveDownloadTarget({ ...item, isPdf: true }, controller.signal, url.origin, true);
-    return { url: target.url };
+    const target = await resolveDownloadTarget({ ...item, isPdf: preview }, controller.signal, url.origin, preview);
+    return preview ? { url: target.url } : { fileType: target.fileName.split('.').pop().toUpperCase() };
   } catch (error) {
     return { error: error.name === 'AbortError' ? 'Timed out opening resource.' : error.message };
   } finally {
@@ -374,14 +247,16 @@ async function resolvePreview(item) {
   }
 }
 
-async function handleMessage(message) {
+async function handleMessage(message, sender = {}) {
   switch (message.type) {
     case 'GET_JOB_STATE': return { ok: true, job: await resumeJob() };
     case 'GET_HISTORY': return DownloadHistory.list();
     case 'SET_HISTORY': return DownloadHistory.setDays(message.days);
     case 'CLEAR_HISTORY': return DownloadHistory.clear();
-    case 'MATCH_HISTORY': return DownloadHistory.matches(message.items);
-    case 'RESOLVE_PREVIEW': return resolvePreview(message.item);
+    case 'MATCH_HISTORY': return message.incognito ? { ids: [], days: 0 } : DownloadHistory.matches(message.items, message.track);
+    case 'ZIP_EVENT': return archiveEvent(message, sender);
+    case 'RESOLVE_PREVIEW': return inspectResource(message.item, true);
+    case 'CHECK_FILE_TYPE': return inspectResource(message.item, false);
   }
 
   const job = await readJob();
@@ -415,33 +290,41 @@ async function handleMessage(message) {
     organizeByFolder: Boolean(message.organizeByFolder),
     renameMode: ['smart', 'title'].includes(message.renameMode) ? message.renameMode : 'original',
     skipSaved: Boolean(message.skipSaved),
+    incognito: Boolean(message.incognito),
     total: message.items.length,
     completed: 0,
     failed: 0,
     skipped: 0,
     startedAt: Date.now(),
-    items: message.items.map(({ id, title, section, url, isPdf, fileType, filename, courseFolder, courseName }) => ({
-      id, title, section, url, isPdf, fileType, filename, courseFolder, courseName, status: 'queued', error: ''
+    items: message.items.map(({ id, title, section, url, isPdf, fileType, filename, courseFolder, courseName, revision, redownload }) => ({
+      id, title, section, url, isPdf, fileType, filename, courseFolder, courseName,
+      redownload: redownload === true,
+      revision: typeof revision === 'string' && revision.length <= 100 ? revision : '', status: 'queued', error: ''
     }))
   };
-  await advance(batch);
+  if (batch.incognito) batch.skipSaved = false;
+  if (message.bundle && batch.total > 1) await startArchive(batch);
+  else await advance(batch);
   return { ok: true, job: batch };
 }
 
 const messageTypes = new Set([
   'START_DOWNLOADS', 'GET_JOB_STATE', 'CANCEL_DOWNLOADS', 'CLEAR_JOB_STATE',
-  'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'RESOLVE_PREVIEW'
+  'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'RESOLVE_PREVIEW', 'CHECK_FILE_TYPE', 'ZIP_EVENT'
 ]);
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!messageTypes.has(message?.type)) return false;
-  const reply = message.type === 'RESOLVE_PREVIEW'
+  const reply = ['RESOLVE_PREVIEW', 'CHECK_FILE_TYPE'].includes(message.type)
     ? handleMessage(message)
-    : enqueue(() => handleMessage(message));
+    : enqueue(() => handleMessage(message, _sender));
   reply.then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
   return true;
 });
 
-chrome.runtime.onStartup?.addListener(() => enqueue(() => DownloadHistory.read()));
+chrome.runtime.onStartup?.addListener(() => enqueue(async () => {
+  await DownloadHistory.read();
+  if (!(await readJob())?.archiveKey) await removeArchiveFile();
+}));
 chrome.windows?.onRemoved?.addListener(id => enqueue(() => {
   const key = 'preview:' + id;
   return chrome.storage.session.remove([key, key + ':expanded']);

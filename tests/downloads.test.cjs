@@ -51,6 +51,7 @@ function worker(initialState = 'in_progress') {
     runtime: {
       getManifest: () => manifest,
       id: 'course-downloader',
+      getURL: path => 'chrome-extension://course-downloader/' + path,
       onMessage: event(),
       onStartup: event(),
       sendMessage: async ({ job }) => progress.push(structuredClone(job))
@@ -106,9 +107,9 @@ function worker(initialState = 'in_progress') {
     return rename(entry, original, mode);
   };
 
-  function send(type, args = {}) {
+  function send(type, args = {}, sender = {}) {
     return new Promise(resolve => {
-      assert.deepEqual(chrome.runtime.onMessage.emit({ type, ...args }, {}, data => resolve(structuredClone(data))), [true]);
+      assert.deepEqual(chrome.runtime.onMessage.emit({ type, ...args }, sender, data => resolve(structuredClone(data))), [true]);
     });
   }
 
@@ -143,14 +144,36 @@ function response(url, mime = 'application/pdf', extra = {}) {
   return { url, ok: true, headers: new Headers({ 'content-type': mime }), ...extra };
 }
 
-test('history starts off, keeps no outcome until enabled, and clears when disabled', async () => {
+test('history defaults to one semester only when missing and honors existing retention settings', async () => {
   const w = worker('complete');
-  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 0 });
-  assert.equal((await w.start()).completed, 1);
+  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 180, trackedCount: 0 });
   assert.deepEqual(w.local, {});
+  assert.deepEqual((await w.send('MATCH_HISTORY', { items: [item], track: true })).newIds, [item.id]);
+  assert.equal((await w.start()).completed, 1);
+  assert.equal(w.local.downloadHistory.entries.length, 1);
+  assert.equal(w.local.downloadHistory.days, 180);
+  for (const days of [0, 7, 30, 90, 180]) {
+    w.local.downloadHistory = { days, entries: [] };
+    assert.equal((await w.send('GET_HISTORY')).days, days);
+  }
+  w.local.downloadHistory = { days: 'invalid', entries: [] };
+  assert.equal((await w.send('GET_HISTORY')).days, 0);
+});
+
+test('history stays off when disabled and skips incognito outcomes', async () => {
+  const w = worker('complete');
+  const history = vm.runInContext('DownloadHistory', w.env);
+  await history.record({ incognito: true }, item, 'saved');
+  await history.recordBatch({ incognito: true }, [item]);
+  assert.deepEqual(w.local, {});
+  assert.deepEqual(await w.send('SET_HISTORY', { days: 0 }), { entries: [], days: 0 });
+  const disabled = w.local.downloadHistory;
+  assert.equal((await w.start()).completed, 1);
   assert.deepEqual(await w.send('MATCH_HISTORY', { items: [item] }), { ids: [], days: 0 });
 
-  assert.deepEqual(await w.send('SET_HISTORY', { days: 30 }), { entries: [], days: 30 });
+  assert.deepEqual(await w.send('MATCH_HISTORY', { items: [item], track: true }), { ids: [], days: 0 });
+  assert.equal(w.local.downloadHistory, disabled);
+  assert.deepEqual(await w.send('SET_HISTORY', { days: 30 }), { entries: [], days: 30, trackedCount: 0 });
   assert.equal((await w.start()).completed, 1);
   assert.equal(w.local.downloadHistory.entries.length, 1);
   w.local.skipSaved = true;
@@ -178,23 +201,208 @@ test('history retains only redacted labels, basenames, outcomes and digests; exp
   w.chrome.runtime.onStartup.emit();
   await w.flush();
   assert.equal(w.local.downloadHistory.entries.length, 1);
-  assert.deepEqual(await w.send('SET_HISTORY', { days: 90 }), { entries: history.entries.slice(0, 1), days: 90 });
-  assert.deepEqual(await w.send('CLEAR_HISTORY'), { entries: [], days: 90 });
-  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 90 });
+  assert.deepEqual(await w.send('SET_HISTORY', { days: 90 }), { entries: history.entries.slice(0, 1), days: 90, trackedCount: 0 });
+  assert.deepEqual(await w.send('CLEAR_HISTORY'), { entries: [], days: 90, trackedCount: 0 });
+  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 90, trackedCount: 0 });
 });
 
-test('history keeps the newest 250 outcomes when full', async () => {
+test('history keeps the newest 1000 outcomes when full', async () => {
   const w = worker('complete');
-  const oldEntries = Array.from({ length: 250 }, (_, i) => ({
+  const oldEntries = Array.from({ length: 1000 }, (_, i) => ({
     status: 'failed', time: 99 * day - i, title: 'Old attempt ' + i, downloadId: null
   }));
   w.local.downloadHistory = { days: 7, entries: oldEntries };
   await w.start();
   const history = await w.send('GET_HISTORY');
-  assert.equal(history.entries.length, 250);
+  assert.equal(history.entries.length, 1000);
   assert.equal(history.entries[0].downloadId, 200);
-  assert.equal(history.entries.at(-1).title, 'Old attempt 248');
-  assert.equal(w.local.downloadHistory.entries.length, 250);
+  assert.equal(history.entries.at(-1).title, 'Old attempt 998');
+  assert.equal(w.local.downloadHistory.entries.length, 1000);
+});
+
+test('tracking is shared across views, redacted and unchanged on repeat scans', async () => {
+  const w = worker();
+  const scan = (items, track = true) => w.send('MATCH_HISTORY', { items, track });
+  const first = { ...item, revision: 'hidden-revision', title: 'Secret lecture' };
+  const dashboard = { id: 'dashboard', url: origin + '/mod/resource/view.php?redirect=1&id=1#part' };
+  const normal = { ids: [], days: 180, newIds: [], updatedIds: [], mp4Ids: [] };
+  const stored = w.local.downloadHistory;
+  assert.deepEqual(await scan([first], false), normal);
+  assert.equal(w.local.downloadHistory, stored);
+  const invalid = { id: 'unknown', url: origin + '/login/index.php' };
+  assert.deepEqual(await scan([first, invalid]), { ...normal, newIds: [first.id] });
+  const baseline = w.local.downloadHistory;
+  assert.match(baseline.seen[0].key, /^[0-9a-f]{64}$/);
+  assert.match(baseline.seen[0].revision, /^[0-9a-f]{64}$/);
+  assert.doesNotMatch(JSON.stringify(w.local), /private|https:|sesskey|hidden-revision|secret lecture|slot-1/i);
+  assert.deepEqual(await w.send('GET_HISTORY'), { days: 180, entries: [], trackedCount: 1 });
+  w.advance(1);
+  assert.deepEqual(await scan([dashboard]), normal);
+  assert.deepEqual(await scan([first]), normal);
+  assert.equal(w.local.downloadHistory, baseline);
+  assert.deepEqual(w.messages, []);
+  assert.deepEqual(w.lookups, []);
+  w.advance(179);
+  w.chrome.runtime.onStartup.emit();
+  await w.flush();
+  assert.deepEqual(w.local.downloadHistory.seen, []);
+  assert.deepEqual((await scan([dashboard])).newIds, ['dashboard']);
+  w.advance(7);
+  assert.equal((await w.send('SET_HISTORY', { days: 7 })).trackedCount, 0);
+  await scan([first]);
+  await w.send('CLEAR_HISTORY');
+  assert.deepEqual(w.local.downloadHistory.seen, []);
+  await scan([first]);
+  await w.send('SET_HISTORY', { days: 0 });
+  assert.deepEqual(w.local.downloadHistory.seen, []);
+});
+
+test('only explicit changed revisions trigger updates, and only a successful save clears one', async () => {
+  const w = worker('complete');
+  await w.send('SET_HISTORY', { days: 180 });
+  const scan = (file, track = true) => w.send('MATCH_HISTORY', { items: [file], track });
+  const v1 = { ...item, revision: 'first-marker' };
+  const v2 = { ...item, revision: 'second-marker' };
+  assert.deepEqual((await scan(item)).newIds, [item.id]);
+  assert.deepEqual((await scan(v1)).updatedIds, []);
+  assert.deepEqual((await scan(v2)).updatedIds, [item.id]);
+  assert.deepEqual((await scan(item, false)).updatedIds, [item.id]);
+  await w.start([v2]);
+  const saved = { ids: [item.id], days: 180, newIds: [], updatedIds: [], mp4Ids: [] };
+  assert.deepEqual(await scan(v2), saved);
+  assert.deepEqual(w.local.downloadHistory.seen, []);
+  const v3 = { ...item, revision: 'third-marker' };
+  const pending = { ...saved, ids: [], updatedIds: [item.id] };
+  assert.deepEqual(await scan(v3), pending);
+  assert.deepEqual(await scan(v3), pending);
+  const resolve = w.env.fetch;
+  w.env.fetch = async () => response(origin + '/login/index.php', 'text/html');
+  const failed = await w.start([item], { skipSaved: true });
+  assert.equal(failed.failed, 1);
+  assert.equal(failed.skipped, 0);
+  assert.deepEqual(await scan(item), pending);
+  w.env.fetch = resolve;
+  const updated = await w.start([v3], { skipSaved: true });
+  assert.equal(updated.completed, 1);
+  assert.equal(updated.skipped, 0);
+  assert.deepEqual(await scan(v3, false), saved);
+  assert.deepEqual(await scan(v3), saved);
+  assert.doesNotMatch(JSON.stringify(w.local), /-marker/);
+  w.records.get(201).exists = false;
+  assert.deepEqual(await scan(v3), { ...saved, ids: [] });
+  assert.equal((await w.start([{ ...item, revision: 'fourth-marker' }], { skipSaved: true })).completed, 1);
+});
+
+test('skip compares a changed revision even without a scan and ignores failed attempts', async () => {
+  const w = worker('complete');
+  await w.send('SET_HISTORY', { days: 30 });
+  await w.start([{ ...item, revision: '1' }]);
+  const revised = { ...item, revision: '2' };
+  assert.equal((await w.start([revised], { skipSaved: true })).completed, 1);
+  assert.equal((await w.start([revised], { skipSaved: true })).skipped, 1);
+  w.env.fetch = async () => response(origin + '/login/index.php', 'text/html');
+  await w.start([{ ...item, revision: '3' }]);
+  const match = await w.send('MATCH_HISTORY', { items: [revised], track: true });
+  assert.deepEqual(match.ids, [item.id]);
+  assert.deepEqual(match.newIds, []);
+  assert.deepEqual(match.updatedIds, []);
+});
+
+test('a revision discovered during a download stays pending after the old job finishes', async () => {
+  const w = worker();
+  await w.send('SET_HISTORY', { days: 30 });
+  await w.start([{ ...item, revision: '1' }]);
+  w.advance(1);
+  const scan = () => w.send('MATCH_HISTORY', { items: [{ ...item, revision: '2' }], track: true });
+  assert.deepEqual((await scan()).newIds, [item.id]);
+  w.records.get(200).state = 'complete';
+  w.chrome.downloads.onChanged.emit({ id: 200, state: { current: 'complete' } });
+  await w.flush();
+  assert.equal(w.session.downloadJob.completed, 1);
+  const result = await scan();
+  assert.deepEqual(result.updatedIds, [item.id]);
+  assert.deepEqual(result.ids, []);
+  assert.equal((await w.start([item], { skipSaved: true })).skipped, 0);
+});
+
+test('matching remembers verified MP4 filenames and keeps pluginfile versions separate', async () => {
+  const w = worker('complete');
+  await w.send('SET_HISTORY', { days: 30 });
+  const video = { ...item, url: pdf.replace('.pdf', '.mp4'), isPdf: false, fileType: 'mp4' };
+  w.env.fetch = async () => response(video.url, 'video/mp4');
+  assert.equal((await w.start([video])).completed, 1);
+  const next = { ...video, id: 'next', url: video.url.replace('/content/0/', '/content/1/') };
+  const match = await w.send('MATCH_HISTORY', { items: [video, next], track: true });
+  assert.deepEqual(match.mp4Ids, [video.id]);
+  assert.deepEqual(match.newIds, ['next']);
+  assert.equal((await w.start([next], { skipSaved: true })).completed, 1);
+  w.records.get(200).exists = false;
+  assert.deepEqual((await w.send('MATCH_HISTORY', { items: [video], track: false })).mp4Ids, []);
+});
+
+test('scans bound discovery records to 1000 and prioritize new observations', async () => {
+  const w = worker();
+  await w.send('SET_HISTORY', { days: 180 });
+  const items = Array.from({ length: 1001 }, (_, id) => ({
+    id, url: origin + '/mod/resource/view.php?id=' + id, revision: '2026-12-20'
+  }));
+  await w.send('MATCH_HISTORY', { items: items.slice(0, 1000), track: true });
+  await w.send('MATCH_HISTORY', { items: items.slice(1000), track: true });
+  assert.equal(w.local.downloadHistory.seen.length, 1000);
+  assert.deepEqual((await w.send('MATCH_HISTORY', { items: items.slice(999), track: true })).newIds, [999]);
+});
+
+test('archive outcomes share one write and one targeted Chrome lookup per scan without losing siblings', async () => {
+  const w = worker();
+  const history = vm.runInContext('DownloadHistory', w.env);
+  const job = { archiveName: 'C:\\private\\Semester.zip', courseName: 'Lab' };
+  const video = {
+    ...item, id: 'video', url: origin + '/mod/resource/view.php?id=2', downloadId: 77,
+    resolvedFilename: 'Lab/Recording.MP4', revision: 'clip-version'
+  };
+  const notes = { ...item, downloadId: 77, resolvedFilename: 'Lab/Notes.pdf', revision: 'pdf-version' };
+  let reads = 0;
+  let writes = 0;
+  const { get, set } = w.chrome.storage.local;
+  w.chrome.storage.local.get = key => { reads++; return get(key); };
+  w.chrome.storage.local.set = value => { writes++; return set(value); };
+  await history.recordBatch(job, [notes, video, { ...notes, title: 'Renamed' }]);
+  assert.deepEqual([reads, writes], [1, 1]);
+  const saved = await w.send('GET_HISTORY');
+  assert.equal(saved.entries.length, 2);
+  assert.equal(saved.entries[0].title, 'Renamed');
+  assert.deepEqual(saved.entries.map(entry => [entry.filename, entry.archiveName, entry.downloadId]), [
+    ['Notes.pdf', 'Semester.zip', 77], ['Recording.MP4', 'Semester.zip', 77]
+  ]);
+  assert.doesNotMatch(JSON.stringify(w.local), /private|https:|sesskey|C:|Lab\/|-version/i);
+  const archive = {
+    id: 77, state: 'complete', exists: true, filename: job.archiveName, byExtensionId: w.chrome.runtime.id
+  };
+  const queries = [];
+  w.chrome.downloads.search = async query => {
+    queries.push(structuredClone(query));
+    return [structuredClone(archive)];
+  };
+  const scan = () => w.send('MATCH_HISTORY', { items: [notes, video], track: true });
+  assert.deepEqual(await scan(), {
+    ids: [notes.id, video.id], days: 180, newIds: [], updatedIds: [], mp4Ids: [video.id]
+  });
+  assert.deepEqual(queries, [{ id: 77 }]);
+  assert.equal((await history.verifiedDownload(video, await history.read())).filename, 'Recording.MP4');
+  archive.byExtensionId = 'another-extension';
+  assert.deepEqual((await scan()).ids, []);
+  archive.byExtensionId = w.chrome.runtime.id;
+  archive.exists = false;
+  assert.deepEqual((await scan()).ids, []);
+  assert.deepEqual(queries, Array(4).fill({ id: 77 }));
+  archive.exists = true;
+  notes.revision = 'changed';
+  const revised = await scan();
+  assert.deepEqual(revised.updatedIds, [notes.id]);
+  assert.deepEqual(revised.ids, [video.id]);
+  await history.record({ archiveName: 'https://private.example/archive.zip?sesskey=secret' },
+    { ...video, resolvedFilename: 'Recording.MP4?sesskey=secret' }, 'saved');
+  assert.doesNotMatch(JSON.stringify(w.local), /private|secret|sesskey|https:/i);
 });
 
 test('matching uses the Moodle resource identity and only existing Chrome download IDs', async () => {
@@ -277,7 +485,7 @@ test('cancellation stops polling and does not add cancelled files to history', a
   const result = await w.send('CANCEL_DOWNLOADS');
   assert.equal(result.job.status, 'cancelled');
   assert.deepEqual(result.job.items.map(entry => entry.status), ['cancelled', 'cancelled']);
-  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 7 });
+  assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 7, trackedCount: 0 });
   assert.equal(w.timers.size, 0);
   assert.equal(w.requests.length, 1);
 });
@@ -310,4 +518,87 @@ test('closing a window removes its preview contexts only', async () => {
   w.chrome.windows.onRemoved.emit(3);
   await w.flush();
   assert.deepEqual(w.session, { 'preview:4': {} });
+});
+
+test('explicit type check identifies a video without creating a browser download or record', async () => {
+  const w = worker();
+  w.env.fetch = async () => response(origin + '/pluginfile.php/8/part1.mp4', 'video/mp4');
+  assert.deepEqual(await w.send('CHECK_FILE_TYPE', { item }), { fileType: 'MP4' });
+  w.env.fetch = async () => response('https://external.invalid/video.mp4', 'video/mp4');
+  assert.match((await w.send('CHECK_FILE_TYPE', { item })).error, /login|another site/);
+  assert.equal(w.requests.length, 0);
+  assert.equal(w.local.downloadHistory, undefined);
+});
+
+async function archiveWorker() {
+  const w = worker();
+  let open = false;
+  w.chrome.offscreen = {
+    hasDocument: async () => open,
+    createDocument: async () => { open = true; },
+    closeDocument: async () => { open = false; }
+  };
+  w.env.navigator = { storage: { getDirectory: async () => ({ removeEntry: async () => {} }) } };
+  const notify = w.chrome.runtime.sendMessage;
+  w.chrome.runtime.sendMessage = message => message.type === 'BUILD_ARCHIVE' ? { started: true } : notify(message);
+  const items = [item, { ...item, id: 'slot-2', url: origin + '/mod/resource/view.php?id=2' }];
+  const job = await w.start(items, { bundle: true, skipSaved: true });
+  const sender = { id: w.chrome.runtime.id, url: w.chrome.runtime.getURL('background/archive.html') };
+  const signal = (event, args = {}) => w.send('ZIP_EVENT', { key: job.archiveKey, event, ...args }, sender);
+  return { ...w, items, signal, job };
+}
+
+test('ZIP saves once and records members only after verified browser completion', async () => {
+  const w = await archiveWorker();
+  assert.equal(w.job.archiveName, 'Engineering.zip');
+  assert.equal((await w.send('ZIP_EVENT', { key: w.job.archiveKey, event: 'begin', index: 0 })).ok, false);
+  for (const index of [0, 1]) {
+    assert.equal((await w.signal('begin', { index })).granted, true);
+    await w.signal('progress', { index, received: 32, total: 64 });
+    await w.signal('packed', { index, path: 'Week 1/Lecture ' + index + '.pdf' });
+  }
+  await w.signal('finalizing');
+  assert.equal((await w.signal('ready', { url: 'https://external.invalid/fake.zip' })).ok, false);
+  await w.signal('ready', { url: 'blob:' + w.chrome.runtime.getURL('archive-id') });
+  assert.equal(w.requests.length, 1);
+  assert.equal(w.requests[0].filename, 'Engineering.zip');
+  assert.equal((await w.send('GET_HISTORY')).entries.length, 0);
+  w.records.get(200).state = 'complete';
+  await w.tickPoll();
+  assert.equal(w.session.downloadJob.completed, 2);
+  assert.equal(await w.chrome.offscreen.hasDocument(), false);
+  const { entries } = await w.send('GET_HISTORY');
+  assert.equal(entries.length, 2);
+  assert.ok(entries.every(e => e.archiveName === 'Engineering.zip' && e.downloadId === 200));
+  const skipped = await w.start(w.items, { bundle: true, skipSaved: true });
+  assert.equal(skipped.skipped, 2);
+  assert.equal(w.requests.length, 1);
+});
+
+test('cancelled ZIP drops unfinished entries, releases resources and rejects late events', async () => {
+  const w = await archiveWorker();
+  await w.signal('begin', { index: 0 });
+  await w.signal('packed', { index: 0, path: 'first.pdf' });
+  await w.signal('begin', { index: 1 });
+  const { job } = await w.send('CANCEL_DOWNLOADS');
+  assert.equal(job.status, 'cancelled');
+  assert.equal(job.completed, 0);
+  assert.equal(await w.chrome.offscreen.hasDocument(), false);
+  assert.equal((await w.signal('packed', { index: 1, path: 'second.pdf' })).ok, false);
+  assert.equal((await w.send('GET_HISTORY')).entries.length, 0);
+  assert.equal(w.requests.length, 0);
+});
+
+test('a failed ZIP never records a successful member or skips it next time', async () => {
+  const w = await archiveWorker();
+  await w.signal('begin', { index: 0 });
+  await w.signal('packed', { index: 0, path: 'slides.pdf' });
+  await w.signal('abort', { reason: 'Out of space' });
+  assert.equal(w.session.downloadJob.failed, 2);
+  assert.equal(w.session.downloadJob.completed, 0);
+  assert.equal(await w.chrome.offscreen.hasDocument(), false);
+  const { entries } = await w.send('GET_HISTORY');
+  assert.equal(entries.length, 2);
+  assert.ok(entries.every(entry => entry.status === 'failed' && !entry.archiveName));
+  assert.deepEqual((await w.send('MATCH_HISTORY', { items: w.items })).ids, []);
 });

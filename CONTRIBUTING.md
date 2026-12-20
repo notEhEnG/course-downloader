@@ -4,6 +4,8 @@ This project is maintained by its owner. **Please use [Issues](https://github.co
 
 ## Report a problem
 
+Use the [bug report](https://github.com/notEhEnG/course-downloader/issues/new?template=bug_report.yml), [portal request](https://github.com/notEhEnG/course-downloader/issues/new?template=portal_request.yml) or [feature suggestion](https://github.com/notEhEnG/course-downloader/issues/new?template=feature_request.yml). Please follow our [community guidelines](CODE_OF_CONDUCT.md).
+
 Include the extension version, desktop browser and version, operating system, and a short description of what you expected and what happened. Tell us whether you were on a course, My courses, or a single file page. Use a fictional example such as “Week 2 showed three files, but the popup listed two.”
 
 For a new Moodle site, share only the public portal address and the name of the institution if you are comfortable sharing them. A public demo course is helpful. We never need access to your account.

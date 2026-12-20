@@ -8,7 +8,7 @@ The Moodle preview has an optional site picker. Only enable the domain you recog
 
 1. Stop the batch and disable the extension through your browser's extension manager.
 2. If you typed credentials into an unexpected page or exposed a session, contact your university's IT support through its official channels.
-3. For a possible security issue, use **Security → Report a vulnerability** on this repository if the option is available. Otherwise open an [issue](https://github.com/notEhEnG/course-downloader/issues) asking only for a private reporting channel. Wait for a private channel before sending details.
+3. For a possible security issue, use **Security → Report a vulnerability** on this repository if the option is available. Otherwise [request a private contact channel](https://github.com/notEhEnG/course-downloader/issues/new?template=bug_report.yml&title=Private%20contact%20requested&report=Private%20contact%20requested) with only the words “Private contact requested”. Wait for a private channel before sending details.
 
 Do not publish steps that could compromise an account. Never provide a password, one-time code, student ID, matric number, cookies, session exports, private URLs, raw network captures or course material, even in a private report. Use a fictional course on a test site you control to demonstrate the problem.
 

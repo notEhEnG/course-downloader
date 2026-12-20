@@ -2,30 +2,39 @@
 
 const DownloadHistory = (() => {
   const storageKey = 'downloadHistory';
-  const retentionDays = [0, 7, 30, 90];
-  const maxEntries = 250;
+  const retentionDays = [0, 7, 30, 90, 180];
+  const defaultDays = 180;
+  const maxEntries = 1000;
   const dayMs = 24 * 60 * 60 * 1000;
 
   function persist(history) {
     return chrome.storage.local.set({ [storageKey]: history });
   }
 
-  async function read() {
-    const source = (await chrome.storage.local.get(storageKey))[storageKey];
-    const days = retentionDays.includes(source?.days) ? source.days : 0;
+  function retained(records, days) {
+    if (!days || !Array.isArray(records)) return [];
     const cutoff = Date.now() - days * dayMs;
-    const previous = Array.isArray(source?.entries) ? source.entries : [];
-    const entries = days ? previous.filter(entry => entry.time > cutoff).slice(0, maxEntries) : [];
-    const history = { days, entries };
-    if (entries.length !== previous.length) await persist(history);
+    return records.filter(record => record?.time > cutoff).slice(0, maxEntries);
+  }
+
+  async function read(prune = true) {
+    const source = (await chrome.storage.local.get(storageKey))[storageKey];
+    // Only a missing setting gets the default. Preserve an explicit Off.
+    const days = source === undefined ? defaultDays : retentionDays.includes(source?.days) ? source.days : 0;
+    const entries = retained(source?.entries, days);
+    const seen = retained(source?.seen, days);
+    const history = { days, entries, seen };
+    if (prune && (entries.length !== (source?.entries?.length || 0) ||
+        seen.length !== (source?.seen?.length || 0))) await persist(history);
     return history;
   }
 
   function exposed(history) {
     return {
       days: history.days,
-      entries: history.entries.map(({ title, filename, courseName, status, time, downloadId }) =>
-        ({ title, filename, courseName, status, time, downloadId }))
+      ...(history.days ? { trackedCount: history.seen.length } : {}),
+      entries: history.entries.map(({ title, filename, archiveName, courseName, status, time, downloadId }) =>
+        ({ title, filename, ...(archiveName ? { archiveName } : {}), courseName, status, time, downloadId }))
     };
   }
 
@@ -34,18 +43,17 @@ const DownloadHistory = (() => {
   }
 
   async function setDays(days) {
-    if (!retentionDays.includes(days)) throw new Error('Choose history off or 7, 30 or 90 days.');
-    const current = await read();
-    const cutoff = Date.now() - days * dayMs;
-    const history = { days, entries: days ? current.entries.filter(entry => entry.time > cutoff) : [] };
+    if (!retentionDays.includes(days)) throw new Error('Choose history off or 7, 30, 90 or 180 days.');
+    const current = await read(false);
+    const history = { days, entries: retained(current.entries, days), seen: retained(current.seen, days) };
     await persist(history);
     if (!days) await chrome.storage.local.remove('skipSaved');
     return exposed(history);
   }
 
   async function clear() {
-    const { days } = await read();
-    const history = { days, entries: [] };
+    const { days } = await read(false);
+    const history = { days, entries: [], seen: [] };
     await persist(history);
     return exposed(history);
   }
@@ -58,6 +66,11 @@ const DownloadHistory = (() => {
       .trim()
       .slice(0, 250) : '';
     return text || fallback;
+  }
+
+  function fileLabel(value) {
+    if (typeof value !== 'string' || /(?:[a-z][a-z\d+.-]*:\/\/|^\/\/)/i.test(value)) return '';
+    return label(value.split('?', 1)[0].split(/[\\/]/).pop(), '');
   }
 
   async function resourceKey(address) {
@@ -79,55 +92,151 @@ const DownloadHistory = (() => {
     }
     if (!identity) return null;
     // Retain a stable match key without retaining the URL or its parameters.
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+    return hash(identity);
+  }
+
+  async function hash(value) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  async function record(job, item, status) {
-    const history = await read();
-    if (!history.days) return;
+  // Missing metadata is not evidence of change. A pending update remains
+  // actionable even on pages where Moodle omits the revision marker.
+  async function inspect(item, history) {
+    const key = await resourceKey(item.url);
+    if (!key) return null;
+    const seen = history.seen.find(record => record.key === key);
+    const saved = history.entries.find(entry => entry.key === key && entry.status === 'saved');
+    const previous = seen || saved;
+    const marker = typeof item.revision === 'string' || Number.isFinite(item.revision)
+      ? String(item.revision).trim() : '';
+    const revision = /^[\w.:+ -]{1,100}$/.test(marker) ? await hash(marker) : null;
+    const changed = Boolean(revision && previous?.revision && revision !== previous.revision);
+    return { key, revision, previous, saved, updated: Boolean(seen?.updated || changed) };
+  }
+
+  async function addOutcome(history, job, item, status) {
     const downloadId = item.downloadId ?? null;
-    const key = status === 'saved' ? await resourceKey(item.url) : null;
-    const filename = (item.resolvedFilename || item.filename || '').split(/[\\/]/).pop();
+    const match = status === 'saved' ? await inspect(item, history) : null;
+    const archiveName = status === 'saved' ? fileLabel(job.archiveName) : '';
     const entry = {
-      key,
+      key: match?.key || null,
       title: label(item.title, 'Document'),
-      filename: label(filename, ''),
+      filename: fileLabel(item.resolvedFilename || item.filename),
+      ...(archiveName ? { archiveName } : {}),
       courseName: label(item.courseName || job.courseName, 'Course'),
       status,
       time: Date.now(),
       downloadId
     };
-    const previous = history.entries.filter(saved => downloadId === null || saved.downloadId !== downloadId);
+    // ZIP members share a Chrome download ID. Only replaying the same
+    // resource in that download should replace an existing outcome.
+    const previous = history.entries.filter(saved =>
+      !entry.key || downloadId === null || saved.downloadId !== downloadId || saved.key !== entry.key);
+    if (match) {
+      // A saved outcome is itself a baseline. Don't fall back to an older
+      // version if the new file later disappears from Chrome Downloads.
+      entry.revision = match.revision || match.previous?.revision || null;
+      if (match.updated) {
+        for (const saved of previous) {
+          if (saved.key === match.key) saved.key = null;
+        }
+      }
+      // Don't let an in-flight download acknowledge a newer scan's revision.
+      const newer = history.seen.find(record => record.key === match.key && record.time > job.startedAt);
+      if (newer && newer.revision !== match.revision && match.updated) {
+        newer.updated = true;
+        entry.key = null;
+      } else {
+        history.seen = history.seen.filter(record => record.key !== match.key);
+      }
+    }
     history.entries = [entry, ...previous].slice(0, maxEntries);
+  }
+
+  async function recordBatch(job, items, status = 'saved') {
+    if (job.incognito || !items.length) return;
+    const history = await read(false);
+    if (!history.days) return;
+    for (const item of items) await addOutcome(history, job, item, status);
     await persist(history);
   }
 
-  async function verifiedDownload(item, entries) {
-    if (!entries.some(entry => entry.status === 'saved')) return null;
-    const key = await resourceKey(item.url);
-    if (!key) return null;
-    for (const entry of entries) {
-      if (entry.key !== key || entry.status !== 'saved' || !Number.isInteger(entry.downloadId)) continue;
-      // Chrome refreshes file existence asynchronously when searched.
-      try {
-        const [file] = await chrome.downloads.search({ id: entry.downloadId });
-        if (file?.id === entry.downloadId && file.state === 'complete' && file.exists === true &&
-            (!file.byExtensionId || file.byExtensionId === chrome.runtime.id)) return file;
-      } catch {
-        // An unavailable Chrome record cannot justify skipping the file.
-      }
+  function record(job, item, status) {
+    return recordBatch(job, [item], status);
+  }
+
+  async function checkDownload(id) {
+    // Query only an individual download ID from this extension's own saved
+    // outcomes. Never enumerate Chrome downloads or browsing history.
+    try {
+      const [file] = await chrome.downloads.search({ id });
+      if (file?.id === id && file.state === 'complete' && file.exists === true &&
+          (!file.byExtensionId || file.byExtensionId === chrome.runtime.id)) return file;
+    } catch {
+      // An unavailable Chrome record cannot justify skipping the file.
     }
     return null;
   }
 
-  async function matches(items) {
-    const { entries, days } = await read();
-    if (!days || !Array.isArray(items)) return { ids: [], days };
-    const ids = await Promise.all(items.map(async item =>
-      item?.id != null && await verifiedDownload(item, entries) ? item.id : null));
-    return { ids: ids.filter(id => id !== null), days };
+  async function verify(match, entries, lookups = new Map()) {
+    if (!match?.saved || match.updated) return null;
+    for (const entry of entries) {
+      const id = entry.downloadId;
+      if (entry.key !== match.key || entry.status !== 'saved' || !Number.isInteger(id) || id < 0) continue;
+      if (!lookups.has(id)) lookups.set(id, checkDownload(id));
+      const file = await lookups.get(id);
+      if (file) return { file, entry };
+    }
+    return null;
   }
 
-  return { read, list, setDays, clear, record, verifiedDownload, matches };
+  async function verifiedDownload(item, history) {
+    const verified = await verify(await inspect(item, history), history.entries);
+    if (verified?.entry.archiveName) return { ...verified.file, filename: verified.entry.filename };
+    return verified?.file || null;
+  }
+
+  async function matches(items, track) {
+    const history = await read();
+    const { entries, days } = history;
+    if (!days || !Array.isArray(items)) return { ids: [], days };
+    // Share in-flight lookups for one scan, then verify afresh on the next.
+    const lookups = new Map();
+    const results = await Promise.all(items.map(async item => {
+      if (item?.id == null) return null;
+      const match = await inspect(item, history);
+      return match && { ...match, id: item.id, verified: await verify(match, entries, lookups) };
+    }));
+    const ids = [], newIds = [], updatedIds = [], mp4Ids = [];
+    const changes = new Map();
+    for (const result of results) {
+      if (!result) continue;
+      const { id, key, previous, revision, updated, verified } = result;
+      if (verified) {
+        ids.push(id);
+        if (/\.mp4$/i.test(verified.entry.filename)) mp4Ids.push(id);
+      }
+      if (updated) updatedIds.push(id);
+      if (track !== true) continue;
+      if (!previous) newIds.push(id);
+      // Keep the first observation time until the marker actually changes.
+      if (!previous || (revision && revision !== previous.revision)) {
+        if (revision || !changes.has(key)) changes.set(key, { key, revision, updated, time: Date.now() });
+      }
+    }
+    if (changes.size) {
+      // An old download must stay ineligible even after the discovery cap
+      // evicts the newer marker. Preserve the outcome for the history list.
+      for (const entry of entries) {
+        if (changes.get(entry.key)?.updated) entry.key = null;
+      }
+      const unchanged = history.seen.filter(record => !changes.has(record.key));
+      history.seen = [...changes.values(), ...unchanged].slice(0, maxEntries);
+      await persist(history);
+    }
+    return typeof track === 'boolean' ? { ids, days, newIds, updatedIds, mp4Ids } : { ids, days };
+  }
+
+  return { read, list, setDays, clear, record, recordBatch, verifiedDownload, matches };
 })();

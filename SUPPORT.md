@@ -9,8 +9,9 @@ Start with the [installation guide](README.md#install) and [troubleshooting step
 - Use your own account or an explicitly public guest course. Follow your institution's rules and the instructor's permissions. If local copies or bulk downloads are restricted, do not use this tool for those materials.
 - Try one small file first. Check that it opens and the destination folder is correct before starting a larger batch.
 - Check filters and page numbers. The extension sees resources in the page it can read. Expand lazy-loaded sections or open the relevant course page and rescan.
-- Make sure you have enough space. Repeating a download may create a numbered copy. Cancelling a batch leaves completed files on disk.
-- On a shared device, consider who can access downloaded files and browser history. Removing the extension does not remove saved files.
+- Check video sizes before starting. Building a ZIP can require space for a temporary archive and the downloaded copy. If space is limited, turn off **Save multiple files as one ZIP** in **Edit**.
+- If a file fails, the ZIP can still contain the others. **Retry failed** fetches the unsuccessful items separately. Cancelling the ZIP before saving discards the unfinished archive. Completed separate downloads stay on disk.
+- On a shared device, choose **History → Off**. This clears this extension's local history. Your browser's downloads list and saved files are separate.
 
 ## Limits of support
 

@@ -57,7 +57,7 @@ const CourseFolder = (() => {
     const suffix = original.match(/\.[a-z0-9]{1,8}$/i)?.[0];
     if (!suffix || !['title', 'smart'].includes(mode)) return original;
     const stem = original.slice(0, -suffix.length);
-    const title = item.title?.trim().replace(/(?:\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z))+$/i, '');
+    const title = item.title?.trim().replace(/(?:\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4))+$/i, '');
     let name = title && !/^untitled resource$/i.test(title) ? title : stem;
     if (mode === 'smart') {
       const { code } = parse(item.courseName);

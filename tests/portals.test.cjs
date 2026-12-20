@@ -21,7 +21,7 @@ function extension(granted = [], config = manifest) {
     permissions: { getAll: async () => ({ origins: granted }) }
   };
   const env = vm.createContext({ chrome, URL, AbortController, importScripts() {} });
-  for (const file of ['sites.js', 'course.js', 'background/history.js', 'background/service-worker.js', 'popup/scanner.js', 'popup/portal-picker.js']) {
+  for (const file of ['sites.js', 'course.js', 'background/history.js', 'background/resources.js', 'background/archive.js', 'background/service-worker.js', 'popup/scanner.js', 'popup/portal-picker.js']) {
     vm.runInContext(read(file), env, { filename: file });
   }
   return { env, ...vm.runInContext('({MoodleSites, PortalPicker, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };

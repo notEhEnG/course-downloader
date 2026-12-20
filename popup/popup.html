@@ -154,8 +154,11 @@
         <p id="path"></p>
         <strong id="sampleName"></strong>
       </div>
+      <label class="folders" for="bundle">Save multiple files as one ZIP
+        <input type="checkbox" role="switch" id="bundle" checked>
+      </label>
       <label class="folders" for="skipSaved">Skip previously saved files
-        <input type="checkbox" role="switch" id="skipSaved" aria-describedby="skipHint">
+        <input type="checkbox" role="switch" id="skipSaved" checked aria-describedby="skipHint">
       </label>
       <p id="skipHint"></p>
       <div class="buttons">
@@ -179,11 +182,13 @@
           <option value="7">7 days</option>
           <option value="30">30 days</option>
           <option value="90">90 days</option>
+          <option value="180">Semester (180 days)</option>
         </select>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </span>
     </label>
-    <p id="historyNote">Save names, courses, dates and results for up to 250 new downloads in this browser profile.</p>
+    <p id="historyNote">Only Moodle links and results from this extension are tracked here. Clear history anytime without deleting your files.</p>
+    <p id="historyUsage" hidden></p>
     <div id="historyConfirm" hidden>
       <p id="confirmText"></p>
       <div class="buttons"><button id="historyKeep">Cancel</button><button id="historyDelete">Clear history</button></div>
@@ -196,6 +201,7 @@
     <p id="historyError" role="alert" hidden></p>
     <div id="historyEmpty" role="status"></div>
     <ul id="historyList" aria-label="Recent downloads" hidden></ul>
+    <button id="historyMore" hidden>Show more</button>
     <div class="history-foot">
       <button id="downloads">Browser downloads
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
@@ -213,7 +219,7 @@
         <input type="checkbox">
         <span class="details">
           <span class="chapter"></span>
-          <span class="name"></span>
+          <span class="file-title"><span class="name"></span><span class="fresh" hidden></span></span>
           <span class="result" hidden></span>
         </span>
       </label>
@@ -231,7 +237,7 @@
       <div class="group-head">
         <input type="checkbox">
         <button aria-expanded="true">
-          <span class="name"></span><span class="count"></span>
+          <span class="name"></span><span class="changes" hidden></span><span class="count"></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>

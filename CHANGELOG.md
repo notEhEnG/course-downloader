@@ -1,0 +1,27 @@
+# Course Downloader for Moodle changelog
+
+## [v1.5.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.0) — 21 Dec 2026
+
+- **History now defaults to one semester (180 days).** If you previously chose 7, 30 or 90 days, or explicitly selected **Off**, that setting stays in place. Your browser keeps up to 1,000 download results and 1,000 hashed resource identifiers from scans on this device. Clearing history leaves your files intact.
+- **Newly added** means the extension saw the resource for the first time in your retained history. It may have been on Moodle longer. **Updated** appears when Moodle shows a changed revision. If Moodle hides that information, you can still select a saved file to download it again.
+- **Unsaved files are selected by default**, including MP4 recordings. With history enabled, **Skip previously saved files** is on by default. The extension checks whether the saved file or ZIP still exists. To check a file’s type with Moodle, click **Other ?** or **Video ?**.
+- **Multiple files download as one ZIP by default.** Turn off **Save multiple files as one ZIP** under **Edit** for separate downloads. You can cancel a batch. If some files fail, the ZIP can still contain the successful files. Use **Retry failed** for the rest.
+- The new `offscreen` permission lets the browser build the ZIP locally while the popup is closed. The list of permitted sites is unchanged.
+- New [issue forms](https://github.com/notEhEnG/course-downloader/issues/new/choose) include privacy checks. The [code of conduct](CODE_OF_CONDUCT.md) and [third-party notices](THIRD_PARTY_NOTICES.md) are available in the repository.
+
+A user reported success on MMU eBwise. Signed-in downloads there have not been independently verified for this version.
+
+## Earlier releases
+
+Dates use Malaysia time (MYT, UTC+8). Each version links to its GitHub release and download.
+
+| Version | Published | What changed |
+| --- | --- | --- |
+| [v1.4.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.4.1) | 21 Dec 2026 | Unified the dark theme, added file counts to the type menu and improved keyboard controls and filename previews. Permissions stayed the same. |
+| [v1.4.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.4.0) | 20 Dec 2026 | Added PDF previews and the `sidePanel` permission to read alongside Moodle. Added download progress, smart filenames and optional local history for up to 250 results over 7, 30 or 90 days. History was off by default. |
+| [v1.3.0 Preview 3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.3) | 20 Dec 2026 | Added local search by university name, initials, portal name or domain. No new permissions. |
+| [v1.3.0 Preview 2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.2) | 20 Dec 2026 | Added `activeTab` to detect your portal when you click the toolbar icon. **My courses** now waits for slow-loading course cards. |
+| [v1.3.0 Preview 1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.3.0-preview.1) | 20 Dec 2026 | Added nine optional Moodle portals, including MMU eBwise. UTM remained the only site enabled by default. Each additional portal needs your approval. |
+| [v1.2.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) | 20 Dec 2026 | The first GitHub release, **UTM eLearning PDF Downloader**, saved files from one or several courses into editable folders. Downloads continued after closing the popup. |
+
+Browsers may show **1.2.90**, **1.2.91** and **1.2.92** for the three v1.3.0 previews, respectively.

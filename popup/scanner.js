@@ -27,26 +27,56 @@ async function scanMoodlePageInTab(expectedOrigin) {
     const courseName = text(doc.querySelector('.page-header-headings h1, #page-header h1')) ||
       text(doc.querySelector('h1')) || doc.title.replace(/^Course:\s*/i, '').split('|')[0].trim() || page.hostname;
     const courseKey = prefix + page.pathname + '?id=' + (page.searchParams.get('id') || courseName);
-    const types = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z)$/i;
+    const types = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i;
     const seen = new Map();
+
+    // Only explicit, resource-scoped metadata is evidence of a revision.
+    function revisionOf(link, activity) {
+      for (const node of [link, activity]) {
+        if (!node) continue;
+        for (const name of ['data-timemodified', 'data-time-modified', 'data-lastmodified',
+          'data-last-modified', 'data-revision', 'data-file-revision', 'data-resource-revision']) {
+          const value = node.getAttribute(name)?.trim();
+          if (value && /^[\w.:+ -]{1,100}$/.test(value)) return value;
+        }
+      }
+      // Some courses publish Moodle's optional "Modified" detail as text
+      // instead of a machine-readable timestamp. Ignore relative dates.
+      const details = (activity || link).querySelector('.resourcelinkdetails,.resourcedetails');
+      if (details) {
+        const stamp = text(details).match(/\b(?:last\s+)?modified\s*:?\s*([\d\w .,/:+-]{4,75})/i)?.[1]?.trim();
+        if (stamp && /\d/.test(stamp) && !/\b(today|yesterday|ago)\b/i.test(stamp)) return stamp.replace(/,/g, '');
+      }
+      return '';
+    }
+
+    function mediaHint(node) {
+      if (!node) return '';
+      return ['type', 'data-type', 'data-mimetype', 'data-mime-type', 'data-filetype', 'data-file-type', 'title']
+        .map(name => node.getAttribute(name)).join(' ');
+    }
 
     function resourceType(link, activity) {
       const content = activity || link;
       const title = text(link);
       const suffix = title.match(types);
       if (suffix) return suffix[1].toUpperCase();
-      const details = content.querySelector('.resourcelinkdetails,.afterlink,.activitybadge,.badge');
-      const explicit = (text(details) + ' ' + title).match(/\b(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z)\b/i);
+      const details = content.querySelector('.resourcelinkdetails,.resourcedetails,.afterlink,.activitybadge,.badge');
+      const hints = [text(details), mediaHint(link), mediaHint(activity), mediaHint(details), title].join(' ');
+      const explicit = hints.match(/\b(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)\b/i);
       if (explicit) return explicit[1].toUpperCase();
+      let video = /\b(video|mpeg|webm|mov|m4v|mkv|avi|ogv|quicktime)\b/i.test(hints);
       for (const image of content.querySelectorAll('img.activityicon,img.iconlarge,img')) {
-        const hint = image.getAttribute('src') + ' ' + image.alt;
+        const hint = [image.getAttribute('src'), image.alt, mediaHint(image)].join(' ');
+        if (/\bmp4\b|\/f\/mp4_/i.test(hint)) return 'MP4';
+        if (/\b(video|mpeg|quicktime)\b|\/f\/(?:video|mpeg|quicktime)_/i.test(hint)) video = true;
         if (/\bpdf\b|\/f\/pdf(?:_|-|\.)/i.test(hint)) return 'PDF';
         if (/powerpoint|presentation/i.test(hint)) return 'PPT';
         if (/word|\/f\/document/i.test(hint)) return 'DOC';
         if (/spreadsheet|excel/i.test(hint)) return 'XLS';
         if (/archive|zip/i.test(hint)) return 'ZIP';
       }
-      return 'FILE';
+      return video ? 'VIDEO' : 'FILE';
     }
 
     function add(link, raw, embedded = false) {
@@ -54,39 +84,51 @@ async function scanMoodlePageInTab(expectedOrigin) {
       try { url = new URL(raw, page); } catch { return; }
       if (url.origin !== location.origin || url.username || url.password) return;
       const resource = /\/mod\/resource\/view\.php$/i.test(url.pathname);
+      const video = link.tagName === 'VIDEO' || link.tagName === 'SOURCE';
       const moduleId = url.searchParams.get('id');
       if (resource && !/^\d+$/.test(moduleId)) return;
       let filename = '';
+      let type;
       let id;
       if (resource) {
         id = url.origin + url.pathname + '?id=' + moduleId;
+        if (video) type = /\bvideo\/mp4\b/i.test(mediaHint(link)) ? 'MP4' : 'VIDEO';
       } else {
         if (!/\/pluginfile\.php(?:\/|$)/i.test(url.pathname)) return;
         let path = url.searchParams.get('file');
         if (!path) {
           try { path = decodeURIComponent(url.pathname); } catch { path = url.pathname; }
         }
-        if (!types.test(path) || /\/(user\/icon|theme|course\/overviewfiles)\//i.test(path)) return;
+        if (/\/(user\/icon|theme|course\/overviewfiles)\//i.test(path)) return;
         filename = path.split('/').pop();
+        type = filename.match(types)?.[1].toUpperCase();
+        if (!type && filename && !filename.includes('.')) {
+          if (/\bvideo\/mp4\b/i.test(mediaHint(link))) type = 'MP4';
+          else if (video) type = 'VIDEO';
+        }
+        if (!type || (video && !['VIDEO', 'MP4'].includes(type))) return;
         id = url.origin + url.pathname.split('pluginfile.php')[0] + 'pluginfile.php' + path.replace(/^.*\/pluginfile\.php/, '');
       }
       const section = link.closest('li.section,[data-for="section"],.course-section,.topics > li,.weeks > li,section[id^="section-"]');
       const heading = section?.querySelector('.sectionname,[data-for="section_title"],.section-title') || section?.querySelector('h2,h3,h4');
       const activity = link.closest('li.activity,.activity,.activity-item,[data-for="cmitem"],.fp-filename-icon,tr');
-      const type = resource ? resourceType(link, activity) : filename.match(types)[1].toUpperCase();
+      if (!type) type = resourceType(link, activity);
       const instance = link.querySelector('.instancename') || (resource && activity?.querySelector('.instancename'));
       const label = text(instance) || text(link);
       const title = label.replace(/\s+(?:PDF|File)$/i, '').trim() || filename || link.title || 'Untitled resource';
       const entry = {
         id, url: url.href, filename, title,
         section: text(heading) || (embedded ? 'Current resource' : 'General'),
-        fileType: type, isPdf: type === 'PDF'
+        fileType: type, isPdf: type === 'PDF', revision: revisionOf(link, activity)
       };
       const previous = seen.get(id);
-      if (!previous || (previous.section === 'General' && section)) seen.set(id, entry);
-      else {
+      if (!previous || (previous.section === 'General' && section)) {
+        entry.revision ||= previous?.revision || '';
+        seen.set(id, entry);
+      } else {
+        previous.revision ||= entry.revision;
         if (previous.title === 'Untitled resource') previous.title = title;
-        if (previous.fileType === 'FILE' || entry.isPdf) {
+        if (previous.fileType === 'FILE' || (previous.fileType === 'VIDEO' && type === 'MP4') || entry.isPdf) {
           previous.fileType = type;
           previous.isPdf = entry.isPdf;
         }
@@ -99,6 +141,9 @@ async function scanMoodlePageInTab(expectedOrigin) {
     for (const link of links) {
       if (link.closest('#courseindex, #courseindex-content, [data-region="courseindex"]')) continue;
       add(link, link.getAttribute('href'));
+    }
+    for (const node of root.querySelectorAll('video[src],video source[src]')) {
+      add(node, node.getAttribute('src'), true);
     }
     if (!seen.size || /\/mod\/resource\/view\.php$/.test(page.pathname)) {
       for (const node of root.querySelectorAll('object[data],iframe[src],embed[src]')) {
