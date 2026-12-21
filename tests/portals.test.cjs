@@ -27,6 +27,48 @@ function extension(granted = [], config = manifest) {
   return { env, ...vm.runInContext('({MoodleSites, PortalPicker, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };
 }
 
+test('UM and MAHSA are searchable opt-in portals and MUCM cannot be granted', async () => {
+  const { MoodleSites, PortalPicker } = extension();
+  const entries = PortalPicker.sites();
+  for (const [code, home, queries] of [
+    ['UM', 'https://spectrum.um.edu.my/', ['UM', 'SPeCTRUM', 'University of Malaya', 'Universiti Malaya']],
+    ['MAHSA', 'https://newelearn.mahsa.edu.my/moodle/', ['mahsa', 'MAHSA University', 'mahsa lms', 'MAHSA eLearning']]
+  ]) {
+    const { origin, host } = new URL(home);
+    for (const query of [...queries, host, home + 'course/view.php?id=900']) {
+      const hits = PortalPicker.search(entries, query);
+      assert.equal(hits.length, 1, query);
+      assert.equal(hits[0].code, code);
+      assert.equal(hits[0].home, home);
+    }
+    assert.equal(await MoodleSites.granted(origin), false);
+    assert.deepEqual(Array.from(MoodleSites.permissions(origin).origins), [origin + '/*']);
+    assert.equal(await extension([origin + '/*']).MoodleSites.granted(origin), true);
+    assert.equal(MoodleSites.detect(origin + '.example.org/'), null);
+  }
+  for (const host of ['student.manipal.edu.my', 'manipal.edu.my', 'www.mahsa.edu.my']) {
+    assert.equal(MoodleSites.detect('https://' + host + '/'), null);
+    assert(!manifest.optional_host_permissions.some(pattern => pattern.includes('://' + host + '/')));
+  }
+});
+
+test('MAHSA preserves its /moodle/ prefix and resolves a same-site PDF wrapper', async () => {
+  const origin = 'https://newelearn.mahsa.edu.my';
+  const { env, scanMoodlePageInTab, resolveDownloadTarget } = extension([origin + '/*']);
+  env.document = { title: 'Test', querySelector: () => null, querySelectorAll: () => [] };
+  env.location = new URL(origin + '/moodle/course/view.php?id=3');
+  assert.equal((await scanMoodlePageInTab(origin)).courseKey, env.location.href);
+  const address = origin + '/moodle/mod/resource/view.php?id=42';
+  const path = '/moodle/pluginfile.php/9/mod_resource/content/1/sample.pdf';
+  env.fetch = async url => url === address + '&redirect=1'
+    ? { url, ok: true, headers: new Headers({ 'content-type': 'text/html' }),
+        text: () => '<iframe src="' + path + '"></iframe>' }
+    : { url, ok: true, headers: new Headers({ 'content-type': 'application/pdf' }) };
+  const result = await resolveDownloadTarget({ url: address, isPdf: true }, null, origin);
+  assert.equal(result.url, origin + path);
+  assert.equal(result.fileName, 'sample.pdf');
+});
+
 test('UPM can be found by institution, portal, domain or course address', () => {
   const { PortalPicker, MoodleSites } = extension();
   const entries = PortalPicker.sites();
@@ -48,7 +90,7 @@ test('UPM can be found by institution, portal, domain or course address', () => 
 test('the picker only lists declared portals and never a storage provider', () => {
   const { PortalPicker, MoodleSites } = extension();
   const sites = PortalPicker.sites();
-  assert.equal(PortalPicker.search(sites, '').length, 10);
+  assert.equal(PortalPicker.search(sites, '').length, 11);
   assert.deepEqual(Array.from(sites, site => site.origin), [MoodleSites.primary, ...MoodleSites.optional]);
   for (const entry of sites) {
     assert.notEqual(entry.code, 'LMS');
@@ -103,7 +145,7 @@ test('detect exact active portal without treating visibility as site permission'
     assert.equal(url.origin, origin);
     assert.equal(await sites.granted(origin), origin === utm);
   }
-  assert.equal(sites.optional.length, 9);
+  assert.equal(sites.optional.length, 10);
   for (const address of [null, '', 'invalid', 'chrome://extensions', bucket, mmu + '.example.org',
     'http://ebwise.mmu.edu.my', 'https://user@ebwise.mmu.edu.my', 'https://example.org/?next=' + mmu]) {
     assert.equal(sites.detect(address), null);

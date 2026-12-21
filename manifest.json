@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Course Downloader for Moodle",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "Save selected course files from UTM eLearning and opt-in Moodle sites into course folders.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -33,6 +33,7 @@
   "optional_host_permissions": [
     "https://ebwise.mmu.edu.my/*",
     "https://spectrum.um.edu.my/*",
+    "https://newelearn.mahsa.edu.my/*",
     "https://elearning.usm.my/*",
     "https://learninghub.upm.edu.my/*",
     "https://ukmfoliov2.ukm.my/*",

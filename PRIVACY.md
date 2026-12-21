@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.5.3 · 21 December 2026**
+**Course Downloader for Moodle · 1.5.4 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -35,7 +35,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | --- | --- |
 | `https://elearning.utm.my/*` | Read UTM course pages and resolve UTM resource links. |
 | [`activeTab`](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) | When you click the toolbar icon, the browser temporarily exposes the active tab to the extension. The popup matches the URL locally against supported HTTPS origins to preselect a portal. It does not scan courses on an optional portal until that portal is enabled. |
-| Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. |
+| Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. MAHSA uses `newelearn.mahsa.edu.my`. The pending Manipal Malaysia entry has no site permission. |
 | Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |
 | `scripting` | Run the page scanner when you open the popup or rescan. |
 | `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |

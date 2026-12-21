@@ -5,8 +5,9 @@ const PortalPicker = (() => {
   const labels = {
     'elearning.utm.my': ['UTM', 'Universiti Teknologi Malaysia', 'eLearning'],
     'ebwise.mmu.edu.my': ['MMU', 'Multimedia University', 'eBwise'],
-    'spectrum.um.edu.my': ['UM', 'Universiti Malaya', 'SPeCTRUM'],
-    'learninghub.upm.edu.my': ['UPM', 'Universiti Putra Malaysia', 'PutraBLAST'],
+    'spectrum.um.edu.my': ['UM', 'Universiti Malaya', 'SPeCTRUM', '/', 'University of Malaya'],
+    'newelearn.mahsa.edu.my': ['MAHSA', 'MAHSA University', 'e-Learning', '/moodle/', 'LMS elearn elearning Moodle'],
+    'learninghub.upm.edu.my': ['UPM', 'Universiti Putra Malaysia', 'PutraBLAST', '/hub2/PutraBLAST.html'],
     'elearning.usm.my': ['USM', 'Universiti Sains Malaysia', 'eLearn'],
     'ukmfoliov2.ukm.my': ['UKM', 'Universiti Kebangsaan Malaysia', 'UKMFolio'],
     'learning.monash.edu': ['Monash', 'Monash University', 'Moodle'],
@@ -15,12 +16,18 @@ const PortalPicker = (() => {
     'moodle.gsmd.ac.uk': ['GSMD', 'Guildhall School of Music & Drama', 'Moodle']
   };
 
+  // Informational only. An unverified campus must never reach choose() or
+  // the permissions API, even when it is the only search result.
+  const pending = {
+    code: 'MUCM', name: 'Manipal University College Malaysia',
+    portal: 'Awaiting verification', aliases: 'Manipal Malaysia Melaka MMMC student.manipal.edu.my'
+  };
+
   function sites() {
     return [MoodleSites.primary, ...MoodleSites.optional].filter(Boolean).map(origin => {
       const host = new URL(origin).hostname;
-      const [code, name, portal] = labels[host] || ['LMS', host, 'Moodle'];
-      const home = origin + (host === 'learninghub.upm.edu.my' ? '/hub2/PutraBLAST.html' : '/');
-      return { origin, host, code, name, portal, home };
+      const [code, name, portal, path = '/', aliases = ''] = labels[host] || ['LMS', host, 'Moodle'];
+      return { origin, host, code, name, portal, aliases, home: origin + path };
     });
   }
 
@@ -31,9 +38,11 @@ const PortalPicker = (() => {
       const url = MoodleSites.detect(input);
       return url ? entries.filter(entry => entry.origin === url.origin) : [];
     }
+    const exact = entries.filter(entry => entry.code.toLowerCase() === input);
+    if (exact.length) return exact;
     const terms = input.split(/\s+/);
-    return entries.filter(({ code, name, portal, host }) => {
-      const keywords = [code, name, portal, host].join(' ').toLowerCase();
+    return entries.filter(({ code, name, portal, host, aliases }) => {
+      const keywords = [code, name, portal, host, aliases].join(' ').toLowerCase();
       return terms.every(term => keywords.includes(term));
     });
   }
@@ -62,7 +71,7 @@ const PortalPicker = (() => {
       const info = document.querySelector('#portal-label').content.firstElementChild.cloneNode(true);
       info.querySelector('.portal-code').textContent = entry.code;
       info.querySelector('strong').textContent = entry.name;
-      info.querySelector('.portal-address').textContent = entry.portal + ' · ' + entry.host;
+      info.querySelector('.portal-address').textContent = entry.host ? entry.portal + ' · ' + entry.host : entry.portal;
       return info;
     }
 
@@ -82,8 +91,13 @@ const PortalPicker = (() => {
     function render() {
       matches = search(entries, field.value);
       get('clear-portal').hidden = !field.value;
-      get('portal-missing').hidden = matches.length !== 0;
-      get('site-count').textContent = matches.length + (matches.length === 1 ? ' site' : ' sites');
+      const showPending = search([pending], field.value).length > 0;
+      get('portal-missing').hidden = matches.length !== 0 || showPending;
+      const count = matches.length + (matches.length === 1 ? ' site' : ' sites');
+      get('site-count').textContent = showPending ? (matches.length ? count + ' · ' : '') + '1 pending' : count;
+      note.textContent = !matches.length && showPending
+        ? 'The Moodle address is unconfirmed. No site access can be granted yet.'
+        : 'Scroll or search, then select your university to review access.';
       options.replaceChildren(...matches.map((entry, index) => {
         const item = document.createElement('div');
         item.id = 'portal-option-' + index;
@@ -100,6 +114,13 @@ const PortalPicker = (() => {
         item.onclick = () => choose(entry);
         return item;
       }));
+      if (showPending) {
+        const row = document.createElement('div');
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-disabled', 'true');
+        row.append(label(pending));
+        options.append(row);
+      }
       options.scrollTop = 0;
       highlight(field.value.trim() && matches.length ? 0 : matches.indexOf(selected));
     }
@@ -111,7 +132,6 @@ const PortalPicker = (() => {
       menu.hidden = false;
       field.setAttribute('aria-expanded', 'true');
       field.value = '';
-      note.textContent = 'Scroll or search, then select your university to review access.';
       render();
       if (focus) field.focus();
     }

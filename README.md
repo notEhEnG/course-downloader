@@ -3,7 +3,7 @@
 <p align="center">Download notes from one course or a whole semester. Keep all your files in one folder per course.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.3/course-downloader-1.5.3.zip"><strong>⬇️ Download v1.5.3</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.4/course-downloader-1.5.4.zip"><strong>⬇️ Download v1.5.4</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
@@ -27,7 +27,7 @@
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.3/course-downloader-1.5.3.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.4/course-downloader-1.5.4.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -97,12 +97,15 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 | Queen Mary · [QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | Folder | Guest PDF saved |
 | Guildhall · [Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder | Guest scan only |
 | MMU · [eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Working downloads reported by an MMU user |
-| UM · [SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Homepage only |
+| UM · [SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Moodle homepage verified |
+| MAHSA · [e-Learning](https://newelearn.mahsa.edu.my/moodle/) | Folder + PDF link | Public PDF header verified · signed-in courses untested |
 | USM · [eLearn](https://elearning.usm.my/sidang2627/) | Folder | Homepage only |
 | UPM · [PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on `learninghub.upm.edu.my` only |
 | UKM · [UKMFolio](https://ukmfoliov2.ukm.my/) | Folder | Homepage only |
 | Monash · [Moodle](https://learning.monash.edu/) | Folder | Sign-in page only |
 | Mount Orange · [Demo](https://school.moodledemo.net/) | Folder | Homepage only |
+
+**Awaiting verification** · [Manipal University College Malaysia (MUCM)](https://manipal.edu.my/) appears in search. Its Moodle address is unconfirmed, so downloads and site access are disabled.
 
 [Full test results](COMPATIBILITY.md) · [Request a portal](https://github.com/notEhEnG/course-downloader/issues/new?template=portal_request.yml)
 
@@ -111,7 +114,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 or v1.5.3 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2–v1.5.4 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.

@@ -1,5 +1,11 @@
 # Course Downloader for Moodle changelog
 
+## [v1.5.4](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.4) — 21 Dec 2026
+
+- Added **MAHSA University** as an optional Moodle portal on `newelearn.mahsa.edu.my`. UTM remains the only site enabled by default.
+- Verified the public **UM SPeCTRUM** homepage and added the English name **University of Malaya** to search.
+- **Manipal University College Malaysia (MUCM)** appears as **Awaiting verification**. Its entry cannot request access or start downloads.
+
 ## [v1.5.3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.3) — 21 Dec 2026
 
 - The popup opens on **PDFs** for individual courses and **My courses**. Rescanning also resets the filter to PDFs.

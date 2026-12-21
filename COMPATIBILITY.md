@@ -1,8 +1,10 @@
 # Moodle portal coverage
 
-**v1.5.3** keeps the same ten portal addresses as v1.4.1. UTM is enabled by default. The other nine require individual permission. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.5.4** lists 11 Moodle portals. UTM is enabled by default. The other ten require individual permission. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Simulated tests
+
+On 21 December 2026, **v1.5.4** passed offline Chrome scans of fictional UM and MAHSA folders with PDF, MP4 and off-site links. Tests also covered the MAHSA `/moodle/` path, a Moodle PDF wrapper, exact-host permissions and the disabled Manipal result. Signed-in downloads at these institutions remain unverified.
 
 On 21 December 2026, **v1.5.3** was tested with fictional Moodle courses in Chrome. Checks covered the PDF default on course and dashboard scans, manual format changes, preview selection, keyboard navigation, history search, ZIP extraction, cancellation and retry. Recovery for separate files was tested with a shortened alarm after stopping the worker. No signed-in university accounts were used for these checks.
 
@@ -16,7 +18,8 @@ Earlier portal tests covered all ten addresses. The folder scan used sample HTML
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
 | [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test of v1.5.3. Legacy MMLS is unsupported. |
-| [UM SPeCTRUM](https://spectrum.um.edu.my/) | Public homepage opened. Recommended courses were skipped. | Enrolments and downloads unverified. |
+| [UM SPeCTRUM](https://spectrum.um.edu.my/) | The public homepage identified Moodle on 21 December 2026. Search for UM, Universiti Malaya or University of Malaya. | Enrolments and downloads unverified. |
+| [MAHSA University e-Learning](https://newelearn.mahsa.edu.my/moodle/) | On 21 December 2026 the public Moodle site responded. With no login cookies, the resolver received HTTP 200, a PDF content type and a PDF signature for the [public student guide](https://newelearn.mahsa.edu.my/moodle/pluginfile.php/29886/mod_resource/content/12/LMS%20GUIDELINE%20FOR%20STUDENTS_2021.pdf). | Header check only. Private courses and dashboard downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Opened the public programme chooser and [Diploma portal](https://learninghub.upm.edu.my/blastdip/). Search for UPM, PutraBLAST or Universiti Putra Malaysia. | Only `learninghub.upm.edu.my` is enabled on request. Separate On Campus and Foundation hosts are unsupported. Private courses unverified. |
 | [UKM UKMFolio](https://ukmfolio.ukm.my/) | The public address redirected to [UKMFolio v2](https://ukmfoliov2.ukm.my/). Select the final hostname. | Enrolments and downloads unverified. |
@@ -26,6 +29,10 @@ Earlier portal tests covered all ten addresses. The folder scan used sample HTML
 | [Guildhall School of Music & Drama](https://moodle.gsmd.ac.uk/course/view.php?id=429) | The guest course yielded seven unique resources under **All files**. | No files downloaded. |
 
 Earlier tests used Chrome 159 on Windows with isolated profiles. For public web checks, the test manifest predeclared the listed permissions. The extension requests each optional portal on demand. The picker and simulated denial were checked separately. **Native permission acceptance and private non-UTM accounts remain unverified.** Edge 159 was used for a simulated UTM batch. Other browsers are unverified.
+
+## Awaiting verification
+
+[Manipal University College Malaysia](https://manipal.edu.my/) links to a [student portal](https://student.manipal.edu.my/auth). On 21 December 2026 we could not confirm the current Moodle course hostname. Searching for **MUCM** or **Manipal Malaysia** shows a disabled result. No access is requested. To help, [submit the public Moodle hostname](https://github.com/notEhEnG/course-downloader/issues/new?template=portal_request.yml) without course links, IDs or credentials.
 
 ## What a Moodle site needs
 

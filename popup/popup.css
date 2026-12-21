@@ -251,7 +251,9 @@ progress { display: block; height: 7px; width: 100%; margin-top: 4px; }
 #portal-list { max-height: 285px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #portal-list [role=option] { padding: 10px 12px; gap: 6px; min-height: 57px; cursor: pointer; }
 #portal-list [role=option] + [role=option] { border-top: 1px solid var(--line); }
-#portal-list [role=option]:hover { background: var(--hover); }
+#portal-list [role=option]:not([aria-disabled=true]):hover { background: var(--hover); }
+#portal-list [aria-disabled=true] { cursor: default; }
+#portal-list [aria-disabled=true] .portal-copy { color: var(--muted); }
 #portal-list [role=option].active { background: var(--tint); box-shadow: inset 3px 0 var(--brand); }
 .portal-info { gap: 11px; flex: 1; min-width: 0; text-align: left; }
 .portal-code { flex: none; width: 52px; padding: 9px 0; text-align: center; border-radius: 8px; font: 700 11.5px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }

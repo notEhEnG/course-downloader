@@ -159,6 +159,46 @@ async function checkSemester(tab, popup, worker) {
   console.log('PASS PDF-only default, manual formats, rescan and explicit access to video-only courses');
 }
 
+async function checkPortals(tab, popup) {
+  // Fixture-only pages, with no portal permissions or live network requests.
+  for (const base of ['https://spectrum.um.edu.my', 'https://newelearn.mahsa.edu.my/moodle']) {
+    const origin = new URL(base).origin;
+    const folder = base + '/mod/folder/view.php?id=123';
+    await tab.route(folder, route => route.fulfill({ contentType: 'text/html', body:
+      '<main><a href="' + base + '/pluginfile.php/1/doc.pdf">Notes</a>' +
+      '<a href="' + base + '/pluginfile.php/1/demo.mp4">Demo</a>' +
+      '<a href="https://example.org/pluginfile.php/1/private.pdf">Foreign</a></main>' }));
+    await tab.goto(folder);
+    await tab.addScriptTag({ path: path.join(extension, 'popup/scanner.js') });
+    const result = await tab.evaluate(site => scanMoodlePageInTab(site), origin);
+    assert.equal(result.courseKey, folder);
+    assert.deepEqual(result.items.map(item => item.fileType), ['PDF', 'MP4']);
+  }
+
+  await tab.goto('about:blank');
+  await tab.bringToFront();
+  await popup.setViewportSize({ width: 464, height: 576 });
+  await popup.reload();
+  const field = popup.locator('#portal');
+  await field.waitFor();
+  const pending = popup.locator('#portal-list [aria-disabled=true]');
+  for (const name of ['Manipal Malaysia', 'MUCM']) {
+    await field.fill(name);
+    assert.match(await pending.innerText(), /Awaiting verification/);
+    await field.press('Enter');
+    assert.ok(await popup.locator('#connect').isHidden());
+    assert.equal(await field.getAttribute('aria-activedescendant'), null);
+  }
+  await field.fill('UM');
+  assert.match(await popup.locator('#portal-list').innerText(), /SPeCTRUM/);
+  await field.fill('MAHSA');
+  await field.press('Enter');
+  await popup.locator('#connect').waitFor();
+  assert.match(await popup.locator('#chosen-site').innerText(), /newelearn\.mahsa\.edu\.my/);
+  assert.equal(await popup.locator('#connect').innerText(), 'Allow site');
+  console.log('PASS UM and MAHSA folder scans, MAHSA permission review and disabled Manipal entry');
+}
+
 async function run() {
   const context = await chromium.launchPersistentContext('', {
     channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -187,7 +227,9 @@ async function run() {
     await worker.evaluate(() => chrome.tabs.create({
       url: chrome.runtime.getURL('popup/popup.html'), active: false
     }));
-    await checkSemester(tab, await opened, worker);
+    const popup = await opened;
+    await checkSemester(tab, popup, worker);
+    await checkPortals(tab, popup);
     assert.deepEqual(errors, [], 'no unhandled browser errors');
   } finally {
     await context.close();
