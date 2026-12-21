@@ -249,6 +249,9 @@ async function checkControls(tab, popup) {
   });
   assert.ok(await popup.locator('.check-type').isDisabled());
   assert.match(await popup.locator('#status').innerText(), /4\.2 \/ 18 MB/);
+  const activeLabel = await popup.locator('#status').getAttribute('title');
+  assert.ok(activeLabel.includes(await popup.evaluate(() => job.items[0].title)));
+  assert.match(activeLabel, /4\.2 \/ 18 MB/);
   await popup.evaluate(() => {
     job.status = 'done_with_errors';
     job.failed = 1;
@@ -693,6 +696,138 @@ async function checkResourceDiscovery(tab, popup) {
   console.log('PASS explicit folder scanning, deduplication, failed folders, selection and Book chapters');
 }
 
+async function checkFolderAndTypeEdges(tab, popup) {
+  const base = 'https://elearning.utm.my/edges/';
+  const folder = id => '<a href="' + base + 'mod/folder/view.php?id=' + id + '">Lab ' + id + ' Folder</a>';
+  const pdf = '<a href="/pluginfile.php/1/course.pdf">Outline</a>';
+  const resource = '<a href="' + base + 'mod/resource/view.php?id=91">Recording</a>' +
+    '<a href="' + base + 'mod/resource/view.php?id=92">Video demonstration</a>';
+  const inline = '<div class="activity">' + folder(1) + '<div class="foldertree">' + pdf + '</div></div>' +
+    '<div class="activity">' + folder(2) + '<span class="fp-filename-icon">' + pdf + '</span></div>';
+  const fetched = [];
+  const near = new Date(Date.now() + 3600_000).toISOString();
+  await tab.route(base + '**', route => {
+    const url = new URL(route.request().url());
+    const id = +url.searchParams.get('id');
+    const html = body => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main>' + body + '</main>' });
+    if (url.pathname.endsWith('/course/section.php')) {
+      return html(inline + (id === 9 ? '' : folder(3)) + (id === 5 ? folder(4) : ''));
+    }
+    if (url.pathname.endsWith('/mod/folder/view.php')) {
+      fetched.push(id);
+      return html('<a href="/pluginfile.php/42/slide.' + (id === 3 ? 'pptx' : 'docx') + '">Slides</a>');
+    }
+    if (url.pathname.endsWith('/my/courses.php')) {
+      return html([2, 3, 4].map(i => '<a href="' + base + 'course/view.php?id=' + i + '">Unit</a>').join(''));
+    }
+    if (url.pathname.endsWith('/course/view.php')) {
+      if (id === 5) return html(Array.from({length: 100}, (_, i) =>
+        '<a href="/pluginfile.php/5/week' + i + '.pdf">Sheet ' + i + '</a>').join(''));
+      const files = id === 2 ? folder(3) + folder(4) : id === 3 ? pdf + resource : inline;
+      return html('<h1>DEMO100' + id + ' Test</h1>' + files +
+        '<a href="' + base + 'mod/assign/view.php?id=' + id + '">Tugasan</a>');
+    }
+    if (url.pathname.endsWith('/mod/assign/index.php')) {
+      const due = id === 2 ? '<time datetime="' + near + '"></time>' : 'Jumaat, 14 Ogos 2020, 11:00 PG';
+      const status = id === 2 ? 'Draf (tidak diserah)' : id === 3 ? 'Tiada serahan' : 'Diserah untuk digredkan';
+      return html('<table><tr><td><a href="' + base + 'mod/assign/view.php?id=' + id + '">Lab</a></td>' +
+        '<td>' + due + '</td><td>' + status + '</td></tr></table>');
+    }
+    if (url.pathname.endsWith('/mod/assign/view.php')) {
+      return html('<table class="submissionstatustable"><tr><th>Status serahan</th><td>Dibuka semula</td></tr>' +
+        '<tr><th>Tarikh akhir</th><td>11 Mei 2020, 10:00 AM</td></tr>' +
+        '<tr><th>Tarikh lanjutan</th><td>Selasa, 15 Dis 2020, 11:00 PTG</td></tr></table>');
+    }
+    return route.abort();
+  });
+  async function open(path) {
+    await tab.goto(base + path);
+    await tab.bringToFront();
+    await popup.reload();
+    await popup.locator('#refresh:enabled').waitFor();
+  }
+  await open('course/section.php?id=9');
+  assert.ok(await popup.locator('#folder-notice').isHidden());
+  for (const [id, expected] of [[3, 'PPTX'], [5, 'all']]) {
+    await open('course/section.php?id=' + id);
+    assert.equal(await popup.locator('#type').inputValue(), 'PDF');
+    await popup.locator('#scan-folders').click();
+    await popup.locator('#refresh:enabled').waitFor();
+    assert.equal(await popup.locator('#type').inputValue(), expected);
+    assert.ok(await popup.getByText('Lab 3', { exact: true }).isVisible());
+  }
+  assert.deepEqual(fetched.sort(), [3, 3, 4]);
+  await open('mod/assign/view.php?id=2');
+  assert.match(await popup.locator('#empty-title').innerText(), /^Reopened/);
+  assert.match(await popup.locator('#empty-detail').innerText(), /15 Dec 2020, 23:00/);
+  await open('my/courses.php');
+  const chips = popup.locator('#courseFilters button');
+  assert.deepEqual(await chips.evaluateAll(nodes => nodes.map(node => node.dataset.priority || '')),
+    ['', 'soon', 'past', '']);
+  for (const [index, label, color] of [[1, 'Due soon', '--brand'], [2, 'Past due', '--error']]) {
+    const chip = chips.nth(index);
+    assert.ok((await chip.getAttribute('aria-label')).includes(label));
+    assert.ok(await chip.evaluate((el, token) => {
+      const dot = getComputedStyle(el, '::before');
+      const sample = document.createElement('span');
+      el.append(sample);
+      sample.style.color = 'var(' + token + ')';
+      const matches = dot.backgroundColor === getComputedStyle(sample).color && dot.width === '6px';
+      sample.remove();
+      return matches;
+    }, color));
+  }
+  await popup.evaluate(() => {
+    const item = course.items.find(i => i.fileType === 'FILE');
+    applyResolvedType(new Set([item.id]));
+  });
+  assert.equal(await popup.locator('#list .file').count(), 0);
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#download:enabled').waitFor();
+  assert.match(await popup.locator('#list .skipped').first().innerText(), /DEMO1002.*2 folders \(open course to scan\)/);
+  assert.deepEqual(fetched.sort(), [3, 3, 4], 'no automatic folder requests on dashboard');
+  await popup.reload();
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#type').selectOption('all');
+  await popup.locator('#expand').click();
+  await popup.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = message => message.type === 'CHECK_FILE_TYPE'
+      ? Promise.resolve({ fileType: 'MP4' }) : send(message);
+  });
+  for (const label of ['Recording', 'Video demonstration']) {
+    const check = popup.getByRole('button', { name: 'Check file type for ' + label, exact: true });
+    await check.click();
+    await check.waitFor({ state: 'detached' });
+  }
+  await popup.reload();
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#type').selectOption('MP4');
+  assert.equal(await popup.locator('.check-type').count(), 0);
+  assert.equal(await popup.locator('#summary').innerText(), '2 of 2 selected');
+  await tab.locator('main > a').evaluateAll(links => links.slice(1).forEach(link => link.remove()));
+  await popup.reload();
+  await popup.locator('#viewFiles').click();
+  await popup.getByText('Files may be inside folders', { exact: true }).waitFor();
+  assert.match(await popup.locator('#empty-detail').innerText(), /DEMO1002.*2 folders/);
+  assert.deepEqual(fetched.sort(), [3, 3, 4]);
+  await open('course/view.php?id=5');
+  await popup.clock.pauseAt(new Date(await popup.evaluate(() => Date.now()) + 1000));
+  const edit = value => popup.locator('#search').fill(value);
+  await edit('Sheet 1');
+  await popup.clock.fastForward(40);
+  await edit('Sheet 11');
+  await popup.clock.fastForward(59);
+  assert.equal(await popup.locator('#list .file').count(), 100);
+  assert.ok(await popup.locator('#list').evaluate(el => el.inert));
+  assert.ok(await popup.locator('#download').isDisabled());
+  await popup.clock.fastForward(1);
+  assert.equal(await popup.locator('#list .file').count(), 1);
+  assert.ok(!await popup.locator('#list').evaluate(el => el.inert));
+  await popup.clock.resume();
+  console.log('PASS folder filters, inline folders, Malay dates and priorities, tab-only type hints, 60ms debounce');
+}
+
 async function checkManualDashboard(tab) {
   const base = 'https://ebwise.mmu.edu.my/';
   const requests = [];
@@ -718,11 +853,14 @@ async function checkManualDashboard(tab) {
   const result = await tab.evaluate(async () => {
     window.chrome.extension = { inIncognitoContext: false };
     const scan = refresh => scanMoodlePageInTab(location.origin, null, null, { manualCache: true, refresh });
-    const first = await scan(false);
+    const [first, joined] = await Promise.all([scan(false), scan(false)]);
+    const realNow = Date.now;
+    Date.now = () => realNow() + 24 * 3600000;
     const second = await scan(false);
-    return [first.courses.filter(c => c.assignments[0].status === 'No submission').length, second.cached];
+    Date.now = realNow;
+    return [first.courses.filter(c => c.assignments[0].status === 'No submission').length, !!joined.cached, second.cached];
   });
-  assert.deepEqual(result, [8, true]);
+  assert.deepEqual(result, [8, false, true]);
   assert.equal(requests.filter(p => p === '/course/view.php').length, 8);
   assert.equal(requests.filter(p => p === '/course/overview.php').length, 8);
   assert.ok(requests.filter(p => p === '/mod/assign/index.php').length <= 4);
@@ -804,6 +942,7 @@ async function run() {
     await checkAssignments(tab, popup);
     await checkResourceDiscovery(tab, popup);
     await checkCourseFilters(tab, popup);
+    await checkFolderAndTypeEdges(tab, popup);
     await checkManualDashboard(tab);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.

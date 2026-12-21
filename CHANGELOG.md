@@ -1,5 +1,13 @@
 # Course Downloader for Moodle changelog
 
+## [v1.11.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.11.0) — 22 Dec 2026
+
+- Recognizes Bahasa Melayu assignment dates and submission statuses alongside English. Course filters show due-soon and overdue indicators.
+- My courses counts linked folders without opening them. Scans skip inline folders and reveal newly found formats, including on section pages.
+- Reopening the popup remembers manually checked file types in the current Moodle tab. Joining a live scan no longer labels it as cached.
+- Large file searches wait for a 60 ms typing pause. Short popups keep the file-type buttons accessible. Hover over the active download status for the file title.
+- No new permissions or automatic requests on optional portals.
+
 ## [v1.10.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.10.0) — 22 Dec 2026
 
 - **Scan folders** adds files from linked Moodle folders on request. The open Moodle Book chapter can also show embedded PDFs and videos.

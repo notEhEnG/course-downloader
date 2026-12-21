@@ -3,7 +3,7 @@
 <p align="center">Check Moodle deadlines, save course files in one ZIP and download supported Kolektif attachments.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.10.0/course-downloader-1.10.0.zip"><strong>⬇️ Download v1.10.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.11.0/course-downloader-1.11.0.zip"><strong>⬇️ Download v1.11.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
@@ -33,7 +33,9 @@
 
 ### Assignments and course files
 
-Open **My courses** to see deadlines. A loading ring appears while you wait, and a progress bar shows how many courses have been checked. Assignments appear as each course loads, and the two totals appear when the scan finishes. Select a course code to filter the list.
+Open **My courses** to see deadlines. A loading ring appears while you wait, and a progress bar shows how many courses have been checked. Assignments appear as each course loads, and the two totals appear when the scan finishes. Select a course code to filter the list. [Course dots](docs/images/course-priorities.png) mark work due within 48 hours in blue and overdue work in red. Hover over the course code for the status.
+
+The extension recognizes English and Bahasa Melayu assignment dates and submission labels. The popup itself is in English.
 
 Choose [**Course files**](docs/images/my-courses.png) during a scan to open the list as soon as it’s ready. Filter assignments by course first to expand that course’s matching files. **Alt+1** opens Assignments and **Alt+2** opens Course files.
 
@@ -49,7 +51,7 @@ Preloading skips private windows, data saver and pages with more than 12 courses
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.10.0/course-downloader-1.10.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.11.0/course-downloader-1.11.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 **Already installed?** Finish any downloads, copy the extracted files into your existing extension folder, then click **Reload** on the extension card in your browser’s extension manager. Refresh any open **My courses** tab once.
 
@@ -87,7 +89,7 @@ Open your browser’s extensions page, then follow the same steps. In Edge, look
 
 </details>
 
-v1.10.0 was tested in Chrome on Windows with fictional courses. Edge was checked on earlier versions. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
+v1.11.0 was tested in Chrome on Windows with fictional courses. Edge was checked on earlier versions. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
 
 ## LearnWorlds on Kolektif
 
@@ -106,7 +108,8 @@ v1.10.0 was tested in Chrome on Windows with fictional courses. Edge was checked
 
 ### Moodle folders and Books
 
-- On an individual course page, choose [**Scan folders**](docs/images/scan-folders.png) to include files from linked Moodle folders. Your existing picks stay in place. Nested folders and restricted files may need to be opened separately.
+- **My courses** counts linked Moodle folders without opening them. Open a course or section and choose [**Scan folders**](docs/images/scan-folders.png) to include their files. Folders already shown inline are skipped.
+- If the current file type hides every new file, the filter switches to the new format or **All files** for mixed formats. Review the selection before downloading.
 - For a Moodle Book, open the chapter you want, then click the extension. It checks only that chapter for linked or embedded files.
 
 ### Choosing and saving files
@@ -120,9 +123,9 @@ v1.10.0 was tested in Chrome on Windows with fictional courses. Edge was checked
 - [**History**](docs/images/history.png) defaults to **180 days** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. Search up to 1,000 results by course, file or ZIP name.
 - **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
 - **Skip previously saved files** is on by default. If you delete a ZIP or file, reopen the popup or rescan. Once the browser reports it missing, its files are selected again unless another saved copy is available. This can take a few seconds. The extension can’t check extracted copies or changes inside a ZIP.
-- **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Protected streams and external video players are unsupported.
+- **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Reopening the popup in the same Moodle tab remembers the result until you leave or reload the page. Protected streams and external video players are unsupported.
 - **Recovery** checks active downloads and ZIPs if the worker sleeps. [Review permissions](PRIVACY.md#why-the-browser-asks-for-permissions).
-- **Progress** counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
+- **Progress** shows the current file’s title when you hover over the download status in the same course. The percentage counts each file equally and includes the current file’s fraction when its size is known. For unknown sizes, the count advances as files finish.
 
 ## University support
 
@@ -152,7 +155,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.10.0 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.11.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
@@ -164,7 +167,7 @@ Chrome can keep an old error while showing the new code. After upgrading from v1
 <summary><strong>Install, update or fix a scan</strong></summary>
 
 - **Missing manifest?** Extract the ZIP and select the inner folder containing `manifest.json`.
-- **Still seeing the old popup?** Check for version 1.10.0 in your extension manager and follow the [update steps](#install). Refresh the Moodle tab afterward.
+- **Still seeing the old popup?** Check for version 1.11.0 in your extension manager and follow the [update steps](#install). Refresh the Moodle tab afterward.
 - **Missing files?** Choose **All files** and clear the search. Check site access, use **Scan folders** on the course page or open a separately loaded section.
 - **Download failed?** Sign in again, refresh the course and choose **Retry failed**.
 - **Removing the extension?** Choose **Remove** in the extension manager. Your downloaded files stay on your device.

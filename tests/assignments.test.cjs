@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { describe, deadline, state, compare, format, groupRows, pendingHeading } = require('node:vm').runInNewContext(
+const { describe, deadline, state, compare, format, groupRows, pendingHeading, coursePriorities } = require('node:vm').runInNewContext(
   readFileSync(join(__dirname, '../popup/assignments.js'), 'utf8') + '\nAssignmentStatus');
 const now = Date.UTC(2026, 10, 8);
 const at = hours => new Date(now + 3600000 * hours).toISOString();
@@ -140,4 +140,33 @@ test('dashboard moves only an entirely old past-due group below upcoming work', 
   assert.deepEqual([...groupRows([future, old]).keys()], ['past', 'upcoming']);
   assert.equal(pendingHeading(groupRows([old, ...Array(6).fill(future)], true)), '6 upcoming · 1 past due');
   assert.equal(pendingHeading(groupRows([future, recent, soon], true)), '1 due soon · 1 upcoming · 1 past due');
+});
+
+test('Malay weekdays, exact month names, abbreviations, AM/PM and date-only values', () => {
+  const all = 'Januari Februari Mac April Mei Jun Julai Ogos September Oktober November Disember'.split(' ');
+  const short = 'Jan Feb Mac Apr Mei Jun Jul Ogo Sep Okt Nov Dis'.split(' ');
+  for (let i = 0; i < all.length; i++) {
+    assert.equal(deadline('Isnin, 12 ' + all[i] + ' 2027, 11:05 PM'), +new Date(2027, i, 12, 23, 5));
+    assert.equal(deadline('12 ' + short[i] + '. 2027, 00:00'), +new Date(2027, i, 12));
+  }
+  assert.equal(deadline('Jumaat, 14 Ogos 2026 pada 5:33 PTG'), +new Date(2026, 7, 14, 17, 33));
+  assert.equal(deadline('Ahad, 1 Dis 2024, 12:00 PG'), +new Date(2024, 11, 1));
+  for (const bad of ['1 Janxx 2027, 12:00', '31 Feb 2027, 12:00', '12 Mei 2027', '10 Okt 2027, 13:00 PTG']) {
+    assert.ok(Number.isNaN(deadline(bad)));
+  }
+});
+
+test('Malay submission status is exact and priority follows the most urgent confirmed work', () => {
+  const a = {}, b = {}, c = {};
+  const task = (course, status, h) => describe({ course, status, due: at(h) }, now);
+  const rows = [task(a, 'Tiada percubaan', -1), task(a, 'Draf (tidak diserah)', 1),
+    task(a, 'Dibuka semula', -2), task(b, 'Tiada serahan', -1),
+    task(c, 'Diserah untuk digredkan', 2), task(c, 'Digredkan', -1)];
+  assert.deepEqual(rows.map(r => r.status), ['Not submitted', 'Draft', 'Reopened', 'Not submitted', 'Submitted', 'Check in Moodle']);
+  assert.equal(state('Tiada serahan telah dilakukan untuk tugasan ini.'), 'Not submitted');
+  assert.equal(state('Tiada serahan?'), 'Check in Moodle');
+  const priority = coursePriorities(rows);
+  assert.equal(priority.get(a), 'soon');
+  assert.equal(priority.get(b), 'past');
+  assert.ok(!priority.has(c));
 });

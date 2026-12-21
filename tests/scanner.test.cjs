@@ -160,7 +160,7 @@ test('an empty classic index tries the overview and valid empty pages get a shor
   const calls = [];
   let now = 0;
   const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
-    URL, location, document: doc, AbortController, AbortSignal, Date: { now: () => now },
+    URL, location, document: doc, AbortController, AbortSignal, performance: { now: () => now },
     window: { addEventListener() {}, removeEventListener() {} }, chrome: { extension: { inIncognitoContext: false } },
     setTimeout() {}, clearTimeout() {}, DOMParser: class { parseFromString() { return doc; } },
     async fetch(url) { calls.push(url.pathname); return { ok: true, url: url.href, text: async () => '' }; }
@@ -346,4 +346,82 @@ test('LearnWorlds cleans fallback titles and download attributes while preservin
   assert.equal(file.title, 'Notes.pdf');
   assert.equal(file.filename, file.title);
   assert.equal(file.url, site + '/attachments/My%E2%80%AE.pdf');
+});
+
+test('section pages without a course ID find only non-inline folders and clean their titles', async () => {
+  const folders = [1, 2, 3].map(id => ({
+    textContent: 'Notes Folder',
+    closest: s => s.startsWith('li.activity') ? { querySelector: () => id === 1 ? null : {} } : null,
+    getAttribute: () => '/26271/mod/folder/view.php?id=' + id, querySelector: () => null
+  }));
+  const doc = { querySelector: () => null, querySelectorAll: s => s.includes('mod/folder') ? folders : [] };
+  const file = { getAttribute: () => '/pluginfile.php/1/a.pdf', closest: () => null, querySelector: () => null };
+  const location = new URL(origin + '/26271/course/section.php?id=1');
+  const calls = [];
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    location, URL, document: doc, AbortSignal,
+    fetch: async u => { calls.push(u.href); return { ok: true, url: u.href, text: async () => '' }; },
+    DOMParser: class { parseFromString() {
+      return { querySelector: () => null, querySelectorAll: s => s.includes('resource/view') ? [file] : [] };
+    } }
+  });
+  assert.equal((await scan(origin)).folderCount, 1);
+  assert.equal(calls.length, 0);
+  const payload = await scan(origin, null, null, { folderPage: location.href });
+  assert.equal(payload.items[0].section, 'Notes');
+  assert.deepEqual(calls, [origin + '/26271/mod/folder/view.php?id=1']);
+});
+
+test('a manual dashboard join is fresh and monotonic expiry ignores wall clock changes', async () => {
+  const location = new URL(origin + '/my/courses.php');
+  const link = { href: origin + '/course/view.php?id=24', closest: () => null, title: 'Course' };
+  const doc = { querySelector: () => null, querySelectorAll: () => [link] };
+  let release, count = 0, now = 0, wall = 100;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location, document: doc, AbortSignal, AbortController,
+    chrome: { extension: { inIncognitoContext: false } }, window: { addEventListener() {}, removeEventListener() {} },
+    Date: { now: () => wall }, performance: { now: () => now }, setTimeout() {}, clearTimeout() {},
+    async fetch(url) { count++; await waiting; return { url: url.href, ok: true, text: async () => '' }; },
+    DOMParser: class { parseFromString() { return { querySelector: () => null, querySelectorAll: () => [] }; } }
+  });
+  const open = () => scan(origin, null, null, { manualCache: true });
+  const first = open(), join = open();
+  release();
+  assert.equal((await first).checkedAt, 100);
+  assert.ok(!(await join).cached);
+  wall = 900000;
+  assert.equal((await open()).cached, true);
+  assert.equal(count, 1);
+  wall = 10;
+  now = 300000;
+  assert.ok(!(await open()).cached);
+  assert.equal(count, 2);
+});
+
+test('file hints respect course, revision, private context and page lifetime', async () => {
+  const location = new URL(origin + '/course/view.php?id=12');
+  const link = {
+    textContent: 'Lecture', getAttribute: k => k === 'href' ? '/mod/resource/view.php?id=3' : '',
+    closest: () => null, querySelector: () => null, querySelectorAll: () => []
+  };
+  const document = { querySelector: () => null, querySelectorAll: s => s.includes('resource/view') ? [link] : [] };
+  let hide;
+  const chrome = { extension: { inIncognitoContext: false } };
+  const { scan, remember } = runInNewContext(source + '\n({ scan:scanMoodlePageInTab, remember:rememberCheckedType })', {
+    URL, location, chrome, document, window: { addEventListener(name, fn) { hide = fn; } }
+  });
+  const initial = await scan(origin);
+  const type = async () => (await scan(origin)).items[0].fileType;
+  const save = (key, revision) => remember(location.href, key, initial.items[0].id, revision, 'MP4');
+  assert.equal(await type(), 'FILE');
+  save('different', '');
+  save(initial.courseKey, 'older');
+  assert.equal(await type(), 'FILE');
+  save(initial.courseKey, '');
+  assert.equal(await type(), 'MP4');
+  hide();
+  chrome.extension.inIncognitoContext = true;
+  save(initial.courseKey, '');
+  assert.equal(await type(), 'FILE');
 });

@@ -1,6 +1,6 @@
 # LearnWorlds on Kolektif
 
-**v1.10.0 · 22 December 2026 · Experimental**
+**v1.11.0 · 22 December 2026 · Experimental**
 
 This first LearnWorlds integration is limited to **kolektif.org**. It helps you save direct attachments offered by the open lesson. The authenticated player has not been independently tested with an enrolled MAHSA or UKM student account.
 

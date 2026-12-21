@@ -5,9 +5,15 @@
 const AssignmentStatus = (() => {
   function state(value = '') {
     switch (value.trim().toLowerCase().replace(/\.$/, '')) {
+      // mod_assign strings in Moodle's ms language pack.
+      case 'diserah untuk digredkan':
       case 'submitted for grading': case 'submissionstatussubmitted': return 'Submitted';
+      case 'draf (tidak diserah)':
       case 'draft (not submitted)': case 'submissionstatusdraft': return 'Draft';
+      case 'dibuka semula':
       case 'reopened': case 'submissionstatusreopened': return 'Reopened';
+      case 'tiada serahan': case 'tiada percubaan':
+      case 'tiada serahan telah dilakukan untuk tugasan ini':
       case 'no submission': case 'no attempt': case 'submissionstatusnew':
       case 'no submissions have been made yet':
       case 'nothing submitted for this assignment':
@@ -16,10 +22,14 @@ const AssignmentStatus = (() => {
     }
   }
 
-  const months = 'january february march april may june july august september october november december'.split(' ');
+  const months = [
+    'january januari jan', 'february februari feb', 'march mac mar', 'april apr',
+    'may mei', 'june jun', 'july julai jul', 'august ogos aug ogo',
+    'september sept sep', 'october oktober oct okt', 'november nov', 'december disember dec dis'
+  ].map(names => names.split(' '));
 
   // Overview timestamps are absolute. Older Moodle prints a profile-local
-  // date. Support unambiguous English months and validate before converting.
+  // date. Support unambiguous English and Malay months and validate before converting.
   // Keep date-only values for display. Without a time Moodle cannot tell us
   // whether the 48-hour window has started or the deadline has passed.
   const dateFields = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
@@ -27,15 +37,15 @@ const AssignmentStatus = (() => {
   const deadlineFormat = new Intl.DateTimeFormat('en-GB', { ...dateFields, hour: '2-digit', minute: '2-digit' });
 
   function localDate(value) {
-    const dateText = value.replace(/^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\.?,? /i, '');
-    const match = /^(?:(\d{1,2}) ([a-z]+)\.?|([a-z]+)\.? (\d{1,2}),?) (\d{4})(?:,? (\d{1,2}):(\d{2})(?:\s*([ap](?:m|\.m\.)))?)?$/i.exec(dateText);
+    const dateText = value.replace(/^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Isn(?:in)?|Sel(?:asa)?|Rab(?:u)?|Kha(?:mis)?|Jum(?:aat)?|Sab(?:tu)?|Aha(?:d)?|Ahd)\.?,? /i, '');
+    const match = /^(?:(\d{1,2}) ([a-z]+)\.?|([a-z]+)\.? (\d{1,2}),?) (\d{4})(?:,? (?:pada )?(\d{1,2}):(\d{2})(?:\s*([ap](?:m|\.m\.)|pg|ptg))?)?$/i.exec(dateText);
     if (!match) return null;
     const [, dayFirst, monthLast, monthFirst, dayLast, year, hour, minute, period] = match;
     const day = Number(dayFirst || dayLast);
     const name = (monthLast || monthFirst).toLowerCase();
-    const month = name === 'sept' ? 8 : months.findIndex(full => name === full || name === full.slice(0, 3));
+    const month = months.findIndex(names => names.includes(name));
     if (month < 0 || (period && (+hour < 1 || +hour > 12))) return null;
-    const hours = period ? hour % 12 + (period[0].toLowerCase() === 'p' ? 12 : 0) : Number(hour ?? 0);
+    const hours = period ? hour % 12 + (/^(?:pm|p\.m\.|ptg)$/i.test(period) ? 12 : 0) : Number(hour ?? 0);
     const minutes = Number(minute ?? 0);
     const date = new Date(+year, month, day, hours, minutes);
     if (date.getFullYear() !== +year || date.getMonth() !== month || date.getDate() !== day ||
@@ -117,7 +127,17 @@ const AssignmentStatus = (() => {
       .map(([key, label]) => groups.get(key).length + ' ' + label).join(' · ');
   }
 
-  return { describe, deadline, state, format, compare, dateOnly, groupRows, pendingHeading };
+  function coursePriorities(rows) {
+    const result = new Map();
+    for (const row of rows) {
+      if (!row.course) continue;
+      if (row.soon) result.set(row.course, 'soon');
+      else if (row.past && !result.has(row.course)) result.set(row.course, 'past');
+    }
+    return result;
+  }
+
+  return { describe, deadline, state, format, compare, dateOnly, groupRows, pendingHeading, coursePriorities };
 })();
 
 function assignmentPanel() {
@@ -134,6 +154,7 @@ function assignmentPanel() {
   const scanBar = document.querySelector('#courseScan');
   const waitingFiles = document.querySelector('#waitingFiles');
   const filters = document.querySelector('#courseFilters');
+  const courseChips = new Map();
   let currentCourse = null;
   let currentRows = [];
   const icons = document.querySelector('#assignmentIcons').content;
@@ -182,6 +203,7 @@ function assignmentPanel() {
     dashboard = null;
     currentCourse = null;
     currentRows = [];
+    courseChips.clear();
     filters.hidden = true;
     filters.replaceChildren();
     nav.hidden = board.hidden = button.hidden = scanBar.hidden = waitingFiles.hidden = true;
@@ -259,6 +281,7 @@ function assignmentPanel() {
       caption.textContent = label;
       chip.append(caption, ' (' + count + ')');
       chip.title = (course?.label || 'All courses') + ' · ' + count + (count === 1 ? ' assignment' : ' assignments');
+      if (course) courseChips.set(course, { chip, label: chip.title });
       chip.setAttribute('aria-label', chip.title);
       chip.setAttribute('aria-controls', list.id);
       chip.ariaPressed = String(!course);
@@ -369,7 +392,16 @@ function assignmentPanel() {
     heading = loading ? 'Checking assignments…' : pending ? AssignmentStatus.pendingHeading(groups) :
       unknown ? unknown + ' to check in Moodle' : incomplete ? 'Partial results' : 'All submitted';
     button.hidden = !!dashboard;
-    if (dashboard) setTotal(rows.length, soon, past, pending);
+    if (dashboard) {
+      setTotal(rows.length, soon, past, pending);
+      const priorities = AssignmentStatus.coursePriorities(rows);
+      for (const [course, { chip, label }] of courseChips) {
+        const priority = priorities.get(course);
+        chip.dataset.priority = priority || '';
+        chip.title = priority ? label + ' · ' + sections[priority][0] : label;
+        chip.setAttribute('aria-label', chip.title);
+      }
+    }
     button.classList.toggle('urgent', !!soon);
     button.classList.toggle('overdue', !soon && !!past);
     document.querySelector('#assignmentCount').textContent = '(' + rows.length + ')';

@@ -165,6 +165,7 @@ select:hover { border-color: var(--muted); }
 .overview .children .chapter { display: block; }
 .overview .group-head button { min-height: 44px; }
 .overview .group-head .name { font-size: 12.5px; }
+#empty-detail .folder-count { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 .overview .skipped { color: var(--muted); font-size: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
 #path { white-space: pre-line; max-height: 42vh; overflow: auto; }
 .result { font-size: 12px; color: var(--muted); }
@@ -392,6 +393,15 @@ dialog select { font-size: 12.5px; height: 34px; }
   #settings .buttons { margin-top: 12px; }
 }
 @media (max-height: 450px) {
+  /* A sticky chapter can otherwise cover every file in a short popup. */
+  #list { scroll-padding-block: 4px; }
+  #list .group-head { position: static; }
+  #courseFiles .actions { min-height: 32px; row-gap: 0; }
+  #courseFiles :is(.search, select) { height: 32px; }
+  #options { margin-bottom: 4px; }
+  #destination { min-height: 28px; }
+  #save-mode { display: none; }
+  #download { min-height: 34px; }
   #settings { padding: 8px 14px; }
   #folder-form { display: flex; flex-direction: column; max-height: calc(100vh - 38px); }
   #settings .dialog-head { flex: none; margin: 0 0 4px; }
@@ -625,6 +635,21 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   color: var(--muted);
 }
 #courseFilters button span { max-width: 145px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#courseFilters button:is([data-priority=soon], [data-priority=past])::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 1px var(--bg);
+  flex: none;
+}
+#courseFilters button[data-priority=past]::before { background: var(--error); }
+@media (forced-colors: active) {
+  #courseFilters button[data-priority=soon]::before { content: "◷"; }
+  #courseFilters button[data-priority=past]::before { content: "!"; }
+  #courseFilters button[data-priority]::before { width: auto; height: auto; }
+}
 #courseFilters button:hover { color: var(--ink); border-color: var(--brand); }
 #courseFilters button[aria-pressed=true] {
   color: var(--on-brand);

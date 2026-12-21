@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.10.0 · 22 December 2026**
+**Course Downloader for Moodle · 1.11.0 · 22 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -30,6 +30,7 @@ The extension does not make you anonymous to your university. University sign-in
 | Location | Contents | How to clear it |
 | --- | --- | --- |
 | Moodle tab memory | Enabled Moodle portals can reuse dashboard results or a course assignment list in that tab for up to five minutes. This can include file links, deadlines and submission states. Missing submission rows shorten reuse to 30 seconds. Private windows skip reuse. Only UTM preloads, and it skips private windows, data saver and lists over 12 courses. | Refresh to replace the results or leave the page to clear them. Turning off preloading also clears the UTM My courses snapshot. |
+| Checked file types | In a regular Moodle tab, **Other ?** and **Video ?** can keep up to 500 checked file types in page memory with their course and resource identifiers and revision markers. The extension skips a saved type if the revision changes. | Reload or leave the page to clear these hints. Private windows skip them. |
 | Browser's local extension storage | Preload, ZIP, naming and skip settings. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
 | Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |

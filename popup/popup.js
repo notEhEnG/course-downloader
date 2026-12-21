@@ -56,10 +56,9 @@ function applyResolvedType(ids, format = 'MP4') {
     item.isPdf = format === 'PDF';
     changed = true;
   }
-  if (changed) {
-    // Keep the user's filter unless its last unknown file just changed type.
-    setupTypes(type.value, format);
-    if (filesUnseen) return;
+  // Keep the type menu current without building a hidden file list.
+  if (changed) setupTypes(type.value, format);
+  if (changed && !filesUnseen) {
     const top = list.scrollTop;
     renderList();
     list.scrollTop = top;
@@ -219,7 +218,11 @@ function setExpanded(group, expanded) {
   group.children.hidden = !expanded;
 }
 
-function makeGroup(section, items) {
+function folderHint(count) {
+  return count + (count === 1 ? ' folder' : ' folders') + ' (open course to scan)';
+}
+
+function makeGroup(section, items, folderCount) {
   const el = $('#group').content.firstElementChild.cloneNode(true);
   const input = el.querySelector('input');
   const button = el.querySelector('button');
@@ -228,16 +231,21 @@ function makeGroup(section, items) {
   const group = { section, items, input, button, children, count, changes: el.querySelector('.changes') };
   groups.push(group);
   el.querySelector('.name').textContent = section;
+  const summary = el.querySelector('.formats');
   if (course.courses && type.value === 'all') {
     const counts = new Map();
     for (const item of items) counts.set(item.fileType, (counts.get(item.fileType) || 0) + 1);
     const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([key, count]) =>
       count + ' ' + (key === 'FILE' ? 'other' : key === 'VIDEO' ? 'video' : key));
-    const summary = el.querySelector('.formats');
     summary.title = parts.join(' · ');
     summary.textContent = parts.length <= 3 ? summary.title : parts.slice(0, 3).join(' · ') + ' · +' + (parts.length - 3);
-    summary.hidden = false;
   }
+  if (folderCount) {
+    const hint = folderHint(folderCount);
+    summary.textContent = [summary.textContent, hint].filter(Boolean).join(' · ');
+    summary.title = [summary.title, hint].filter(Boolean).join(' · ');
+  }
+  summary.hidden = !summary.textContent;
   children.id = 'chapter-' + groups.length;
   button.setAttribute('aria-controls', children.id);
   input.setAttribute('aria-label', 'Select files in ' + section);
@@ -299,7 +307,15 @@ function makeFile(item) {
         const reply = await chrome.runtime.sendMessage({ type: 'CHECK_FILE_TYPE', item });
         if (course !== current) return;
         if (!reply?.fileType) throw new Error(reply?.error || 'File type unavailable.');
-        applyResolvedType(new Set([item.id]), reply.fileType);
+        if (current.typeTarget && !privateWindow) {
+          try {
+            await chrome.scripting.executeScript({
+              target: current.typeTarget, func: rememberCheckedType,
+              args: [site.href, current.courseKey, item.id, item.revision, reply.fileType]
+            });
+          } catch { /* The tab may have closed. The current result is still usable. */ }
+        }
+        if (course === current) applyResolvedType(new Set([item.id]), reply.fileType);
       } catch (err) {
         check.removeAttribute('aria-busy');
         check.textContent = badge.textContent + ' ?';
@@ -327,10 +343,10 @@ function makeFile(item) {
 }
 
 // Only rebuild on filter/scan changes. Progress and selections keep focus and scroll.
-let searchFrame;
+let searchTimer;
 function cancelSearch() {
-  cancelAnimationFrame(searchFrame);
-  searchFrame = 0;
+  clearTimeout(searchTimer);
+  searchTimer = 0;
   list.inert = false;
 }
 function renderList() {
@@ -352,8 +368,9 @@ function renderList() {
   rows = [];
   groups = [];
   const fragment = document.createDocumentFragment();
+  const folderCounts = new Map(course.courses?.map(c => [c.folderName, c.folderCount]));
   for (const [section, items] of sections) {
-    fragment.append(!course.courses && items.length === 1 ? makeFile(items[0]) : makeGroup(section, items));
+    fragment.append(!course.courses && items.length === 1 ? makeFile(items[0]) : makeGroup(section, items, folderCounts.get(section)));
   }
   list.classList.toggle('overview', !!course.courses);
   if (course.courses && !query) {
@@ -361,7 +378,8 @@ function renderList() {
       if (sections.has(entry.folderName)) continue;
       const note = document.createElement('p');
       note.className = 'skipped';
-      const reason = entry.unavailable ? 'Unavailable' : entry.items.length ? 'No matching files' : 'No files found';
+      const reason = entry.unavailable ? 'Unavailable' : entry.folderCount ? folderHint(entry.folderCount) :
+        entry.items.length ? 'No matching files' : 'No files found';
       note.textContent = entry.folderName + ' · ' + reason;
       fragment.append(note);
     }
@@ -369,7 +387,8 @@ function renderList() {
   list.replaceChildren(fragment);
   list.scrollTop = 0;
   $('.actions').hidden = !visible.length && changesOnly.ariaPressed !== 'true';
-  list.hidden = !visible.length;
+  const folderNotes = !query && course.courses?.some(c => c.folderCount);
+  list.hidden = !visible.length && !folderNotes;
   $('#no-results').hidden = !!visible.length;
   if (!visible.length) {
     const triage = changesOnly.ariaPressed === 'true';
@@ -396,7 +415,7 @@ function statusLabel(entry) {
 }
 
 function update() {
-  const busy = running() || pending || scanning || !!searchFrame;
+  const busy = running() || pending || scanning || !!searchTimer;
   $('#scan-folders').disabled = busy;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
@@ -482,7 +501,14 @@ function update() {
   updateProgress();
 }
 
+function activeFileLabel(item) {
+  const title = (item?.title || item?.filename || '').replace(/\s+/g, ' ').trim();
+  const chars = Array.from(title);
+  return chars.length > 48 ? chars.slice(0, 47).join('') + '…' : title;
+}
+
 function updateProgress() {
+  $('#status').removeAttribute('title');
   const show = running() || thisCourse();
   $('#progress-wrap').hidden = !show && !error;
   $('#cancel').hidden = !running();
@@ -523,7 +549,8 @@ function updateProgress() {
     activity + bytes + other : job.archiveError ||
     prefix + job.completed + (job.archiveName && job.completed ? ' saved in ZIP' : ' saved') +
       (job.skipped ? ' · ' + job.skipped + ' skipped' : '') + (job.failed ? ' · ' + job.failed + ' failed' : '');
-  $('#status').title = job.archiveName || '';
+  const current = running() && thisCourse() ? activeFileLabel(active) : '';
+  $('#status').title = [current, current && bytes.trim(), job.archiveName].filter(Boolean).join(' · ');
 }
 
 async function command(message) {
@@ -562,6 +589,14 @@ function showEmpty(title, detail) {
   $('#course-name').textContent = 'Course Downloader';
   $('#course-name').title = '';
   update();
+}
+
+function folderFilter(payload, preferred) {
+  if (!payload.folderAdded || preferred === 'all') return preferred;
+  // scanFolders appends only unique new files, in folder order.
+  const added = new Set(payload.items.slice(-payload.folderAdded).map(item => item.fileType));
+  if (added.has(preferred)) return preferred;
+  return added.size === 1 ? added.values().next().value : 'all';
 }
 
 function setupTypes(preferred = 'PDF', fallback = 'all') {
@@ -755,6 +790,9 @@ async function scanTab(tab, url, learnWorlds, refresh, folderPage) {
     });
     if (result?.result?.courses) document.body.classList.add('checking-courses');
     else if (started) assignments.clear();
+    if (result?.result && result.documentId && !tab.incognito) {
+      result.result.typeTarget = { tabId: tab.id, documentIds: [result.documentId] };
+    }
     return result?.result;
   } finally {
     chrome.runtime.onMessage.removeListener(onProgress);
@@ -864,11 +902,18 @@ async function scan(refresh = false, folderPage = '') {
       await prepareOverview(payload);
       if (!payload.items.length) {
         const failed = payload.courses.filter(c => c.unavailable).length;
-        showEmpty(failed ? 'Could not read all courses' : payload.courses.length
+        const folders = payload.courses.filter(c => c.folderCount);
+        showEmpty(failed ? 'Could not read all courses' : folders.length ? 'Files may be inside folders' : payload.courses.length
           ? 'No downloadable files found in these courses' : 'No courses on this page',
           failed ? failed + ' unavailable. Check your login and rescan.' : payload.courses.length
             ? 'Open an individual course to check for folders or additional sections.'
             : 'Check your Moodle filters or wait for the course cards, then rescan.');
+        for (const entry of folders) {
+          const note = document.createElement('span');
+          note.className = 'folder-count';
+          note.textContent = entry.folderName + ' · ' + folderHint(entry.folderCount);
+          $('#empty-detail').append(note);
+        }
         return;
       }
     }
@@ -901,7 +946,7 @@ async function scan(refresh = false, folderPage = '') {
     savedDownloads = [];
     changesOnly.ariaPressed = 'false';
     selectUnsaved();
-    setupTypes(keep ? type.value : 'PDF');
+    setupTypes(folderFilter(payload, keep ? type.value : 'PDF'));
     $('#course-code').textContent = info.code || site.hostname;
     $('#section').textContent = info.section ? 'Section ' + info.section : '';
     $('#course-name').textContent = info.name;
@@ -978,11 +1023,11 @@ document.addEventListener('keydown', event => {
 });
 search.oninput = () => {
   if (course.items.length < 100) return renderList();
-  if (searchFrame) return;
-  // Prevent a click on the previous matches before the next paint.
+  clearTimeout(searchTimer);
+  // Block clicks on previous matches until typing pauses.
   list.inert = true;
   $('#download').disabled = $('#select-all').disabled = $('#clear').disabled = true;
-  searchFrame = requestAnimationFrame(renderList);
+  searchTimer = setTimeout(renderList, 60);
 };
 type.onchange = renderList;
 changesOnly.onclick = () => {
