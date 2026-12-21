@@ -11,6 +11,7 @@
   <script src="../sites.js" defer></script>
   <script src="portal-picker.js" defer></script>
   <script src="scanner.js" defer></script>
+  <script src="learnworlds.js" defer></script>
   <script src="history.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
@@ -30,13 +31,18 @@
     </button>
   </header>
 
+  <section id="attachment-note" hidden>
+    <span id="attachment-text" role="status"></span>
+    <button id="allow-files" hidden>Allow files</button>
+    <button id="locate-files" hidden>Show in lesson</button>
+  </section>
   <section id="empty" class="message" hidden>
     <h2 id="empty-title"></h2>
     <p id="empty-detail"></p>
     <button id="reload-extension" hidden>Reload extension</button>
     <div id="site-picker" hidden>
       <div class="picker-heading">
-        <h2 id="site-title">Choose a Moodle site</h2>
+        <h2 id="site-title">Choose a learning site</h2>
         <span id="site-count" role="status"></span>
         <button id="return-site" type="button" hidden>Cancel</button>
       </div>
@@ -46,12 +52,12 @@
       </button>
       <div id="site-menu" hidden>
         <div class="portal-search">
-          <input id="portal" type="text" role="combobox" aria-label="Search Moodle sites" aria-expanded="true"
+          <input id="portal" type="text" role="combobox" aria-label="Search learning sites" aria-expanded="true"
             aria-controls="portal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"
             placeholder="Search by university or domain">
           <button type="button" id="clear-portal" hidden>Clear</button>
         </div>
-        <div id="portal-list" role="listbox" aria-label="Supported Moodle sites"></div>
+        <div id="portal-list" role="listbox" aria-label="Supported learning sites"></div>
         <p id="portal-missing" hidden>No matching site. Try the university’s initials or domain.</p>
       </div>
       <p id="access-note" role="status"></p>
@@ -95,7 +101,7 @@
     <section id="list" aria-label="Course files"></section>
     <div id="no-results" class="message" hidden>
       <h2>No matches</h2>
-      <p>Try another name or file type.</p>
+      <p>Other file types are available.</p>
       <button id="reset">Show all files</button>
     </div>
   </main>
@@ -136,33 +142,35 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </div>
-      <div class="field-label">
-        <label for="folder-input">Course folder name</label>
-        <button id="automatic" type="button">Use default</button>
+      <div class="settings-body">
+        <div class="field-label">
+          <label for="folder-input">Course folder name</label>
+          <button id="automatic" type="button">Use default</button>
+        </div>
+        <input type="text" id="folder-input" required autocomplete="off" spellcheck="false" aria-describedby="path">
+        <label class="folders" for="renameMode">File names
+          <span class="select-field">
+            <select id="renameMode">
+              <option value="original" data-note="Keep the uploaded file name">Original name</option>
+              <option value="title" data-note="Use the title on the course page">Activity title</option>
+              <option value="smart" data-note="Course code, section and title">Smart rename</option>
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+        </label>
+        <div class="sample">
+          <span class="caption">Example destination</span>
+          <p id="path"></p>
+          <strong id="sampleName"></strong>
+        </div>
+        <label class="folders" for="bundle">Save multiple files as one ZIP
+          <input type="checkbox" role="switch" id="bundle" checked>
+        </label>
+        <label class="folders" for="skipSaved">Skip previously saved files
+          <input type="checkbox" role="switch" id="skipSaved" checked aria-describedby="skipHint">
+        </label>
+        <p id="skipHint"></p>
       </div>
-      <input type="text" id="folder-input" required autocomplete="off" spellcheck="false" aria-describedby="path">
-      <label class="folders" for="renameMode">File names
-        <span class="select-field">
-          <select id="renameMode">
-            <option value="original" data-note="Keep the uploaded file name">Original name</option>
-            <option value="title" data-note="Use the title on the course page">Moodle title</option>
-            <option value="smart" data-note="Course code, section and title">Smart rename</option>
-          </select>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </span>
-      </label>
-      <div class="sample">
-        <span class="caption">Example destination</span>
-        <p id="path"></p>
-        <strong id="sampleName"></strong>
-      </div>
-      <label class="folders" for="bundle">Save multiple files as one ZIP
-        <input type="checkbox" role="switch" id="bundle" checked>
-      </label>
-      <label class="folders" for="skipSaved">Skip previously saved files
-        <input type="checkbox" role="switch" id="skipSaved" checked aria-describedby="skipHint">
-      </label>
-      <p id="skipHint"></p>
       <div class="buttons">
         <button type="button" id="discard">Cancel</button>
         <button type="submit" id="apply">Save</button>
@@ -189,8 +197,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </span>
     </label>
-    <p id="historyNote">Only this extension’s Moodle activity is tracked. Clearing history keeps your files.</p>
-    <p id="historyUsage" hidden></p>
+    <div class="history-info">
+      <p id="historyNote">Local history only.</p>
+      <p id="historyUsage" hidden></p>
+    </div>
     <div id="historyConfirm" hidden>
       <p id="confirmText"></p>
       <div class="buttons"><button id="historyKeep">Cancel</button><button id="historyDelete">Clear history</button></div>

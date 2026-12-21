@@ -159,14 +159,15 @@ async function showFile(startPage = 1) {
   zoom = null;
   renderedScale = 1;
   const item = preview?.items[fileIndex];
-  const original = MoodleSites.detect(item?.url);
+  const origin = MoodleSites.source(item?.url);
+  const original = origin ? new URL(item.url) : null;
   setDetails(item, original);
   if (!item) {
     notify(embedded ? 'Choose a PDF from the course list to preview it.' : 'Open a PDF from the course list and choose Open in side panel.');
     return;
   }
   if (!original) {
-    notify('Moodle did not provide a supported link for this PDF.', true);
+    notify('This PDF link is not supported.', true);
     return;
   }
 
@@ -174,7 +175,7 @@ async function showFile(startPage = 1) {
   load = current;
   const timer = setTimeout(() => current.controller.abort(), 30_000);
   const options = {
-    credentials: 'include',
+    credentials: original.origin === MoodleSites.fileStore ? 'omit' : 'include',
     redirect: 'error',
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
@@ -182,13 +183,13 @@ async function showFile(startPage = 1) {
   };
   notify('Loading PDF…');
   try {
-    if (!await MoodleSites.granted(original.origin)) throw new Error('Enable access to this Moodle site to preview its PDF.');
+    if (!await MoodleSites.granted(origin, item.url)) throw new Error('Enable access to this site to preview its PDF.');
     if (current !== load) return;
     const resolved = await chrome.runtime.sendMessage({ type: 'RESOLVE_PREVIEW', item });
     if (current !== load) return;
     if (resolved?.error) throw new Error(resolved.error);
-    const url = resolvedPreviewUrl(MoodleSites, original, resolved?.url);
-    if (!url) throw new Error('Moodle returned a PDF link that the extension cannot open.');
+    const url = resolvedPreviewUrl(MoodleSites, { origin }, resolved?.url);
+    if (!url) throw new Error('The file link could not be opened.');
     const response = await fetch(url.href, options).catch(() => {
       throw new Error('The PDF could not be loaded. Open the original to check your access.');
     });

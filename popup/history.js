@@ -34,7 +34,7 @@ const DownloadHistory = (() => {
       if (ticket !== revision) return;
       const size = bytes < 1024 ? bytes + ' B' : bytes < 1048576 ?
         (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(2) + ' MB';
-      usage.textContent = entries.length + ' of 1,000 results · ' + size + ' used locally';
+      usage.textContent = entries.length + ' of 1,000 results · ' + size;
       usage.hidden = false;
     } catch { /* Measuring space should never prevent access to history. */ }
   }
@@ -156,6 +156,7 @@ const DownloadHistory = (() => {
       const text = [entry.courseName, entry.title, entry.filename, entry.archiveName].join(' ').toLowerCase();
       return terms.every(term => text.includes(term));
     });
+    get('historyCount').hidden = !terms.length && filter === 'all';
     get('historyCount').textContent = visible.length + (visible.length === 1 ? ' result' : ' results');
     for (const button of statusButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
@@ -174,7 +175,7 @@ const DownloadHistory = (() => {
     if (append) list.children[shown - page.length]?.scrollIntoView({ block: 'start' });
     list.hidden = !visible.length;
     empty.hidden = !list.hidden;
-    empty.textContent = !period ? 'History is off. Choose Semester to track new links for 180 days.' :
+    empty.textContent = !period ? 'History is off. Choose a time period to enable it.' :
       terms.length ? 'No matches. Try another search or filter.' :
       entries.length ? 'No ' + filter + ' files.' : 'Your next downloads will appear here.';
   }
@@ -216,9 +217,9 @@ const DownloadHistory = (() => {
   function ask(nextDays) {
     const clear = nextDays === undefined;
     days.value = String(period);
-    get('confirmText').textContent = (clear ? 'Clear download history and forget which links you’ve seen?' :
+    get('confirmText').textContent = (clear ? 'Clear history and forget previously seen links?' :
       nextDays ? 'Delete records older than ' + nextDays + ' days?' : 'Turn history off and clear all records?') +
-      ' Saved files and browser downloads will stay untouched.';
+      ' Your files and browser downloads stay intact.';
     get('historyDelete').textContent = clear ? 'Clear history' : nextDays ? 'Change period' : 'Turn off';
     get('historyDelete').onclick = () => {
       load(clear ? { type: 'CLEAR_HISTORY' } : { type: 'SET_HISTORY', days: nextDays });

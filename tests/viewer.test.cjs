@@ -73,7 +73,7 @@ test('sign-in responses and invalid PDF bytes are rejected', async () => {
   const { readPdfBytes } = await core;
   const html = new Response('<html>%PDF-</html>', { headers: { 'content-type': 'text/html; charset=UTF-8' } });
   await assert.rejects(readPdfBytes(html), /did not return a PDF/);
-  await assert.rejects(readPdfBytes(new Response(null, { status: 403 })), /Moodle session/);
+  await assert.rejects(readPdfBytes(new Response(null, { status: 403 })), /sign-in/);
   await assert.rejects(readPdfBytes(new Response('not a pdf')), /did not return a PDF/);
   await assert.rejects(readPdfBytes(new Response('x'.repeat(1024) + '%PDF-')), /did not return a PDF/);
 });

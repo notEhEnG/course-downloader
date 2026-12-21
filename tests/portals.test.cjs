@@ -37,7 +37,7 @@ test('UM and MAHSA are searchable opt-in portals and MUCM cannot be granted', as
     const { origin, host } = new URL(home);
     for (const query of [...queries, host, home + 'course/view.php?id=900']) {
       const hits = PortalPicker.search(entries, query);
-      assert.equal(hits.length, 1, query);
+      assert.equal(hits.length, query.toLowerCase() === 'mahsa' ? 2 : 1, query);
       assert.equal(hits[0].code, code);
       assert.equal(hits[0].home, home);
     }
@@ -69,6 +69,76 @@ test('MAHSA preserves its /moodle/ prefix and resolves a same-site PDF wrapper',
   assert.equal(result.fileName, 'sample.pdf');
 });
 
+const kolektif = 'https://kolektif.org';
+const files = 'https://lwfiles.mycourse.app';
+const school = files + '/63f733e46426c677d46a169b-public/';
+const sample = school + 'notes.pdf?temporary=fixture';
+
+test('Kolektif is optional, distinct from Moodle, and never implies shared file access', async () => {
+  const { MoodleSites: sites, PortalPicker } = extension([kolektif + '/*']);
+  const entries = PortalPicker.sites();
+  for (const name of ['LearnWorlds', 'Kolektif', kolektif + '/mahsa', kolektif + '/ukm']) {
+    assert.equal(PortalPicker.search(entries, name)[0].origin, kolektif);
+  }
+  for (const code of ['MAHSA', 'UKM']) {
+    const hits = PortalPicker.search(entries, code);
+    assert.equal(hits[0].code, code);
+    assert.equal(hits[1].origin, kolektif);
+  }
+  assert.equal(PortalPicker.search(entries, files).length, 0);
+  assert.deepEqual(Array.from(sites.permissions(kolektif).origins), [kolektif + '/*']);
+  assert.equal(await sites.granted(kolektif), true);
+  assert.equal(await sites.granted(kolektif, sample), false);
+  assert.equal(sites.detect(sample), null);
+  assert.equal(sites.source(sample), kolektif);
+  assert.equal(sites.downloadTarget(new URL(sample), mmu), false);
+  assert.equal(sites.downloadTarget(new URL(sample), kolektif), true);
+  for (const address of [files + '/another-school/notes.pdf', files + '/notes.pdf', school + 'folder/notes.pdf',
+    school + 'test%2fnotes.pdf', school + '../other/notes.pdf', 'https://user@kolektif.org/notes.pdf',
+    'http://kolektif.org/notes.pdf', kolektif + '/course/example', kolektif + '/video.m3u8', kolektif + '/file.exe']) {
+    assert.equal(sites.source(address), null, address);
+  }
+  const missing = extension([], { ...manifest, optional_host_permissions: [kolektif + '/*'] });
+  assert.equal(missing.MoodleSites.source(sample), null);
+});
+
+test('LearnWorlds downloads check both grants, login responses, binary type and history redaction', async () => {
+  const item = { url: sample, isPdf: true, title: 'Notes', id: 'example' };
+  for (const scope of [[], [files + '/*'], [kolektif + '/*']]) {
+    const denied = extension(scope);
+    denied.env.fetch = () => assert.fail('must not fetch without both permissions');
+    await assert.rejects(denied.resolveDownloadTarget(item, null, kolektif), /access removed/);
+  }
+  const { env, resolveDownloadTarget } = extension([kolektif + '/*', files + '/*']);
+  let type = 'application/pdf';
+  const signal = new AbortController().signal;
+  env.fetch = async (url, options) => {
+    assert.equal(options.referrerPolicy, 'no-referrer');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, url.startsWith(files) ? 'omit' : 'include');
+    return { url, ok: true, headers: new Headers({ 'content-type': type }) };
+  };
+  const target = await resolveDownloadTarget(item, signal, kolektif, true);
+  assert.equal(target.fileName, 'notes.pdf');
+  assert.equal(target.url, sample);
+  const direct = { ...item, url: kolektif + '/attachments/lecture.pdf' };
+  assert.equal((await resolveDownloadTarget(direct, signal, kolektif)).fileName, 'lecture.pdf');
+  type = 'text/html';
+  await assert.rejects(resolveDownloadTarget(item, signal, kolektif), /Kolektif returned a page/);
+  type = 'video/mp4';
+  await assert.rejects(resolveDownloadTarget(item, signal, kolektif, true), /PDF/);
+  await assert.rejects(resolveDownloadTarget(item, signal, mmu), /Unsupported/);
+  env.crypto = require('node:crypto').webcrypto;
+  env.TextEncoder = TextEncoder;
+  let stored;
+  env.chrome.storage.local = { get: async () => stored || {}, set: async data => { stored = data; } };
+  env.chrome.downloads.search = async ({ id }) => [{ id, state: 'complete', exists: true }];
+  const history = vm.runInContext('DownloadHistory', env);
+  await history.record({ courseName: 'Fixture' }, { ...item, downloadId: 49 }, 'saved');
+  assert.deepEqual(Array.from((await history.matches([item])).ids), ['example']);
+  assert.doesNotMatch(JSON.stringify(stored), /temporary=|lwfiles|https:/);
+});
+
 test('UPM can be found by institution, portal, domain or course address', () => {
   const { PortalPicker, MoodleSites } = extension();
   const entries = PortalPicker.sites();
@@ -90,7 +160,7 @@ test('UPM can be found by institution, portal, domain or course address', () => 
 test('the picker only lists declared portals and never a storage provider', () => {
   const { PortalPicker, MoodleSites } = extension();
   const sites = PortalPicker.sites();
-  assert.equal(PortalPicker.search(sites, '').length, 11);
+  assert.equal(PortalPicker.search(sites, '').length, 12);
   assert.deepEqual(Array.from(sites, site => site.origin), [MoodleSites.primary, ...MoodleSites.optional]);
   for (const entry of sites) {
     assert.notEqual(entry.code, 'LMS');
@@ -134,6 +204,11 @@ test('stale manifests cannot crash the popup or worker or grant missing sites', 
   const { MoodleSites: empty } = extension([], {});
   assert(empty.needsReload);
   assert.equal(empty.detect(utm), null);
+  for (const permission of ['activeTab', 'offscreen', 'alarms']) {
+    const permissions = manifest.permissions.filter(value => value !== permission);
+    assert.equal(extension([], { ...manifest, permissions }).MoodleSites.needsReload, true, permission);
+  }
+  assert.equal(extension([], { ...manifest, version: '1.5.3' }).MoodleSites.needsReload, false);
   const old = extension([], { ...manifest, permissions: ['storage', 'scripting', 'downloads'] });
   assert(old.MoodleSites.needsReload);
 });
@@ -145,7 +220,7 @@ test('detect exact active portal without treating visibility as site permission'
     assert.equal(url.origin, origin);
     assert.equal(await sites.granted(origin), origin === utm);
   }
-  assert.equal(sites.optional.length, 10);
+  assert.equal(sites.optional.length, 11);
   for (const address of [null, '', 'invalid', 'chrome://extensions', bucket, mmu + '.example.org',
     'http://ebwise.mmu.edu.my', 'https://user@ebwise.mmu.edu.my', 'https://example.org/?next=' + mmu]) {
     assert.equal(sites.detect(address), null);

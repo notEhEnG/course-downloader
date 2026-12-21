@@ -1,5 +1,5 @@
-name: Request a Moodle portal
-description: Suggest a Moodle site using its public homepage.
+name: Request a learning portal
+description: Suggest a Moodle or LearnWorlds site using its public homepage.
 body:
   - type: markdown
     attributes:
@@ -9,7 +9,7 @@ body:
   - type: input
     id: portal
     attributes:
-      label: Public Moodle homepage
+      label: Public school homepage
       placeholder: https://moodle.example.edu/
     validations:
       required: true

@@ -251,12 +251,12 @@ async function cancelJob(job) {
 }
 
 async function inspectResource(item, preview) {
-  const url = MoodleSites.detect(item?.url);
-  if (!url) return { error: 'Invalid Moodle resource link.' };
+  const origin = MoodleSites.source(item?.url);
+  if (!origin) return { error: 'Invalid course file link.' };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 18000);
   try {
-    const target = await resolveDownloadTarget({ ...item, isPdf: preview }, controller.signal, url.origin, preview);
+    const target = await resolveDownloadTarget({ ...item, isPdf: preview }, controller.signal, origin, preview);
     return preview ? { url: target.url } : { fileType: target.fileName.split('.').pop().toUpperCase() };
   } catch (error) {
     return { error: error.name === 'AbortError' ? 'Timed out opening resource.' : error.message };
@@ -296,8 +296,8 @@ async function handleMessage(message, sender = {}) {
     return { ok: false, error: 'No files selected.' };
   }
   if (!await MoodleSites.granted(message.origin) ||
-      message.items.some(item => MoodleSites.detect(item?.url)?.origin !== message.origin)) {
-    return { ok: false, error: 'Select files from one enabled Moodle site.' };
+      message.items.some(item => MoodleSites.source(item?.url) !== message.origin)) {
+    return { ok: false, error: 'Select files from one enabled site.' };
   }
   const batch = {
     origin: message.origin,

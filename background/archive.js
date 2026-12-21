@@ -105,7 +105,7 @@ async function startArchive(job) {
     if (await archivePageOpen()) await releaseArchive();
     await chrome.offscreen.createDocument({
       url: archivePage, reasons: ['BLOBS'],
-      justification: 'Stream selected Moodle files into one temporary ZIP and keep it available until the browser saves it.'
+      justification: 'Stream selected course files into one temporary ZIP and keep it available until the browser saves it.'
     });
     const { host_permissions, optional_host_permissions } = chrome.runtime.getManifest();
     const reply = await chrome.runtime.sendMessage({
@@ -158,7 +158,7 @@ async function archiveEvent(message, sender) {
       if (item?.status !== 'queued') return { ok: false };
       item.status = 'resolving';
       await saveJob(job, false);
-      return { ok: true, granted: await MoodleSites.granted(job.origin) };
+      return { ok: true, granted: await MoodleSites.granted(job.origin, item.url) };
     case 'progress':
       if (!item || !['resolving', 'downloading'].includes(item.status)) return { ok: false };
       item.status = 'downloading';

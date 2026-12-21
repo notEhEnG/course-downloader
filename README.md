@@ -1,11 +1,12 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 
-<p align="center">Download notes from one course or a whole semester. Keep all your files in one folder per course.</p>
+<p align="center">Save Moodle course files and downloadable LearnWorlds attachments on Kolektif.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.5.4/course-downloader-1.5.4.zip"><strong>⬇️ Download v1.5.4</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.6.0/course-downloader-1.6.0.zip"><strong>⬇️ Download v1.6.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
+  &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
   &nbsp; · &nbsp; <a href="#university-support">Universities</a>
   &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>
 </p>
@@ -27,7 +28,7 @@
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.5.4/course-downloader-1.5.4.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.6.0/course-downloader-1.6.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -65,7 +66,13 @@ Open your browser’s extensions page, then follow the same steps. In Edge, look
 
 Tested on Chrome and Edge for Windows. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
 
-## 📚 Download course files
+## LearnWorlds on Kolektif
+
+**Experimental** · Sign in on [Kolektif](https://kolektif.org/), open a lesson and expand the paperclip menu. Choose **Kolektif** in the extension. Only visible, supported file links are listed. Use **Show in lesson** for site-only controls.
+
+[Setup, screenshots, sources and test limits](LEARNWORLDS.md) · Signed-in student downloads remain unverified.
+
+## 📚 Download Moodle course files
 
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
 2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
@@ -79,7 +86,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 Use **New & updated** to narrow the current results when history finds changes. In **My courses**, select **All files** to see the formats in each collapsed course.
 
 - **Preview** a PDF with the eye button. Toggle **Include in download** inside the popup. Use **← / →** for pages, type a page number and press **Enter**, or use **+ / −** to zoom and **0** to fit the width. Expand to read beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
-- **Edit → File names** keeps the original by default. Choose the Moodle title or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
+- **Edit → File names** keeps the original by default. Choose **Activity title** or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
 - [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. Search up to 1,000 results by course, file or ZIP name.
 - **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
 - **Skip previously saved files** is on by default. If you delete a ZIP or file, reopen the popup or rescan. Once the browser reports it missing, its files are selected again unless another saved copy is available. This can take a few seconds. The extension can’t check extracted copies or changes inside a ZIP.
@@ -98,6 +105,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 | Guildhall · [Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder | Guest scan only |
 | MMU · [eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Working downloads reported by an MMU user |
 | UM · [SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Moodle homepage verified |
+| MAHSA / UKM · [Kolektif](https://kolektif.org/) | LearnWorlds attachments, PDF preview + ZIP | Public pages only · experimental |
 | MAHSA · [e-Learning](https://newelearn.mahsa.edu.my/moodle/) | Folder + PDF link | Public PDF header verified · signed-in courses untested |
 | USM · [eLearn](https://elearning.usm.my/sidang2627/) | Folder | Homepage only |
 | UPM · [PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on `learninghub.upm.edu.my` only |
@@ -114,7 +122,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2–v1.5.4 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.6.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
@@ -143,6 +151,6 @@ Chrome can keep an old error while showing the new code. After upgrading from v1
 
 **Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
 
-**Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
+**Independent project.** This extension is not affiliated with or endorsed by Moodle, LearnWorlds, Kolektif or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
 
 [Community guidelines](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Releases](https://github.com/notEhEnG/course-downloader/releases)

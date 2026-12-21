@@ -8,7 +8,7 @@ Use the [bug report](https://github.com/notEhEnG/course-downloader/issues/new?te
 
 Include the extension version, desktop browser and version, operating system, and a short description of what you expected and what happened. Tell us whether you were on a course, My courses, or a single file page. Use a fictional example such as “Week 2 showed three files, but the popup listed two.”
 
-For a new Moodle site, share only the public portal address and the name of the institution if you are comfortable sharing them. A public demo course is helpful. We never need access to your account.
+For a new Moodle or LearnWorlds site, share only the public portal address and the name of the institution if you are comfortable sharing them. A public demo course is helpful. We never need access to your account.
 
 **GitHub issues are public.** Leave out real names, matric numbers, student IDs, email addresses, private course titles, file contents, authenticated links, page source and browser logs. Never send passwords, login codes, cookies, tokens or exported browser sessions. Crop and redact any screenshot before posting.
 

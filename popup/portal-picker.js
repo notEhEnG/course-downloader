@@ -6,6 +6,7 @@ const PortalPicker = (() => {
     'elearning.utm.my': ['UTM', 'Universiti Teknologi Malaysia', 'eLearning'],
     'ebwise.mmu.edu.my': ['MMU', 'Multimedia University', 'eBwise'],
     'spectrum.um.edu.my': ['UM', 'Universiti Malaya', 'SPeCTRUM', '/', 'University of Malaya'],
+    'kolektif.org': ['LW', 'Kolektif', 'LearnWorlds', '/', 'MAHSA UKM'],
     'newelearn.mahsa.edu.my': ['MAHSA', 'MAHSA University', 'e-Learning', '/moodle/', 'LMS elearn elearning Moodle'],
     'learninghub.upm.edu.my': ['UPM', 'Universiti Putra Malaysia', 'PutraBLAST', '/hub2/PutraBLAST.html'],
     'elearning.usm.my': ['USM', 'Universiti Sains Malaysia', 'eLearn'],
@@ -39,12 +40,13 @@ const PortalPicker = (() => {
       return url ? entries.filter(entry => entry.origin === url.origin) : [];
     }
     const exact = entries.filter(entry => entry.code.toLowerCase() === input);
-    if (exact.length) return exact;
+    if (exact.length && !['mahsa', 'ukm'].includes(input)) return exact;
     const terms = input.split(/\s+/);
-    return entries.filter(({ code, name, portal, host, aliases }) => {
+    const matches = entries.filter(({ code, name, portal, host, aliases }) => {
       const keywords = [code, name, portal, host, aliases].join(' ').toLowerCase();
       return terms.every(term => keywords.includes(term));
     });
+    return [...exact, ...matches.filter(entry => !exact.includes(entry))];
   }
 
   function mount(root, scan) {
@@ -95,9 +97,8 @@ const PortalPicker = (() => {
       get('portal-missing').hidden = matches.length !== 0 || showPending;
       const count = matches.length + (matches.length === 1 ? ' site' : ' sites');
       get('site-count').textContent = showPending ? (matches.length ? count + ' · ' : '') + '1 pending' : count;
-      note.textContent = !matches.length && showPending
-        ? 'The Moodle address is unconfirmed. No site access can be granted yet.'
-        : 'Scroll or search, then select your university to review access.';
+      note.hidden = matches.length > 0 || !showPending;
+      note.textContent = note.hidden ? '' : 'Site access is disabled until we verify the Moodle address.';
       options.replaceChildren(...matches.map((entry, index) => {
         const item = document.createElement('div');
         item.id = 'portal-option-' + index;
@@ -126,7 +127,7 @@ const PortalPicker = (() => {
     }
 
     function expand(focus = true) {
-      get('site-title').textContent = 'Choose a Moodle site';
+      get('site-title').textContent = 'Choose a learning site';
       get('return-site').hidden = !selected;
       choice.hidden = action.hidden = true;
       menu.hidden = false;
@@ -138,6 +139,7 @@ const PortalPicker = (() => {
 
     function choose(entry, focus = true) {
       selected = entry;
+      note.hidden = false;
       const allowed = enabled.has(entry.origin);
       const storage = MoodleSites.permissions(entry.origin).origins[1];
       menu.hidden = true;
@@ -145,18 +147,21 @@ const PortalPicker = (() => {
       field.setAttribute('aria-expanded', 'false');
       field.removeAttribute('aria-activedescendant');
       choice.hidden = action.hidden = false;
-      get('site-title').textContent = entry === detected ? 'Moodle portal detected' : 'Selected Moodle site';
+      get('site-title').textContent = entry === detected ? 'Learning site detected' : 'Selected site';
       get('site-count').textContent = allowed ? 'Enabled' : '';
       get('chosen-site').replaceChildren(label(entry));
       action.textContent = allowed ? 'Open ' + entry.portal : 'Allow site';
-      if (entry.code === 'UPM') {
-        note.textContent = 'Only courses on learninghub.upm.edu.my are supported. Other PutraBLAST sites use separate domains.';
+      if (entry.origin === MoodleSites.kolektif) {
+        note.textContent = allowed ? 'Open a lesson and expand its paperclip menu.' :
+          'Read visible attachments on Kolektif. Access to its shared file host is separate.';
+      } else if (entry.code === 'UPM') {
+        note.textContent = 'Only learninghub.upm.edu.my is supported.';
       } else if (allowed) {
-        note.textContent = 'Open your course, then click the downloader to scan it.';
+        note.textContent = 'Open a course, then click the extension.';
       } else if (storage) {
         note.textContent = 'QMplus also needs access to ' + new URL(storage).hostname + ' for course files.';
       } else {
-        note.textContent = 'Allow the extension to read course pages and download files on this site.';
+        note.textContent = 'Allow course access and file downloads on this site.';
       }
       if (focus) choice.focus({ preventScroll: true });
     }

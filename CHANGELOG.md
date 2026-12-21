@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.6.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.6.0) — 21 Dec 2026
+
+- Added experimental [LearnWorlds support on Kolektif](LEARNWORLDS.md). Search for MAHSA or UKM and select the correct platform. Open the paperclip menu to see attachments. The extension can highlight site-only controls.
+- The optional **kolektif.org** permission is separate from **lwfiles.mycourse.app**. Shared-host access is requested only for matching attachments. No new default access.
+- Kept PDFs as the default, including when clearing an unsuccessful search. Improved the reload action, file counts and visibility of settings and history controls in small windows.
+- Tested with signed-out pages and fictional lessons. Enrolled Kolektif downloads remain unverified.
+
 ## [v1.5.4](https://github.com/notEhEnG/course-downloader/releases/tag/v1.5.4) — 21 Dec 2026
 
 - Added **MAHSA University** as an optional Moodle portal on `newelearn.mahsa.edu.my`. UTM remains the only site enabled by default.

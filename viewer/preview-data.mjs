@@ -30,13 +30,13 @@ function hasPdfHeader(bytes) {
 }
 
 export async function readPdfBytes(response, maxBytes = MAX_PDF_BYTES) {
-  const invalidPdf = 'This link did not return a PDF. Open the original to check your Moodle session.';
+  const invalidPdf = 'This link did not return a PDF. Open the original to check your sign-in.';
   const tooLarge = 'This PDF is too large to preview. Open the original to view it.';
   const contentType = response.headers.get('content-type')?.toLowerCase();
   if (response.status === 401 || response.status === 403 || contentType?.includes('text/html')) {
     throw new Error(invalidPdf);
   }
-  if (!response.ok) throw new Error('Moodle could not provide this PDF. Open the original to try again.');
+  if (!response.ok) throw new Error('The site could not provide this PDF. Open the original to try again.');
   if (Number(response.headers.get('content-length')) > maxBytes) throw new Error(tooLarge);
   if (!response.body) throw new Error(invalidPdf);
 

@@ -74,6 +74,11 @@ const DownloadHistory = (() => {
   }
 
   async function resourceKey(address) {
+    if (MoodleSites.source(address) === MoodleSites.kolektif) {
+      // Expiring signatures are session-only. Do not merge query-specific files.
+      const file = new URL(address);
+      return hash(file.origin + file.pathname + file.search);
+    }
     const url = MoodleSites.detect(address);
     if (!url) return null;
     const resource = /\/mod\/resource\/view\.php$/i.test(url.pathname);

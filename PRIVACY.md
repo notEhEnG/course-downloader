@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.5.4 · 21 December 2026**
+**Course Downloader for Moodle · 1.6.0 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -9,9 +9,13 @@ Searches for portals and download history run locally in the popup. Search terms
 ## What happens when you use it
 
 1. When you open the popup or rescan, it checks whether the active tab is on an enabled portal. It looks for course headings, section names, resource links and file types. It does not read password values or collect identifiers from sign-in fields.
-2. On **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
+2. On Moodle **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
 3. When you download or ask to check a file type, the extension requests the resource using your existing session. Checking a type may load a Moodle wrapper page and contact the file host. It stops the transfer after identifying the file. The extension has no permission to read the browser's cookie store.
 4. Opening a preview requests that PDF from the portal or its approved file host. Browsing to another PDF or reopening it in a side panel can make another request. [PDF.js](viewer/pdfjs/UPSTREAM.md) renders the file in the browser. The extension does not send it to an online viewer or store PDF bytes in its history. Smart renaming uses the displayed title, section and course locally.
+
+On **Kolektif**, the extension looks for visible attachment links and download controls on the open page. It does not open other lessons, click site controls or extract embedded player content. **Show in lesson** scrolls to a control and highlights it. The extension requests file-host access only after a matching attachment appears and you click **Allow files**. Extension fetches to this shared host omit cookies and reject redirects. The browser handles separate downloads and opening original links under its normal cookie and download policies.
+
+Kolektif history uses a hash of the attachment URL including the query string. A different signed URL can appear new. The raw link can be present in temporary batch or preview state and your browser's download records. Keep these private.
 
 The extension does not make you anonymous to your university. University sign-in services, your network and browser policies still apply. A name or student number already included in course content, links or filenames may appear locally. Portals can redirect requests to sign-in and storage providers. Those services may receive requests before the extension checks the final address. Keep download links private, including temporary signed links.
 
@@ -36,6 +40,8 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | `https://elearning.utm.my/*` | Read UTM course pages and resolve UTM resource links. |
 | [`activeTab`](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) | When you click the toolbar icon, the browser temporarily exposes the active tab to the extension. The popup matches the URL locally against supported HTTPS origins to preselect a portal. It does not scan courses on an optional portal until that portal is enabled. |
 | Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. MAHSA uses `newelearn.mahsa.edu.my`. The pending Manipal Malaysia entry has no site permission. |
+| Optional LearnWorlds site | `https://kolektif.org/*` is a separate opt-in for Kolektif. Moodle permissions do not include it. |
+| Optional LearnWorlds file host | `https://lwfiles.mycourse.app/*` covers a shared host. Code restricts file requests to the observed Kolektif public folder. The host is never scanned as a portal. Revoke this grant separately in browser settings. |
 | Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |
 | `scripting` | Run the page scanner when you open the popup or rescan. |
 | `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |
@@ -46,7 +52,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 
 ### Inspect the code
 
-- [Manifest](manifest.json), [site rules](sites.js), [portal picker](popup/portal-picker.js) and [course scanner](popup/scanner.js)
+- [Manifest](manifest.json), [site rules](sites.js), [portal picker](popup/portal-picker.js), [Moodle scanner](popup/scanner.js) and [LearnWorlds scanner](popup/learnworlds.js)
 - [Popup](popup/popup.js), [local history interface](popup/history.js), [history storage and matching](background/history.js) and [filename rules](course.js)
 - [Download worker](background/service-worker.js), [resource requests](background/resources.js), [ZIP coordinator](background/archive.js), [offscreen document](background/archive-page.js) and [ZIP writer](background/zip.js)
 - [PDF viewer](viewer/viewer.mjs) and [preview data handling](viewer/preview-data.mjs)

@@ -36,6 +36,9 @@ const renameMode = $('#renameMode');
 const skipSaved = $('#skipSaved');
 const bundle = $('#bundle');
 let privateWindow = false;
+const attachmentNote = $('#attachment-note');
+const allowFiles = $('#allow-files');
+const locateFiles = $('#locate-files');
 const showPicker = PortalPicker.mount($('#site-picker'), scan);
 $('#reload-extension').onclick = () => chrome.runtime.reload();
 
@@ -279,12 +282,12 @@ function makeFile(item) {
       }
     };
   }
-  const target = MoodleSites.detect(item.url);
-  if (target?.origin === course.origin) link.href = target.href;
+  const trusted = MoodleSites.source(item.url) === course.origin;
+  if (trusted) link.href = item.url;
   else link.hidden = true;
   link.title = 'Open ' + item.title + ' in a new tab';
   link.setAttribute('aria-label', link.title);
-  if (item.isPdf && target?.origin === course.origin) {
+  if (item.isPdf && trusted) {
     const button = el.querySelector('.preview-file');
     link.hidden = true;
     button.hidden = false;
@@ -336,12 +339,10 @@ function renderList() {
   $('#no-results').hidden = !!visible.length;
   if (!visible.length) {
     const triage = changesOnly.ariaPressed === 'true';
-    $('#reset').textContent = triage ? 'Clear change filter' : 'Show all files';
+    $('#reset').textContent = query ? 'Clear search' : triage ? 'Clear change filter' : 'Show all files';
     const noPdfs = type.value === 'PDF' && !query && !triage;
-    $('#no-results h2').textContent = noPdfs ? 'No PDFs found' : 'No matches';
-    $('#no-results p').textContent = noPdfs
-      ? 'Other file types are available on this page.'
-      : 'Try another name or file type.';
+    $('#no-results h2').textContent = noPdfs ? 'No PDFs found' : triage && !query ? 'No new or updated files' : 'No matches';
+    $('#no-results p').hidden = !noPdfs;
   }
   update();
 }
@@ -369,7 +370,6 @@ function update() {
   const folders = new Set((activeBatch ? job.items : selection).map(i => i.courseFolder));
   changesOnly.hidden = !course || (!historyDays || (!newIds.size && !updatedIds.size)) && changesOnly.ariaPressed !== 'true';
   changesOnly.disabled = busy;
-  const filtering = !!search.value.trim() || type.value !== 'all' || changesOnly.ariaPressed === 'true';
   $('#summary').textContent = count + ' of ' + visible.length + ' selected';
   const master = $('#select-all');
   master.disabled = busy || !visible.length;
@@ -380,7 +380,8 @@ function update() {
   $('#expand').hidden = !groups.length;
   $('#expand').textContent = groups.some(g => !g.children.hidden) ? 'Collapse all' : 'Expand all';
   $('#destination').disabled = busy;
-  $('#refresh').disabled = busy || scanning;
+  $('#refresh').disabled = busy;
+  allowFiles.disabled = locateFiles.disabled = busy;
   $('#refresh').classList.toggle('scanning', scanning);
   if (course) {
     const target = activeBatch ? job : course;
@@ -389,7 +390,8 @@ function update() {
     $('#save-mode').textContent = zipped ? 'One ZIP in Downloads' +
       (videos && !activeBatch ? ' · ' + videos + (videos === 1 ? ' video' : ' videos') : '') :
       'Save to Downloads';
-    $('#folder-name').textContent = course.courses ? folders.size + ' course folder' + (folders.size === 1 ? '' : 's') : target.folderName;
+    $('#folder-name').textContent = !course.courses ? target.folderName :
+      folders.size ? folders.size + ' course folder' + (folders.size === 1 ? '' : 's') : 'One folder per course';
     $('#destination').title = course.courses ? 'Review course folders' :
       'Downloads / ' + target.folderName;
   }
@@ -430,14 +432,14 @@ function update() {
   $('#options').hidden = !visible.length;
   $('#download').hidden = !visible.length || running();
   $('#download').disabled = busy || !count;
-  const noun = filtering ? (count === 1 ? 'match' : 'matches') : (count === 1 ? 'file' : 'files');
+  const noun = selection.every(item => item.isPdf) ? (count === 1 ? 'PDF' : 'PDFs') : (count === 1 ? 'file' : 'files');
   const scope = course?.courses ? ' from ' + folders.size + (folders.size === 1 ? ' course' : ' courses') : '';
   const skip = historyDays && course?.skipSaved ?
     selection.filter(i => savedIds.has(i.id) && !redownload.has(i.id)).length : 0;
   $('#download span').textContent = skip ?
     (count === skip ? 'Recheck saved files' : 'Download ' + (count - skip) + ' · skip ' + skip + ' saved') :
     course?.bundle && count > 1 ? 'Download ZIP · ' + count + ' files' + scope :
-    count ? 'Download ' + count + ' ' + noun + scope :
+    count ? 'Download ' + count + ' ' + noun + (count > 1 ? scope : '') :
     visible.length && visible.every(item => savedIds.has(item.id)) ? 'All files saved' : 'Select files to download';
   updateProgress();
 }
@@ -514,7 +516,7 @@ function showEmpty(title, detail) {
   $('#empty-title').hidden = $('#empty-detail').hidden = !title;
   $('#open-utm').hidden = !overviewUrl;
   $('#open-utm').textContent = 'Open My courses';
-  $('#course-code').textContent = site?.hostname || 'Moodle';
+  $('#course-code').textContent = site?.hostname || 'Course files';
   $('#section').textContent = '';
   $('#course-name').textContent = 'Course Downloader';
   $('#course-name').title = '';
@@ -568,16 +570,63 @@ async function prepareOverview(payload) {
   }
 }
 
+// File storage is a separate, user-initiated grant. Keep first-party links
+// available if the learner declines access to the shared host.
+async function prepareLearnWorlds(payload, tabId) {
+  if (payload.catalogue) {
+    showEmpty('Open a Kolektif lesson', 'Sign in, open your course and expand the paperclip menu. Then rescan.');
+    return false;
+  }
+  const approved = payload.items.filter(item => MoodleSites.source(item.url) === MoodleSites.kolektif);
+  const hosted = approved.find(item => new URL(item.url).origin === MoodleSites.fileStore);
+  const ask = hosted && !await MoodleSites.granted(MoodleSites.kolektif, hosted.url);
+  const manual = payload.native || approved.length < payload.items.length;
+  payload.items = ask ? approved.filter(item => new URL(item.url).origin === MoodleSites.kolektif) : approved;
+  const canLocate = payload.native || payload.paperclip;
+  allowFiles.hidden = !ask;
+  locateFiles.hidden = !!ask || !canLocate || (!!payload.items.length && !manual);
+  attachmentNote.hidden = !ask && !manual && locateFiles.hidden;
+  $('#attachment-text').textContent = ask ? 'Some attachments need access to lwfiles.mycourse.app.' :
+    manual ? 'Some files use the lesson’s own controls.' : 'Expand the paperclip menu to see files.';
+  locateFiles.onclick = async () => {
+    try {
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId }, func: scanLearnWorldsPage, args: [MoodleSites.kolektif, true]
+      });
+      if (result?.result === true) return window.close();
+    } catch { /* The tab may have changed. */ }
+    $('#attachment-text').textContent = 'Lesson changed. Rescan to refresh.';
+  };
+  if (payload.items.length) return true;
+  showEmpty(ask ? 'Review file access' : manual ? 'Download in Kolektif' : 'No open attachments',
+    ask ? 'Allow the shared host to list these files, or use the lesson directly.' :
+      manual ? 'Use the download controls in the lesson. Only direct file links can be listed here.' :
+        'Open a lesson with downloadable files and rescan. View-only material stays in the player.');
+  return false;
+}
+
+allowFiles.onclick = async () => {
+  if (site?.origin !== MoodleSites.kolektif || allowFiles.hidden || allowFiles.disabled) return;
+  allowFiles.disabled = true;
+  try {
+    const granted = await chrome.permissions.request({ origins: [MoodleSites.fileStore + '/*'] });
+    if (granted) return await scan();
+    $('#attachment-text').textContent = 'File access declined. You can still use the lesson.';
+  } catch {
+    $('#attachment-text').textContent = 'Check site permissions, then rescan.';
+  } finally { allowFiles.disabled = false; }
+};
+
 let scanning = false;
 async function scan() {
   scanning = true;
+  attachmentNote.hidden = allowFiles.hidden = locateFiles.hidden = true;
   overviewUrl = '';
   site = null;
   update();
   try {
-    const permissions = chrome.runtime.getManifest().permissions || [];
-    if (MoodleSites.needsReload || !permissions.includes('offscreen') || !permissions.includes('alarms')) {
-      showEmpty('Reload to finish the update', 'Your browser is using an older extension configuration. Click Reload extension, then reopen the downloader on your course page.');
+    if (MoodleSites.needsReload) {
+      showEmpty('Reload to finish the update', 'Reload once, then reopen the extension on your course page.');
       return;
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -602,17 +651,19 @@ async function scan() {
       return;
     }
     site = url;
-    if (/\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(url.pathname)) {
+    const learnWorlds = site.origin === MoodleSites.kolektif;
+    if (!learnWorlds && /\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(url.pathname)) {
       $('#course-name').textContent = 'Checking courses for files…';
     }
     const [injection] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: scanMoodlePageInTab, args: [site.origin]
+      target: { tabId: tab.id }, func: learnWorlds ? scanLearnWorldsPage : scanMoodlePageInTab, args: [site.origin]
     });
     const payload = injection?.result;
     if (!payload) {
       showEmpty('Page changed', 'Open the downloader again on the course page you want to scan.');
       return;
     }
+    if (learnWorlds && !await prepareLearnWorlds(payload, tab.id)) return;
     if (payload?.login) {
       showEmpty('Sign in on the portal', 'After signing in, open a course or My courses and rescan. This extension never asks for your password or student ID.');
       return;
@@ -663,6 +714,11 @@ async function scan() {
     $('#course-name').textContent = info.name;
     $('#course-name').title = course.courseName;
     search.placeholder = course.items.some(i => /^week\b/i.test(i.section)) ? 'Search files or weeks' : 'Search files or chapters';
+    if (learnWorlds) {
+      $('#course-code').textContent = info.code || 'Kolektif';
+      $('#section').textContent = 'LearnWorlds';
+      search.placeholder = 'Search lesson files';
+    }
     if (course.courses) {
       const total = course.courses.length;
       const unavailable = course.courses.filter(c => c.unavailable).length;
@@ -693,14 +749,10 @@ changesOnly.onclick = () => {
   renderList();
 };
 $('#reset').onclick = () => {
-  if (changesOnly.ariaPressed === 'true') {
-    changesOnly.ariaPressed = 'false';
-    renderList();
-    search.focus();
-    return;
-  }
-  search.value = '';
-  type.value = 'all';
+  // A failed text search must not silently expand PDFs to videos and other files.
+  if (search.value.trim()) search.value = '';
+  else if (changesOnly.ariaPressed === 'true') changesOnly.ariaPressed = 'false';
+  else type.value = 'all';
   renderList();
   search.focus();
 };
@@ -714,12 +766,12 @@ $('#expand').onclick = () => {
 function previewPath() {
   const sample = chosen()[0] || visible[0] || course.items[0];
   const zipped = bundle.checked && chosen().length > 1;
-  $('.sample .caption').textContent = zipped ? 'Example inside the ZIP' : 'Example destination';
+  $('.sample .caption').textContent = zipped ? 'Inside the ZIP' : 'Example destination';
   const prefix = zipped ? '' : 'Downloads / ';
   const ext = ['FILE', 'VIDEO'].includes(sample.fileType) ? '' : '.' + sample.fileType.toLowerCase();
   const original = sample.filename || sample.title + ext;
   $('#sampleName').textContent = renameMode.value === 'original' && !sample.filename ?
-    'Original file name from Moodle' : CourseFolder.rename(
+    'Original file name' : CourseFolder.rename(
       { ...sample, courseName: sample.courseName || course.courseName }, original, renameMode.value);
   if (course.courses) {
     const folders = [...new Set(chosen().map(item => item.courseFolder))];
@@ -734,9 +786,9 @@ function previewPath() {
 function updateSkipHint() {
   skipSaved.disabled = !historyDays;
   if (!historyDays) skipSaved.checked = false;
-  $('#skipHint').textContent = privateWindow ? 'History is unavailable in a private window.' : historyDays ?
-    'Check an individual saved file to download it again.' :
-    'Choose a time period in History to enable this option.';
+  $('#skipHint').textContent = privateWindow ? 'History is off in private windows.' : historyDays ?
+    (skipSaved.checked ? 'Tick a saved file to download it again.' : 'Saved files are included.') :
+    'Turn on History to skip saved files.';
 }
 
 $('#historyDialog').addEventListener('historychange', event => {
@@ -774,6 +826,7 @@ $('#automatic').onclick = () => {
   folderInput.value = course.defaultName;
   previewPath();
 };
+skipSaved.onchange = updateSkipHint;
 folderInput.oninput = renameMode.onchange = bundle.onchange = previewPath;
 $('#folder-form').onsubmit = async event => {
   event.preventDefault();

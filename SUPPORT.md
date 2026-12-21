@@ -13,6 +13,10 @@ Start with the [installation guide](README.md#install) and [troubleshooting step
 - If a file fails, the ZIP can still contain the others. **Retry failed** fetches the unsuccessful items separately. Cancelling the ZIP before saving discards the unfinished archive. Completed separate downloads stay on disk.
 - On a shared device, choose **History → Off**. This clears this extension's local history. Your browser's downloads list and saved files are separate.
 
+## LearnWorlds on Kolektif
+
+Expand the paperclip in your active lesson before scanning. For a site-only control, choose **Show in lesson**. See [supported files, privacy and limitations](LEARNWORLDS.md).
+
 ## Limits of support
 
 Moodle sites can differ in their themes, sign-in systems and file storage. A public homepage does not prove private materials are downloadable. A file count is an estimate based on links, icons and labels. Links may expire or point to a login page, unsupported file type or external service. Confirm important files yourself.
@@ -23,4 +27,4 @@ Moodle sites can differ in their themes, sign-in systems and file storage. A pub
 
 **Copyright and privacy.** Lecture slides, recordings, assessments and other materials may be protected by copyright or confidentiality rules. Rights remain with their respective holders. Access to a course does not itself grant permission to share, upload, sell or redistribute its contents. Respect applicable licences and [copyright rules](https://www.wipo.int/en/web/copyright/faq-copyright). Keep personal information and restricted files private, especially on shared devices.
 
-**Independent project.** This extension is not affiliated with or endorsed by Moodle or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.
+**Independent project.** This extension is not affiliated with or endorsed by Moodle, LearnWorlds, Kolektif or any listed institution. Names and trademarks belong to their respective owners. The software is provided as is, without a guarantee of compatibility, completeness or continued availability. You are responsible for how you use it and for checking your saved files.

@@ -477,6 +477,31 @@ test('worker checks the sending extension page, including viewer frames and popu
   assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }, viewer), { url: pdf });
 });
 
+test('Kolektif single downloads, history skip, reselect and revoked file permission', async () => {
+  const w = worker('complete');
+  const portal = 'https://kolektif.org';
+  const storage = 'https://lwfiles.mycourse.app';
+  const urls = [portal + '/attachments/guide.pdf', storage + '/63f733e46426c677d46a169b-public/doc.pdf?token=fixture'];
+  const grants = [portal + '/*', storage + '/*'];
+  w.chrome.permissions.getAll = async () => ({ origins: grants });
+  w.env.fetch = async url => response(url);
+  const options = { origin: portal, skipSaved: true, folderName: 'Lesson' };
+  for (const url of urls) {
+    const attachment = { ...item, url, id: url };
+    assert.equal((await w.start([attachment], options)).completed, 1);
+    assert.equal((await w.start([attachment], options)).skipped, 1);
+    assert.equal((await w.start([{ ...attachment, redownload: true }], options)).completed, 1);
+  }
+  assert.deepEqual(w.requests.map(request => request.filename), [
+    'Lesson/guide.pdf', 'Lesson/guide.pdf', 'Lesson/doc.pdf', 'Lesson/doc.pdf'
+  ]);
+  assert.doesNotMatch(JSON.stringify(w.local), /token=|https:|lwfiles/);
+  grants.pop();
+  const failed = await w.start([{ ...item, url: urls[1] }], { origin: portal });
+  assert.equal(failed.failed, 1);
+  assert.equal(w.requests.length, 4);
+});
+
 test('completed downloads require an allowed final URL or a valid original URL fallback', async () => {
   for (const [finalUrl, url, completed] of [
     [pdf, undefined, 1], ['', pdf, 1], [undefined, undefined, 0], [undefined, mmu, 0],

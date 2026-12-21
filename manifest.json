@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Course Downloader for Moodle",
-  "version": "1.5.4",
-  "description": "Save selected course files from UTM eLearning and opt-in Moodle sites into course folders.",
+  "version": "1.6.0",
+  "description": "Save course files from Moodle and visible LearnWorlds attachments on Kolektif. Choose PDFs, preview notes and save a ZIP.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -34,6 +34,8 @@
     "https://ebwise.mmu.edu.my/*",
     "https://spectrum.um.edu.my/*",
     "https://newelearn.mahsa.edu.my/*",
+    "https://kolektif.org/*",
+    "https://lwfiles.mycourse.app/*",
     "https://elearning.usm.my/*",
     "https://learninghub.upm.edu.my/*",
     "https://ukmfoliov2.ukm.my/*",

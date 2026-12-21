@@ -1,8 +1,12 @@
-# Moodle portal coverage
+# Learning portal coverage
 
-**v1.5.4** lists 11 Moodle portals. UTM is enabled by default. The other ten require individual permission. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.6.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
-## Simulated tests
+## LearnWorlds on Kolektif
+
+MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
+
+## Moodle simulations
 
 On 21 December 2026, **v1.5.4** passed offline Chrome scans of fictional UM and MAHSA folders with PDF, MP4 and off-site links. Tests also covered the MAHSA `/moodle/` path, a Moodle PDF wrapper, exact-host permissions and the disabled Manipal result. Signed-in downloads at these institutions remain unverified.
 
@@ -12,7 +16,7 @@ Chrome and Edge passed v1.4.0 tests using fictional Moodle courses, including se
 
 Earlier portal tests covered all ten addresses. The folder scan used sample HTML with hidden resources, a PDF, a Word file, duplicate links and a link to a different host. The UTM and eBwise simulations also saved six sample files across four course folders after the popup closed. These checks verify how the code handles sample data. They cannot establish how a university’s private pages behave.
 
-## Live access and limits
+## Moodle live access and limits
 
 | Portal | Evidence | Limit |
 | --- | --- | --- |
@@ -46,7 +50,7 @@ When a site changes theme or uses a custom viewer, check **All files** before re
 
 ## Rechecking
 
-1. Run `node --test` from the repository root with Node 24 and Python 3 for the offline suite, including independent ZIP extraction. See the [release checklist](.github/RELEASING.md) for both Chrome test suites. Students do not need Node to install the extension.
+1. Run `node --test` from the repository root with Node 24 and Python 3 for the offline suite, including independent ZIP extraction. See the [release checklist](.github/RELEASING.md) for the Chrome test suites. Students do not need Node to install the extension.
 2. Load the extracted extension in a separate browser profile. Confirm only UTM is initially enabled. Pick the exact portal and review the browser permission prompt.
 3. Use your own permitted course or a public guest example. Compare the selection list to the visible resources, then try one small file. Verify its content and folder before using batches.
 4. On a dashboard, check that unrelated recommendations are skipped, individual course selections work, and a failed course does not suppress other courses. Confirm that the selected portal can be disabled through the browser.

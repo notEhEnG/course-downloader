@@ -3,6 +3,7 @@
 // Run with PLAYWRIGHT_PATH set if Playwright is installed outside this repo.
 // Pass an unpacked extension directory to test a package other than this checkout.
 const assert = require('node:assert/strict');
+const { pauseArchive, serveArchive } = require('./archive-fixture.cjs');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
@@ -105,6 +106,8 @@ async function checkMenus(popup) {
   await popup.locator('#discard').click();
   await popup.setViewportSize({ width: 340, height: 365 });
   await popup.locator('#destination').click();
+  const save = await popup.locator('#apply').boundingBox();
+  assert.ok(save && save.y + save.height <= 365, 'Save must remain in view on short screens');
   await checkOpenMenu('renameMode');
   await popup.keyboard.press('End');
   await popup.keyboard.press('Enter');
@@ -395,48 +398,13 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   await dashboard.locator('#renameMode').selectOption('original');
   await dashboard.locator('#apply').click();
   await dashboard.locator('#select-all').check();
-  // Playwright page routes don't intercept an extension offscreen document.
-  // Hold startup until Chrome's Fetch domain can serve these four local PDFs.
-  await worker.evaluate(() => {
-    const create = chrome.offscreen.createDocument;
-    chrome.offscreen.createDocument = async options => {
-      await create(options);
-      await new Promise(resolve => { globalThis.releaseFixture = resolve; });
-    };
-  });
+  await pauseArchive(worker);
   await dashboard.locator('#download').click();
   await dashboard.waitForFunction(() => job?.archiveKey, null, { polling: 100 });
   assert.equal(await dashboard.evaluate(() => job.archiveName), 'My courses.zip');
   await dashboard.close();
-  for (let n = 0; n < 50 && !await worker.evaluate(() => !!globalThis.releaseFixture); n++) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  const { targetInfos } = await cdp.send('Target.getTargets');
-  const targetId = targetInfos.find(t => t.url === new URL('archive.html', worker.url()).href)?.targetId;
-  assert.ok(targetId, 'offscreen fixture missing: ' + targetInfos.map(t => t.type + ' ' + t.url).join(', '));
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId });
-  let sequence = 0;
-  const send = (method, params) => cdp.send('Target.sendMessageToTarget', {
-    sessionId, message: JSON.stringify({ id: ++sequence, method, params })
-  });
-  const urls = new Set(['lab.pdf', 'practice.pdf', 'lecture.pdf', 'handbook.pdf'].map(name => origin + resource(name)));
-  cdp.on('Target.receivedMessageFromTarget', event => {
-    if (event.sessionId !== sessionId) return;
-    const { method, params } = JSON.parse(event.message);
-    if (method !== 'Fetch.requestPaused') return;
-    assert.ok(urls.has(params.request.url));
-    send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200,
-      responseHeaders: [{ name: 'Content-Type', value: 'application/pdf' }], body: pdf.toString('base64') });
-  });
-  await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/pluginfile.php/*' }] });
-  await worker.evaluate(() => globalThis.releaseFixture());
-  let job;
-  for (let n = 0; n < 100; n++) {
-    job = await worker.evaluate(() => readJob());
-    if (job.status !== 'running') break;
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  assert.equal(job.status, 'done', JSON.stringify(job.items.map(item => item.error)));
+  const addresses = ['lab.pdf', 'practice.pdf', 'lecture.pdf', 'handbook.pdf'].map(name => origin + resource(name));
+  const job = await serveArchive(cdp, worker, addresses, pdf);
   assert.equal(job.completed, 4);
   if (checksCleanup) {
     assert.equal(await worker.evaluate(async () => {
@@ -472,6 +440,16 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   assert.doesNotMatch(await reopened.locator('#list').innerText(), /saved/i);
   await reopened.locator('#historyButton').click();
   await reopened.locator('#historyList .unavailable').first().waitFor();
+  await reopened.setViewportSize({ width: 360, height: 320 });
+  const dialog = reopened.locator('#historyDialog');
+  assert.ok(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+    'only the history results should scroll in a small window');
+  await reopened.locator('#historyClear').click();
+  assert.ok(await reopened.locator('#historyDelete').isVisible());
+  assert.ok(await reopened.locator('#historyList').isHidden());
+  await reopened.locator('#historyKeep').click();
+  assert.ok(await reopened.locator('#historyList').isVisible());
+  await reopened.setViewportSize({ width: 464, height: 576 });
   assert.equal(await reopened.locator('#historyList .unavailable').count(), 4);
   if (pdfDefault) {
     await reopened.locator('#historySearch').fill('handbook');

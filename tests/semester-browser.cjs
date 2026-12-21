@@ -89,6 +89,11 @@ async function checkSemester(tab, popup, worker) {
 
   await rescan(popup);
   assert.equal(await type.inputValue(), 'PDF', 'rescan resets a manual MP4 filter');
+  assert.equal(await popup.locator('#download').innerText(), 'Download 1 PDF');
+  await popup.locator('#search').fill('missing file');
+  await popup.getByRole('button', { name: 'Clear search', exact: true }).click();
+  assert.equal(await type.inputValue(), 'PDF', 'clearing search must preserve the selected format');
+  assert.deepEqual(await popup.evaluate(() => chosen().map(item => item.fileType)), ['PDF']);
   assert.equal(await badges.count(), 0, 'unchanged files should lose their first-scan badge');
   await lecture.getByRole('checkbox').uncheck();
   await tab.locator('main').evaluate((main, html) => main.insertAdjacentHTML('beforeend', html), nextWeek);
@@ -230,6 +235,19 @@ async function run() {
     const popup = await opened;
     await checkSemester(tab, popup, worker);
     await checkPortals(tab, popup);
+    // Simulate new popup files loaded with the previous manifest.
+    await popup.addInitScript(() => {
+      if (location.protocol !== 'chrome-extension:' || window !== window.top) return;
+      const current = chrome.runtime.getManifest();
+      chrome.runtime.getManifest = () => ({
+        ...current, permissions: current.permissions.filter(value => value !== 'alarms')
+      });
+      chrome.runtime.reload = () => { window.reloadRequested = true; };
+    });
+    await popup.reload();
+    await popup.getByRole('button', { name: 'Reload extension' }).click();
+    assert.equal(await popup.evaluate(() => window.reloadRequested), true);
+    console.log('PASS stale manifest shows an actionable reload button');
     assert.deepEqual(errors, [], 'no unhandled browser errors');
   } finally {
     await context.close();
