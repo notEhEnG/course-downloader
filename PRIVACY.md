@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.8.0 · 21 December 2026**
+**Course Downloader for Moodle · 1.9.0 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -9,11 +9,11 @@ Searches for portals and download history run locally in the popup. Search terms
 ## What happens when you use it
 
 1. When you open the popup or rescan, it checks whether the active tab is on an enabled portal. It looks for course headings, section names, resource links and file types. It does not read password values or collect identifiers from sign-in fields.
-2. On Moodle **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
+2. On Moodle **My courses**, the extension reads the course pages linked on the dashboard using your current session. On UTM, **Preload courses** is on by default. When you visit or return to a visible My courses tab, the browser can check course pages and assignment lists before you click the extension. UTM may record these visits. Turn off **Preload courses** at the bottom of Assignments to scan only when you open the popup or refresh.
 3. When you download or ask to check a file type, the extension requests the resource using your existing session. Checking a type may load a Moodle wrapper page and contact the file host. It stops the transfer after identifying the file. The extension has no permission to read the browser's cookie store.
 4. Opening a preview requests that PDF from the portal or its approved file host. Browsing to another PDF or reopening it in a side panel can make another request. [PDF.js](viewer/pdfjs/UPSTREAM.md) renders the file in the browser. The extension does not send it to an online viewer or store PDF bytes in its history. Smart renaming uses the displayed title, section and course locally.
 
-On **Moodle**, opening the popup or rescanning a course with assignment links also checks its assignment list or activities overview. Moodle may log this request. The extension matches links by activity ID and reads dates and submission states in memory. It only reads an individual assignment page when you open it yourself. It does not save assignment status to download history, run scheduled checks or send desktop notifications. Opening an assignment link can count as a view in Moodle.
+On **Moodle**, scanning a course with assignment links also checks its assignment list or activities overview. Moodle may log this request. The extension matches links by activity ID and reads dates and submission states in memory. It only reads an individual assignment page when you open it yourself. It does not save assignment status to download history, run scheduled checks or send desktop notifications. Opening an assignment link can count as a view in Moodle.
 
 Direct extension requests to approved external storage hosts omit credentials and reject redirects. Initial Moodle requests can still follow browser-managed redirects.
 
@@ -27,7 +27,8 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| Browser's local extension storage | ZIP, naming and skip settings. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
+| UTM dashboard tab memory | One completed scan, including file links, deadlines and submission states, for up to 60 seconds. Preloading skips private windows, data saver and lists over 12 courses. | Refresh to replace the results. Turn off preloading or leave the page to discard them. |
+| Browser's local extension storage | Preload, ZIP, naming and skip settings. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
 | Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
 | Temporary extension storage | A ZIP is built locally by streaming selected files to a private temporary file. Space is needed for both the archive and the saved copy. | The extension removes the temporary archive after saving, failure or cancellation. If the browser still holds the file open, cleanup retries for up to three seconds. It also checks for leftovers on browser startup and extension updates. |
@@ -51,7 +52,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | Optional LearnWorlds site | `https://kolektif.org/*` is a separate opt-in for Kolektif. Moodle permissions do not include it. |
 | Optional LearnWorlds file host | `https://lwfiles.mycourse.app/*` covers a shared host. Code restricts file requests to the observed Kolektif public folder. The host is never scanned as a portal. Revoke this grant separately in browser settings. |
 | Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |
-| `scripting` | Run the page scanner when you open the popup or rescan. |
+| `scripting` | Read the active page when you open the popup or rescan. A separate content script runs only on UTM My courses pages to support preloading. |
 | `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |
 | [`sidePanel`](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) | Open the PDF viewer beside your course in supported browsers. |
 | `storage` | Keep preferences and let a batch continue when the popup closes. |

@@ -146,6 +146,7 @@ function assignmentPanel() {
   let heading = '';
   let generation = 0;
   let timer;
+  let pendingPaint;
 
   function sync() {
     if (!dashboard) return;
@@ -172,6 +173,7 @@ function assignmentPanel() {
   function clear() {
     generation++;
     clearInterval(timer);
+    cancelAnimationFrame(pendingPaint);
     dashboard = null;
     currentCourse = null;
     currentRows = [];
@@ -197,6 +199,8 @@ function assignmentPanel() {
 
   function startDashboard(payload) {
     dashboard = payload;
+    cancelAnimationFrame(pendingPaint);
+    list.removeAttribute('aria-busy');
     setTotal(0, 0, 0);
     if (lastPage !== payload.courseKey) fileView = false;
     lastPage = payload.courseKey;
@@ -373,7 +377,7 @@ function assignmentPanel() {
     sync();
     list.setAttribute('aria-busy', String(loading));
     if (loading) {
-      message('Checking submission status…', dashboard ? 'Course files are available while Moodle responds.' : 'Waiting for Moodle.');
+      message('Checking submission status…', 'Waiting for Moodle.');
       return;
     }
     currentRows = rows;
@@ -415,25 +419,75 @@ function assignmentPanel() {
     target?.focus({ preventScroll: true });
   }
 
+  function applyStatus(item, status, due) {
+    item.status = status;
+    // A blank or theme-specific index date must not erase the course deadline.
+    if (Number.isFinite(AssignmentStatus.deadline(due)) ||
+        (AssignmentStatus.dateOnly(due) && !Number.isFinite(AssignmentStatus.deadline(item.due)))) {
+      item.due = due;
+    }
+  }
+
+  function collect(courses, site, overview) {
+    const items = new Map();
+    for (const course of courses) {
+      if (!course.assignments?.length) continue;
+      const info = CourseFolder.parse(course.courseName, site.origin === MoodleSites.primary);
+      const name = [info.code, info.name !== info.code && info.name].filter(Boolean).join(' · ');
+      const subject = overview ? { ...info, label: name } : null;
+      for (const item of course.assignments) {
+        const url = MoodleSites.detect(item.url);
+        if (url?.origin !== site.origin || !/\/mod\/assign\/view\.php$/.test(url.pathname) ||
+            !/^\?id=[1-9]\d*$/.test(url.search)) continue;
+        const entry = { ...item, course: subject };
+        if (item.indexDue) applyStatus(entry, item.status, item.indexDue);
+        items.set(item.url, entry);
+      }
+    }
+    return items;
+  }
+
+  // A partial scan never declares all work submitted. The final result
+  // rebuilds the filters in portal order, even if progress messages were lost.
+  function progress({ checked, total, course }, site) {
+    if (!total) {
+      document.querySelector('#course-name').title = '';
+      nav.hidden = board.hidden = false;
+      document.querySelector('#courseWarning').hidden = true;
+      document.querySelector('#boardNote').before(list);
+      list.setAttribute('aria-busy', 'true');
+      tasks.ariaPressed = 'true';
+      files.ariaPressed = 'false';
+      document.querySelector('#course-code').textContent = 'My courses';
+      document.querySelector('#course-name').textContent = 'Checking assignments…';
+      document.querySelector('#section').textContent = '';
+      document.querySelector('#fileTotal').textContent = '…';
+      setTotal(0, 0, 0, true);
+      message('Finding courses…', 'Assignments will appear as each course is checked.');
+    } else {
+      document.querySelector('#section').textContent = checked + ' of ' + total + ' checked';
+      if (!checked) message('Checking deadlines…', 'Assignments will appear as each course is checked.');
+      if (course?.assignments?.length) {
+        const now = Date.now();
+        const items = collect([course], site, true);
+        const first = !currentRows.length;
+        for (const item of items.values()) currentRows.push(AssignmentStatus.describe(item, now));
+        // Show the first result immediately. Coalesce subsequent responses.
+        if (first) renderList(false);
+        else {
+          cancelAnimationFrame(pendingPaint);
+          pendingPaint = requestAnimationFrame(() => renderList(false));
+        }
+      }
+    }
+  }
+
   async function show(payload, tab, site) {
     const token = generation;
     if (payload.courses) startDashboard(payload);
     else lastPage = null;
     const courses = payload.courses || [payload];
-    const items = new Map();
-    const ids = new Set();
-    for (const course of courses) {
-      const info = CourseFolder.parse(course.courseName, site.origin === MoodleSites.primary);
-      const name = [info.code, info.name !== info.code && info.name].filter(Boolean).join(' · ');
-      const subject = dashboard ? { ...info, label: name } : null;
-      for (const item of course.assignments || []) {
-        const url = MoodleSites.detect(item.url);
-        if (url?.origin !== site.origin || !/\/mod\/assign\/view\.php$/.test(url.pathname) ||
-            !/^\?id=[1-9]\d*$/.test(url.search)) continue;
-        if (course.assignmentCourseId) ids.add(course.assignmentCourseId);
-        items.set(item.url, { ...item, course: subject });
-      }
-    }
+    const items = collect(courses, site, !!dashboard);
     if (!items.size) {
       if (dashboard) {
         const partial = courses.some(c => c.unavailable);
@@ -459,23 +513,17 @@ function assignmentPanel() {
       return;
     }
     if (dashboard) buildFilters([...items.values()]);
-    if (ids.size) {
+    if (payload.assignmentCourseId) {
       render([...items.values()], true);
       try {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId: tab.id }, func: scanMoodlePageInTab,
-          args: [site.origin, { page: site.href, ids: [...ids] }]
+          args: [site.origin, { page: site.href, id: payload.assignmentCourseId }]
         });
         if (token !== generation) return;
         for (const row of result?.result || []) {
           const item = items.get(row.url);
-          if (!item) continue;
-          item.status = row.status;
-          // A blank or theme-specific overview date must not erase the course card's deadline.
-          if (Number.isFinite(AssignmentStatus.deadline(row.due)) ||
-              (AssignmentStatus.dateOnly(row.due) && !Number.isFinite(AssignmentStatus.deadline(item.due)))) {
-            item.due = row.due;
-          }
+          if (item) applyStatus(item, row.status, row.due);
         }
       } catch { /* Session expired, unsupported overview or tab changed. Stay quiet. */ }
     }
@@ -498,5 +546,5 @@ function assignmentPanel() {
 
   button.onclick = () => dialog.showModal();
   document.querySelector('#assignmentClose').onclick = () => dialog.close();
-  return { clear, show, sync };
+  return { clear, show, sync, progress };
 }

@@ -1,7 +1,7 @@
 'use strict';
 
 // Injected as a function. Keep helpers local to the Moodle tab.
-async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
+async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null, options = {}) {
   if (location.origin !== expectedOrigin || location.protocol !== 'https:') return null;
   const current = new URL(location.href);
   // Retain existing UTM preferences and separate keys on every other server.
@@ -13,6 +13,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
       !doc.querySelector('.course-content, .block_myoverview, [data-for="section"], .course-section, .resourceworkaround');
   }
   if (/\/login(?:\/|$)/i.test(current.pathname) || isLogin(document)) {
+    globalThis.courseDashboard?.discard();
     return { login: true };
   }
   // Strip directional overrides from labels only. Keep actual request URLs intact.
@@ -106,36 +107,38 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
 
   const dashboard = /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.exec(current.pathname);
 
-  // Only the course index is requested. Reject redirects (including login)
-  // and construct the newer Moodle overview path ourselves if needed.
-  if (lookup) {
-    const page = dashboard || /\/course\/(?:view|section)\.php$/.exec(current.pathname);
-    if (current.href !== lookup.page || !page) return null;
-    const root = current.pathname.slice(0, page.index + 1);
-    const results = [];
-    const queue = [...new Set(lookup.ids.filter(id => /^[1-9]\d*$/.test(id)))];
-    async function readList() {
-      while (queue.length && current.href === location.href) {
-        const id = queue.shift();
-        for (const suffix of ['mod/assign/index.php?id=' + id, 'course/overview.php?id=' + id + '&expand[]=assign']) {
-          try {
-            const url = new URL(current.origin + root + suffix);
-            const response = await fetch(url, {
-              credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
-              referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000)
-            });
-            if (response.type === 'opaqueredirect') continue;
-            if (!response.ok || response.url !== url.href) break;
-            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-            if (isLogin(doc)) break;
-            results.push(...readIndex(doc, url));
-            break;
-          } catch { break; }
-        }
-      }
+  function requestOptions(job, timeout) {
+    const signal = AbortSignal.timeout(timeout);
+    return {
+      credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+      priority: job && !job.scanId ? 'low' : 'auto',
+      signal: job?.controller ? AbortSignal.any([signal, job.controller.signal]) : signal
+    };
+  }
+
+  // Never follow index redirects. Try the newer overview endpoint ourselves.
+  async function readStatus(page, id, job) {
+    const root = page.pathname.slice(0, page.pathname.lastIndexOf('/course/') + 1);
+    for (const suffix of ['mod/assign/index.php?id=' + id, 'course/overview.php?id=' + id + '&expand[]=assign']) {
+      if (location.href !== current.href || job?.controller?.signal.aborted) break;
+      try {
+        const url = new URL(current.origin + root + suffix);
+        const response = await fetch(url, { ...requestOptions(job, 5000), redirect: 'manual' });
+        if (response.type === 'opaqueredirect') continue;
+        if (!response.ok || response.url !== url.href) break;
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (!isLogin(doc)) return readIndex(doc, url);
+        break;
+      } catch { break; }
     }
-    await Promise.all([readList(), readList()]);
-    return current.href === location.href ? results : null;
+    return [];
+  }
+
+  if (lookup) {
+    if (current.href !== lookup.page || !/\/course\/(?:view|section)\.php$/.test(current.pathname) ||
+        !/^[1-9]\d*$/.test(lookup.id)) return null;
+    const rows = await readStatus(current, lookup.id);
+    return current.href === location.href ? rows : null;
   }
   if (/\/mod\/assign\/view\.php$/.test(current.pathname)) return readAssignment();
   if (/\/mod\/assign\/index\.php$|\/course\/overview\.php$/.test(current.pathname)) {
@@ -359,6 +362,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     const id = url.searchParams.get('id');
     if (url.origin !== current.origin || url.username || url.password ||
         !/\/course\/view\.php$/.test(url.pathname) || !/^\d+$/.test(id) || id === '1') continue;
+    if (options.preload && url.pathname !== current.pathname.replace(/my\/courses\.php$/, 'course/view.php')) return null;
     const courseKey = prefix + url.pathname + '?id=' + id;
     const courseName = clean(link.title) || text(link) || clean(link.getAttribute('aria-label'));
     if (!courses.has(courseKey) || courseName.length > courses.get(courseKey).courseName.length) {
@@ -366,19 +370,33 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     }
   }
 
-  // Read only links on this dashboard, using the tab's Moodle session. The
-  // detached documents are never inserted into either the tab or the popup.
   const results = [...courses.values()];
-  let next = 0;
-  async function readNext() {
-    while (next < results.length) {
-      const candidate = results[next++];
+  const cache = globalThis.courseDashboard;
+  if (options.preload && (!cache || !results.length || results.length > 12)) return null;
+  if (cache && results.length && /\/my\/courses\.php$/.test(current.pathname)) {
+    const key = JSON.stringify([current.href, results]);
+    return cache.run(key, scanId, options, scanCourses);
+  }
+  cache?.discard();
+  return scanCourses({ scanId });
+
+  async function scanCourses(job) {
+    const queue = results.map(course => ({ course }));
+    let next = 0;
+    const ready = [];
+    const active = () => current.href === location.href && !job.controller?.signal.aborted;
+    function progress(course, checked = ready.length) {
+      if (!job.scanId || !active() || checked === results.length) return;
+      // Only stream assignment metadata. Return the complete file list once.
+      const partial = course && { courseName: course.courseName, assignments: course.assignments };
+      chrome.runtime.sendMessage({ type: 'COURSE_PROGRESS', scanId: job.scanId, course: partial,
+        checked, total: results.length }).catch(() => {});
+    }
+    progress();
+
+    async function readPage(course, url) {
       try {
-        const url = new URL(candidate.courseKey, current);
-        const response = await fetch(url, {
-          credentials: 'same-origin', mode: 'same-origin', cache: 'no-store',
-          referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000)
-        });
+        const response = await fetch(url, requestOptions(job, 15000));
         if (!response.ok || new URL(response.url).pathname !== url.pathname ||
             new URL(response.url).searchParams.get('id') !== url.searchParams.get('id')) {
           throw new Error('Course unavailable');
@@ -387,16 +405,54 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
         if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) {
           throw new Error('Course unavailable');
         }
-        Object.assign(candidate, readCourse(doc, url));
+        Object.assign(course, readCourse(doc, url));
       } catch {
-        candidate.unavailable = true;
-        candidate.items = [];
+        course.unavailable = true;
+        course.items = [];
       }
     }
+
+    async function readNext() {
+      while (next < queue.length && active()) {
+        const { course, status } = queue[next++];
+        const url = new URL(course.courseKey, current);
+        if (status) {
+          const rows = await readStatus(url, course.assignmentCourseId, job);
+          const byUrl = new Map(rows.map(row => [row.url, row]));
+          for (const item of course.assignments) {
+            const row = byUrl.get(item.url);
+            if (row) {
+              item.status = row.status;
+              item.indexDue = row.due;
+            }
+          }
+        } else {
+          await readPage(course, url);
+          if (course.assignmentCourseId && course.assignments.length) {
+            queue.push({ course, status: true });
+            continue;
+          }
+        }
+        ready.push(course);
+        progress(course);
+      }
+    }
+    // Two low-priority readers while idle. Opening the popup joins the same
+    // queue, replays completed courses and raises the cap to four readers.
+    let extra;
+    job.join = id => {
+      job.scanId = id;
+      if (!ready.length) progress();
+      ready.forEach((course, i) => progress(course, i + 1));
+      if (!extra && options.preload) extra = Promise.all([readNext(), readNext()]);
+    };
+    const limit = options.preload ? 2 : 4;
+    await Promise.all(Array.from({ length: Math.min(results.length, limit) }, readNext));
+    if (extra) await extra;
+    if (!active()) return null;
+    return {
+      courseKey: prefix + current.pathname, courseName: 'My courses', overviewUrl,
+      courses: results, items: []
+    };
   }
-  await Promise.all(Array.from({ length: Math.min(results.length, 4) }, readNext));
-  return {
-    courseKey: prefix + current.pathname, courseName: 'My courses', overviewUrl,
-    courses: results, items: []
-  };
 }

@@ -1,9 +1,9 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 
-<p align="center">Save Moodle course files and downloadable LearnWorlds attachments on Kolektif.</p>
+<p align="center">Check Moodle deadlines, save course files in one ZIP and download supported Kolektif attachments.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.8.0/course-downloader-1.8.0.zip"><strong>⬇️ Download v1.8.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.9.0/course-downloader-1.9.0.zip"><strong>⬇️ Download v1.9.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
@@ -21,7 +21,7 @@
 <p align="center">
   <img src="docs/images/course.png" width="31%" alt="PDFs selected by default on a sample course">
   <img src="docs/images/viewer.png" width="31%" alt="Reading a PDF and choosing whether to download it">
-  <img src="docs/images/assignments.png" width="31%" alt="My courses with deadlines, time left and submission status grouped by urgency">
+  <img src="docs/images/assignments.png" width="31%" alt="UTM My courses with deadlines, the last check time and the Preload courses switch">
 </p>
 
 <details>
@@ -31,19 +31,23 @@
 
 </details>
 
-### Assignment reminders
+### Assignments and course files
 
-On **My courses**, the popup opens to **Assignments**. **Due soon** shows pending work due in the next 48 hours, nearest first. A softer blue countdown marks upcoming deadlines within seven days. Past deadlines from the last 14 days come next. When all past deadlines are older, **Upcoming** moves ahead of **Past due**. Cards show the weekday and deadline, with a countdown for confirmed pending work. The tab counts pending work and shows the total when nothing is pending. The heading breaks down pending work across all courses. Expand **Submitted** to review completed work. **Check in Moodle** groups unconfirmed submissions separately.
+Open **My courses** to see deadlines across your courses. Assignments appear as each course finishes loading. Select a course code to filter the list or choose [**Course files**](docs/images/my-courses.png) to download materials.
 
-Select a course code to filter the board. **All** and the course filters count every assignment, including submitted work. Use the arrow keys, Home or End to switch filters. Filtering stays in the popup.
+- **Due soon** puts confirmed pending work due within 48 hours first. **Upcoming** moves above **Past due** when every overdue item is more than 14 days old.
+- **Submitted** stays collapsed. **Check in Moodle** means the extension couldn’t confirm your submission. Open the assignment to confirm any extension or unclear date.
+- **Refresh** checks Moodle again after you submit work. Times use your device’s time zone. There are no desktop alerts.
 
-Choose [**Course files**](docs/images/my-courses.png) to browse and download materials. On individual courses, files still open first. Select **Assignments** for deadlines.
+**New in v1.9.0 · UTM only** — **Preload courses** is on by default. When My courses is visible and the browser is idle, the extension can check course pages and assignment lists before you click. It reuses results in that tab for up to one minute. UTM may log these visits. Turn it off at the bottom of **Assignments** to check only on demand.
 
-Open an assignment in Moodle and rescan to check an extension or an unclear status. Dates without a time zone assume your device time. There are no desktop alerts or scheduled checks.
+Preloading skips private windows, data saver and pages with more than 12 courses. You can still scan those pages manually. [Privacy details](PRIVACY.md)
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.8.0/course-downloader-1.8.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.9.0/course-downloader-1.9.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+
+**Already installed?** Finish any downloads, copy the extracted files into your existing extension folder, then click **Reload** on the extension card in your browser’s extension manager. Refresh any open **My courses** tab once.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -79,7 +83,7 @@ Open your browser’s extensions page, then follow the same steps. In Edge, look
 
 </details>
 
-Tested on Chrome and Edge for Windows. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
+v1.9.0 was tested in Chrome on Windows with fictional courses. Edge was checked on earlier versions. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
 
 ## LearnWorlds on Kolektif
 
@@ -139,7 +143,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.8.0 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.9.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
@@ -151,7 +155,7 @@ Chrome can keep an old error while showing the new code. After upgrading from v1
 <summary><strong>Install, update or fix a scan</strong></summary>
 
 - **Missing manifest?** Extract the ZIP and select the inner folder containing `manifest.json`.
-- **Updating or seeing a startup error?** Finish your downloads, copy the new files into the existing extension folder, then click **Reload** in your browser’s extension manager.
+- **Still seeing the old popup?** Check for version 1.9.0 in your extension manager and follow the [update steps](#install). Refresh the Moodle tab afterward.
 - **Missing files?** Choose **All files** and clear the search. Check site access and open separate Moodle folders or additional course pages individually.
 - **Download failed?** Sign in again, refresh the course and choose **Retry failed**.
 - **Removing the extension?** Choose **Remove** in the extension manager. Your downloaded files stay on your device.

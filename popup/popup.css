@@ -603,6 +603,11 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   border-color: var(--brand);
 }
 #boardNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
   position: relative;
   background: var(--paper);
   padding: 9px var(--gutter);
@@ -611,7 +616,8 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 #assignmentList { overflow: auto; min-height: 60px; scrollbar-width: thin; padding: 4px; margin: 0 -4px 8px; }
 #assignmentBoard #assignmentList { flex: 1; min-height: 0; padding: 4px var(--gutter) 20px; margin: 0; }
 #assignmentBoard #assignmentList:has(.assignment-empty) { display: grid; align-content: center; }
-#assignmentBoard:has(.assignment-empty) #boardNote { visibility: hidden; }
+#preloadOption { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--ink); }
+#assignmentBoard:has(.assignment-empty) #boardNote:has(#preloadOption[hidden]) { visibility: hidden; }
 .assignment-empty { display: grid; gap: 6px; padding: 30px 16px; text-align: center; color: var(--muted); }
 .assignment-empty svg { justify-self: center; color: var(--muted); }
 .assignment-empty strong { color: var(--ink); font-size: 15px; }

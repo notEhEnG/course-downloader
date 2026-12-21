@@ -51,7 +51,12 @@
   <section id="assignmentBoard" aria-label="Assignments across courses" hidden>
     <p id="courseWarning" hidden></p>
     <div id="courseFilters" role="group" aria-label="Filter assignments by course" hidden></div>
-    <p id="boardNote" class="assignment-note">Device time · Select an assignment to open Moodle.</p>
+    <div id="boardNote" class="assignment-note">
+      <span id="boardTime">Device time · Select an assignment to open Moodle.</span>
+      <label id="preloadOption" hidden title="Check up to 12 courses before opening the popup. UTM may log these visits. Refresh for the latest results.">
+        Preload courses <input type="checkbox" role="switch" id="preloadCourses" aria-description="UTM may log automatic course visits. Reuse results for up to one minute.">
+      </label>
+    </div>
   </section>
   <template id="assignmentIcons">
     <svg data-icon="clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>

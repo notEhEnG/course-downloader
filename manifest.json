@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Course Downloader for Moodle",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Save course files from Moodle and visible LearnWorlds attachments on Kolektif. Choose PDFs, preview notes and save a ZIP.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -45,6 +45,14 @@
     "https://qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com/*",
     "https://moodle.gsmd.ac.uk/*"
   ],
+  "content_scripts": [{
+    "matches": [
+      "https://elearning.utm.my/my/courses.php*",
+      "https://elearning.utm.my/*/my/courses.php*"
+    ],
+    "js": ["popup/scanner.js", "popup/preload.js"],
+    "run_at": "document_idle"
+  }],
   "background": {
     "service_worker": "background/service-worker.js"
   }

@@ -51,6 +51,10 @@ def check_assets(files):
                 *action["default_icon"].values(), "background/archive.html"):
         require("manifest.json", ref)
 
+    for script in manifest.get("content_scripts", []):
+        for ref in script.get("js", []) + script.get("css", []):
+            require("manifest.json", ref)
+
     for path, data in files.items():
         if path.endswith(".html"):
             for ref in re.findall(r"""<(?:link|script|img)\b[^>]*?\s(?:src|href)=["']([^"']+)""", data.decode()):

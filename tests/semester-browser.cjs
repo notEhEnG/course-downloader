@@ -436,6 +436,7 @@ async function checkAssignments(tab, popup) {
   const historySize = () => popup.evaluate(async () =>
     (await chrome.storage.local.get('downloadHistory')).downloadHistory.seen.length);
   const initialSize = await historySize();
+  assert.equal(await popup.locator('#list .file').count(), 0);
   await popup.locator('#viewFiles').click();
   await popup.locator('#download:enabled').waitFor();
   assert.equal(await historySize(), initialSize + 1);
@@ -503,6 +504,8 @@ async function checkCourseFilters(tab, popup) {
   const base = 'https://elearning.utm.my/filters/';
   const requests = [];
   let age = 41;
+  let release;
+  const slow = new Promise(resolve => { release = resolve; });
   const courses = ['DEMO1001-01 Engineering', 'DEMO1002 Digital Design', 'DEMO1003 Mechanics',
     'DEMO1004 Optics', 'DEMO1005 Circuit Analysis', 'DEMO1001-02 Engineering'];
   await tab.route(base + '**', route => {
@@ -514,7 +517,10 @@ async function checkCourseFilters(tab, popup) {
     if (address.pathname.endsWith('/my/courses.php')) {
       return html(courses.map((name, i) => '<a href="' + base + 'course/view.php?id=' + (i+2) + '">' + name + '</a>').join(''));
     }
-    if (address.pathname.endsWith('/course/view.php')) return html('<h1>' + courses[id-2] + '</h1>' + link);
+    if (address.pathname.endsWith('/course/view.php')) {
+      const respond = () => html('<h1>' + courses[id-2] + '</h1>' + link);
+      return id === 7 ? slow.then(respond) : respond();
+    }
     if (address.pathname.endsWith('/mod/assign/index.php')) {
       const due = new Date(Date.now() + (id === 2 ? -age : id) * 86400000 + (id === 3 ? 30000 : 0)).toISOString();
       return html('<table><tr><td>' + link + '</td><td><time datetime="' + due + '"></time></td>' +
@@ -523,12 +529,35 @@ async function checkCourseFilters(tab, popup) {
     return route.abort();
   });
   await popup.clock.install({ time: new Date() });
+  // Observe an automatic status check before opening the popup. The last
+  // course is held so the popup must join the in-flight queue.
+  const preloaded = tab.waitForResponse(base + 'mod/assign/index.php?id=2');
   await tab.goto(base + 'my/courses.php');
   await tab.bringToFront();
+  await preloaded;
   await popup.setViewportSize({ width: 360, height: 320 });
   await popup.reload();
+  // One pending course must not block verified results from the other five.
+  try {
+    await popup.getByText('5 of 6 checked', { exact: true }).waitFor();
+    await popup.locator('#assignmentBoard a').nth(4).waitFor();
+    assert.equal(await popup.locator('#assignmentBoard a').count(), 5);
+    assert.equal(await popup.locator('#assignmentList').getAttribute('aria-busy'), 'true');
+    assert.equal(await popup.locator('#assignmentBoard .upcoming').count(), 4);
+    assert.ok(await popup.locator('#viewFiles').isDisabled());
+    assert.ok(await popup.locator('#courseFilters').isHidden());
+  } finally { release(); }
   const heading = popup.getByRole('heading', { name: '5 upcoming · 1 past due', exact: true });
   await heading.waitFor();
+  assert.equal(requests.length, 13); // Dashboard plus six course/index pairs.
+  assert.equal(new Set(requests).size, 13);
+  assert.ok(await popup.locator('#preloadCourses').isChecked());
+  const checkedAt = await popup.locator('#boardTime').innerText();
+  await tab.bringToFront();
+  await popup.reload();
+  await heading.waitFor();
+  assert.equal(await popup.locator('#boardTime').innerText(), checkedAt);
+  assert.equal(requests.length, 13, 'reopening the popup reuses the completed scan');
   const filters = popup.locator('#courseFilters');
   const buttons = filters.locator('button');
   const board = popup.locator('#assignmentBoard');
@@ -570,9 +599,18 @@ async function checkCourseFilters(tab, popup) {
   assert.equal(requests.length, initial);
   age = 10;
   await popup.locator('#refresh').click();
+  await popup.locator('#refresh:enabled').waitFor();
   await board.locator('a.past').waitFor();
   assert.deepEqual(await order(), ['past', 'upcoming']);
   assert.equal(await popup.locator('#assignmentTotal').textContent(), '6');
+  assert.equal(requests.length, initial + 12, 'refresh skips the cache');
+  await tab.locator('a').last().evaluate(link => link.remove());
+  await tab.bringToFront();
+  await popup.reload();
+  await popup.getByText('5 on this page', { exact: true }).waitFor();
+  assert.equal(requests.length, initial + 22, 'changed Moodle filters invalidate the snapshot');
+  assert.equal(await board.locator('a').count(), 5);
+  console.log('PASS preloading, joining, reopening, refresh and Moodle filter changes');
   console.log('PASS keyboard course filters, duplicate course codes, countdown refresh and 14-day overdue ordering');
 }
 

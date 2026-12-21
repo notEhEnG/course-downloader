@@ -104,7 +104,7 @@ $('#historyDialog').addEventListener('downloadmissing', () => {
 
 async function matchSaved(track = false) {
   const ticket = ++matchRequest;
-  if (!course) return;
+  if (!course || filesUnseen) return;
   const items = course.items.map(({ id, url, revision }) => ({ id, url, revision }));
   try {
     const reply = await chrome.runtime.sendMessage({ type: 'MATCH_HISTORY', items, track, incognito: privateWindow });
@@ -689,13 +689,53 @@ $('#viewFiles').addEventListener('click', async () => {
   if (!filesUnseen || !course?.courses) return;
   filesUnseen = false;
   scanning = true;
-  update();
+  renderList();
   try { await matchSaved(true); }
   finally { scanning = false; update(); }
 });
 
-async function scan() {
+const preload = $('#preloadCourses');
+preload.onchange = async () => {
+  preload.disabled = true;
+  try {
+    await chrome.storage.local.set({ preloadCourses: preload.checked });
+  } catch {
+    preload.checked = !preload.checked;
+    $('#boardTime').textContent = 'Could not save preference.';
+  } finally { preload.disabled = false; }
+};
+
+async function scanTab(tab, url, learnWorlds, refresh) {
+  const target = { tabId: tab.id };
+  const func = learnWorlds ? scanLearnWorldsPage : scanMoodlePageInTab;
+  const overview = !learnWorlds && /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.test(url.pathname);
+  if (!overview) {
+    const [result] = await chrome.scripting.executeScript({ target, func, args: [url.origin] });
+    return result?.result;
+  }
+
+  const scanId = crypto.randomUUID();
+  function onProgress(message, sender) {
+    if (message?.type === 'COURSE_PROGRESS' && message.scanId === scanId &&
+        sender.id === chrome.runtime.id && sender.tab?.id === tab.id &&
+        sender.frameId === 0 && sender.url === url.href) assignments.progress(message, url);
+  }
+  document.body.classList.add('checking-courses');
+  assignments.progress({}, url);
+  chrome.runtime.onMessage.addListener(onProgress);
+  try {
+    const [result] = await chrome.scripting.executeScript({ target, func, args: [url.origin, null, scanId, { refresh }] });
+    if (!result?.result?.courses) assignments.clear();
+    return result?.result;
+  } finally {
+    chrome.runtime.onMessage.removeListener(onProgress);
+  }
+}
+
+async function scan(refresh = false) {
   scanning = true;
+  $('#preloadOption').hidden = true;
+  $('#boardTime').textContent = 'Device time · Select an assignment to open Moodle.';
   filesUnseen = false;
   assignments.clear();
   attachmentNote.hidden = allowFiles.hidden = locateFiles.hidden = true;
@@ -730,14 +770,13 @@ async function scan() {
     }
     site = url;
     const learnWorlds = site.origin === MoodleSites.kolektif;
-    if (!learnWorlds && /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.test(url.pathname)) {
-      document.body.classList.add('checking-courses');
-      $('#course-name').textContent = 'Checking courses and assignments…';
+    const payload = await scanTab(tab, url, learnWorlds, refresh === true);
+    if (payload?.checkedAt && !privateWindow) {
+      const time = new Date(payload.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      $('#boardTime').textContent = 'Checked ' + time + ' · Local time';
+      preload.checked = (await chrome.storage.local.get({ preloadCourses: true })).preloadCourses;
+      $('#preloadOption').hidden = false;
     }
-    const [injection] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, func: learnWorlds ? scanLearnWorldsPage : scanMoodlePageInTab, args: [site.origin]
-    });
-    const payload = injection?.result;
     if (!payload) {
       showEmpty('Page changed', 'Open the downloader again on the course page you want to scan.');
       return;
@@ -776,7 +815,7 @@ async function scan() {
       showEmpty('No course files found', 'Check that you’re signed in. If this course loads one chapter at a time, open it and rescan.');
       return;
     }
-    const [custom] = await folderPreferences([payload]);
+    const custom = payload.courses ? {} : (await folderPreferences([payload]))[0];
     const prefs = await chrome.storage.local.get({ renameMode: 'original',
       skipSaved: true, bundle: true });
     if (course?.courseKey !== payload.courseKey) {
@@ -815,9 +854,16 @@ async function scan() {
     $('main').hidden = false;
     newIds.clear();
     updatedIds.clear();
-    renderList();
     filesUnseen = !!course.courses && document.body.classList.contains('assignment-view');
-    await matchSaved(!filesUnseen);
+    if (filesUnseen) {
+      rows = [];
+      groups = [];
+      visible = [];
+      list.replaceChildren();
+      return;
+    }
+    renderList();
+    await matchSaved(true);
   } catch (err) {
     assignments.clear();
     showEmpty('Could not scan this page', 'Check site access and reload the course before rescanning.');
@@ -907,11 +953,11 @@ $('#historyDialog').addEventListener('historychange', event => {
     updatedIds.clear();
     selectUnsaved();
     changesOnly.ariaPressed = 'false';
-    if (course) renderList();
+    if (course && !filesUnseen) renderList();
     else update();
     return;
   }
-  matchSaved(wasOff && !filesUnseen).then(() => DownloadHistory.refresh());
+  matchSaved(wasOff).then(() => DownloadHistory.refresh());
 });
 $('#destination').onclick = () => {
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;
@@ -943,7 +989,7 @@ $('#folder-form').onsubmit = async event => {
       else privateFolders.delete(course.courseKey);
     } else if (custom) {
       await chrome.storage.local.set({ [course.preferenceKey]: { name } });
-    } else {
+    } else if (course.preferenceKey) {
       await chrome.storage.local.remove(course.preferenceKey);
     }
     course.folderName = name;
@@ -973,7 +1019,7 @@ $('#reveal').onclick = async () => {
     update();
   }
 };
-$('#refresh').onclick = scan;
+$('#refresh').onclick = () => scan(true);
 $('#open-utm').onclick = () => chrome.tabs.create({ url: overviewUrl || 'https://elearning.utm.my/' });
 $('#downloads').onclick = () => chrome.tabs.create({ url: 'chrome://downloads/' });
 $('#dismiss').onclick = () => {

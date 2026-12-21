@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.9.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.0) — 21 Dec 2026
+
+- **My courses** shows assignments as each course finishes. Opening **Course files** builds the file list and checks download history on demand.
+- **Preload courses** is on by default for UTM My courses. A new content script checks course pages and assignment lists while the tab is visible and the browser is idle. UTM may record those visits. Turn it off at the bottom of **Assignments**.
+- Reopening the popup can reuse a completed scan in the same tab for up to one minute. **Refresh** bypasses it. A changed course list starts a new scan.
+- Automatic checks skip private windows, data saver and pages with more than 12 courses. No new permissions or sites were added.
+
 ## [v1.8.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.8.0) — 21 Dec 2026
 
 - **My courses** opens to **Assignments**. Filter by course code, see submission status and time left, and open an assignment in Moodle. Switch to **Course files** for downloads. Individual courses still open to files.

@@ -8,6 +8,88 @@ const { runInNewContext } = require('node:vm');
 const source = readFileSync(join(__dirname, '../popup/scanner.js'), 'utf8');
 const origin = 'https://elearning.utm.my';
 
+const preloadSource = readFileSync(join(__dirname, '../popup/preload.js'), 'utf8');
+
+async function preloadTab({ privateTab = false, enabled = true, saveData = false } = {}) {
+  const events = {}, timers = new Map(), calls = [];
+  const window = { addEventListener(name, fn) { events[name] = fn; } };
+  window.top = window;
+  let now = 0;
+  const env = {
+    location: new URL(origin + '/26271/my/courses.php'), window,
+    document: { hidden: false, addEventListener: window.addEventListener },
+    performance: { now: () => now }, navigator: { connection: { saveData } },
+    requestIdleCallback(fn) { fn(); }, cancelIdleCallback() {},
+    AbortController, chrome: {
+      extension: { inIncognitoContext: privateTab }, runtime: { id: 'test' },
+      storage: { local: {
+        async get() { return { preloadCourses: enabled }; },
+        onChanged: { addListener(fn) { events.setting = fn; } }
+      } }
+    },
+    setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    async scanMoodlePageInTab(...args) { calls.push(args); }
+  };
+  runInNewContext(preloadSource, env);
+  await new Promise(resolve => setImmediate(resolve));
+  function advance(ms) {
+    now += ms;
+    for (const [fn, due] of timers) if (due <= now && timers.delete(fn)) fn();
+  }
+  return { cache: env.courseDashboard, document: env.document, advance, calls, events };
+}
+
+test('preload skips private windows, data saver, opt-out, hidden and short visits, without polling', async () => {
+  for (const settings of [{ privateTab: true }, { enabled: false }, { saveData: true }]) {
+    const tab = await preloadTab(settings);
+    tab.advance(60000);
+    assert.equal(tab.calls.length, 0);
+  }
+  const tab = await preloadTab();
+  tab.advance(150);
+  tab.document.hidden = true;
+  tab.events.visibilitychange();
+  tab.advance(1000);
+  assert.equal(tab.calls.length, 0);
+  tab.document.hidden = false;
+  tab.events.visibilitychange();
+  tab.advance(500);
+  tab.advance(120000);
+  assert.equal(tab.calls.length, 1);
+  assert.equal(tab.calls[0][3].preload, true);
+});
+
+test('dashboard memory expires and never reuses failed, changed, refreshed or disabled scans', async () => {
+  const { cache, advance, events } = await preloadTab();
+  let reads = 0;
+  const scan = (key, options = {}, failed = false) => cache.run(key, 'popup', options, async () =>
+    ({ serial: ++reads, courses: [{ assignments: [{ status: failed ? '' : 'No submission' }] }] }));
+  await scan('A');
+  advance(59999);
+  assert.equal((await scan('A')).serial, 1);
+  advance(1);
+  assert.equal((await scan('A')).serial, 2);
+  assert.equal((await scan('B')).serial, 3);
+  assert.equal((await scan('B', { refresh: true }, true)).serial, 4);
+  assert.equal((await scan('B')).serial, 5);
+  events.pagehide();
+  assert.equal((await scan('B')).serial, 6);
+  events.setting({ preloadCourses: { newValue: false } });
+  assert.equal((await scan('B')).serial, 7);
+  assert.equal((await scan('B')).serial, 8);
+});
+
+test('hiding the dashboard cancels speculative work and never serves an aborted result', async () => {
+  const tab = await preloadTab();
+  const pending = tab.cache.run('A', null, { preload: true }, job => new Promise(resolve => {
+    job.controller.signal.addEventListener('abort', () => resolve({ courses: [] }));
+  }));
+  tab.document.hidden = true;
+  tab.events.visibilitychange();
+  assert.equal(await pending, null);
+});
+
 test('late course cards extend the wait, unrelated dashboard mutations do not', async () => {
   const links = [];
   const requests = [];
@@ -93,8 +175,32 @@ test('dashboard reads four courses at a time without referrers or cached pages, 
     assert.equal(options.credentials, 'same-origin');
     assert.equal(options.mode, 'same-origin');
   }
-  await scan(origin, { page: location.href, ids: ['2'] });
+  location.pathname = '/26271/course/view.php';
+  location.search = '?id=2';
+  await scan(origin, { page: location.href, id: '2' });
   assert.equal(requests.at(-1).href, origin + '/26271/mod/assign/index.php?id=2');
+});
+
+test('leaving My courses stops the queue and discards partial results', async () => {
+  const location = new URL(origin + '/26271/my/courses.php');
+  const links = Array.from({ length: 8 }, (_, i) => ({
+    href: origin + '/26271/course/view.php?id=' + (i + 2), title: 'Test', closest: () => null
+  }));
+  const requests = [], progress = [];
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location, AbortSignal,
+    document: { querySelector: () => null, querySelectorAll: () => links },
+    chrome: { runtime: { async sendMessage(message) { progress.push(message); } } },
+    async fetch(url) {
+      requests.push(url.href);
+      await Promise.resolve();
+      location.href = origin + '/login/index.php';
+      return { ok: false };
+    }
+  });
+  assert.equal(await scan(origin, null, 'scan-1'), null);
+  assert.equal(requests.length, 4);
+  assert.deepEqual(progress.map(p => [p.scanId, p.checked, p.total]), [['scan-1', 0, 8]]);
 });
 
 test('Moodle keeps mixed-case resource URLs intact and strips bidi controls from labels', async () => {
