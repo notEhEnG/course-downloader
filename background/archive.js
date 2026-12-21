@@ -101,6 +101,7 @@ async function startArchive(job) {
   job.packed = 0;
   job.phase = 'collecting';
   await saveJob(job);
+  await setRecoveryAlarm(true);
   try {
     if (await archivePageOpen()) await releaseArchive();
     await chrome.offscreen.createDocument({
@@ -139,8 +140,7 @@ async function resumeArchive(job, id) {
 
 async function cancelArchive(job) {
   if (job.archiveId != null) {
-    await chrome.downloads.cancel(job.archiveId);
-    const [record] = await chrome.downloads.search({ id: job.archiveId });
+    const record = await cancelAndInspect(job.archiveId);
     if (record?.state === 'complete') return resumeArchive(job, job.archiveId);
   }
   return finishArchive(job, 'cancelled');
@@ -156,6 +156,12 @@ async function archiveEvent(message, sender) {
   switch (message.event) {
     case 'begin':
       if (item?.status !== 'queued') return { ok: false };
+      item.status = 'resolving';
+      await saveJob(job, false);
+      return { ok: true, granted: await MoodleSites.granted(job.origin, item.url) };
+    case 'retry':
+      if (item?.status !== 'downloading' || item.bytesReceived !== 0 || item.retried) return { ok: false };
+      item.retried = true;
       item.status = 'resolving';
       await saveJob(job, false);
       return { ok: true, granted: await MoodleSites.granted(job.origin, item.url) };

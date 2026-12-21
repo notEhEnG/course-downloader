@@ -29,7 +29,12 @@ function hasPdfHeader(bytes) {
   return new TextDecoder().decode(bytes).includes('%PDF-');
 }
 
-export async function readPdfBytes(response, maxBytes = MAX_PDF_BYTES) {
+export function loadingProgress(bytes) {
+  const amount = bytes >= 1_000_000 ? (bytes / 1_000_000).toFixed(1) + ' MB' : Math.ceil(bytes / 1000) + ' KB';
+  return 'Loading PDF… ' + amount;
+}
+
+export async function readPdfBytes(response, maxBytes = MAX_PDF_BYTES, onProgress) {
   const invalidPdf = 'This link did not return a PDF. Open the original to check your sign-in.';
   const tooLarge = 'This PDF is too large to preview. Open the original to view it.';
   const contentType = response.headers.get('content-type')?.toLowerCase();
@@ -61,6 +66,7 @@ export async function readPdfBytes(response, maxBytes = MAX_PDF_BYTES) {
       }
       size += value.byteLength;
       chunks.push(value);
+      onProgress?.(size);
     }
     if (!hasPdfHeader(header.subarray(0, size))) throw new Error(invalidPdf);
   } finally {

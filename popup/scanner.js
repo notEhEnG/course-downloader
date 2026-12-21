@@ -15,12 +15,21 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
   if (/\/login(?:\/|$)/i.test(current.pathname) || isLogin(document)) {
     return { login: true };
   }
+  // Strip directional overrides from labels only. Keep actual request URLs intact.
+  const clean = value => (value || '').replace(/[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\x00-\x1f\s]+/g, ' ').trim();
+  const ignored = '.accesshide,.sr-only,.visually-hidden,.badge,.activitybadge,.resourcelinkdetails,script,style';
+  // Work entirely on the live or detached DOM without cloning activities or their images.
+  function content(node) {
+    if (!node.firstElementChild) return node.textContent;
+    let value = '';
+    for (let c = node.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === Node.TEXT_NODE) value += c.nodeValue;
+      else if (c.nodeType === Node.ELEMENT_NODE && !c.matches(ignored)) value += content(c);
+    }
+    return value;
+  }
   function text(node) {
-    if (!node) return '';
-    const copy = node.cloneNode(true);
-    copy.querySelectorAll('.accesshide,.sr-only,.visually-hidden,.badge,.activitybadge,.resourcelinkdetails,script,style')
-      .forEach(el => el.remove());
-    return copy.textContent.replace(/\s+/g, ' ').trim();
+    return node ? clean(content(node)) : '';
   }
 
   // Assignment views can count towards completion. Only read an individual
@@ -48,10 +57,11 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
       // Some themes put Opened and Due on the same line.
       let value = '';
       for (let n = label.nextSibling; n && !n.matches?.('strong,br'); n = n.nextSibling) {
-        if (n.matches?.('time[datetime]')) return n.dateTime;
+        const time = n.matches?.('time[datetime]') ? n : n.querySelector?.('time[datetime]');
+        if (time?.dateTime) return time.dateTime;
         value += n.textContent;
       }
-      return value.trim();
+      return clean(value);
     }
     return '';
   }
@@ -94,11 +104,14 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     return rows;
   }
 
+  const dashboard = /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.exec(current.pathname);
+
   // Only the course index is requested. Reject redirects (including login)
   // and construct the newer Moodle overview path ourselves if needed.
   if (lookup) {
-    if (current.href !== lookup.page || !/\/(?:course\/(?:view|section)\.php|my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(current.pathname)) return null;
-    const root = current.pathname.replace(/(?:course\/(?:view|section)\.php|my\/(?:courses\.php|index\.php)?|index\.php)?$/, '');
+    const page = dashboard || /\/course\/(?:view|section)\.php$/.exec(current.pathname);
+    if (current.href !== lookup.page || !page) return null;
+    const root = current.pathname.slice(0, page.index + 1);
     const results = [];
     const queue = [...new Set(lookup.ids.filter(id => /^[1-9]\d*$/.test(id)))];
     async function readList() {
@@ -131,10 +144,11 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
 
   function readCourse(doc, page) {
     const courseName = text(doc.querySelector('.page-header-headings h1, #page-header h1')) ||
-      text(doc.querySelector('h1')) || doc.title.replace(/^Course:\s*/i, '').split('|')[0].trim() || page.hostname;
+      text(doc.querySelector('h1')) || clean(doc.title).replace(/^Course:\s*/i, '').split('|')[0].trim() || page.hostname;
     const courseKey = prefix + page.pathname + '?id=' + (page.searchParams.get('id') || courseName);
     const types = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i;
     const seen = new Map();
+    const headings = new Map();
 
     // Only explicit, resource-scoped metadata is evidence of a revision.
     function revisionOf(link, activity) {
@@ -213,18 +227,23 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
           else if (video) type = 'VIDEO';
         }
         if (!type || (video && !['VIDEO', 'MP4'].includes(type))) return;
-        id = url.origin + url.pathname.split('pluginfile.php')[0] + 'pluginfile.php' + path.replace(/^.*\/pluginfile\.php/, '');
+        const prefix = url.pathname.split(/\/pluginfile\.php(?:\/|$)/i)[0];
+        id = url.origin + prefix + '/pluginfile.php' + path.replace(/^.*?\/pluginfile\.php(?=\/|$)/i, '');
+        filename = clean(filename);
       }
       const section = link.closest('li.section,[data-for="section"],.course-section,.topics > li,.weeks > li,section[id^="section-"]');
-      const heading = section?.querySelector('.sectionname,[data-for="section_title"],.section-title') || section?.querySelector('h2,h3,h4');
+      if (section && !headings.has(section)) {
+        const heading = section.querySelector('.sectionname,[data-for="section_title"],.section-title') || section.querySelector('h2,h3,h4');
+        headings.set(section, text(heading));
+      }
       const activity = link.closest('li.activity,.activity,.activity-item,[data-for="cmitem"],.fp-filename-icon,tr');
       if (!type) type = resourceType(link, activity);
       const instance = link.querySelector('.instancename') || (resource && activity?.querySelector('.instancename'));
       const label = text(instance) || text(link);
-      const title = label.replace(/\s+(?:PDF|File)$/i, '').trim() || filename || link.title || 'Untitled resource';
+      const title = label.replace(/\s+(?:PDF|File)$/i, '').trim() || filename || clean(link.title) || 'Untitled resource';
       const entry = {
         id, url: url.href, filename, title,
-        section: text(heading) || (embedded ? 'Current resource' : 'General'),
+        section: headings.get(section) || (embedded ? 'Current resource' : 'General'),
         fileType: type, isPdf: type === 'PDF', revision: revisionOf(link, activity)
       };
       const previous = seen.get(id);
@@ -243,7 +262,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
 
     // Hidden sections are still in the DOM. Avoid duplicates from Moodle's course index.
     const root = doc.querySelector('#region-main') || doc.querySelector('main,[role="main"]') || doc;
-    const links = root.querySelectorAll('a[href*="resource/view.php"],a[href*="pluginfile.php"]');
+    const links = root.querySelectorAll('a[href*="resource/view.php"],a[href*="pluginfile.php" i]');
     for (const link of links) {
       if (link.closest('#courseindex, #courseindex-content, [data-region="courseindex"]')) continue;
       add(link, link.getAttribute('href'));
@@ -273,7 +292,6 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     return { courseKey, courseName, items: [...seen.values()], assignments: [...assignments.values()], assignmentCourseId };
   }
 
-  const dashboard = /\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(current.pathname);
   if (!dashboard) {
     if (!/\/(?:course\/(?:view|section)|mod\/(?:resource|folder|page)\/view)\.php$/i.test(current.pathname)) {
       return { unsupported: true };
@@ -283,7 +301,6 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
 
   // Moodle may render the overview and its cards asynchronously. Re-query
   // the block after each update instead of holding a replaced DOM node.
-  const personal = /\/my\/(?:courses\.php|index\.php)?$/.test(current.pathname);
   const linkSelector = 'a[href*="course/view.php"]';
   function overviewScope() {
     const block = document.querySelector('.block_myoverview,[data-block="myoverview"],[data-region="myoverview"]');
@@ -292,15 +309,20 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     if (!/\/my\/courses\.php$/.test(current.pathname)) return null;
     return document.querySelector('#region-main, [role="main"], main') || document;
   }
-  function courseLinks() {
-    const scope = overviewScope();
+  function emptyOverview(scope) {
+    const empty = scope?.querySelector('[data-region="empty-message"], .empty-placeholder-image-lg');
+    return !!empty && !empty.closest('[hidden], .d-none, [aria-busy="true"]');
+  }
+  function courseLinks(scope = overviewScope()) {
     if (!scope) return [];
     return [...scope.querySelectorAll(linkSelector)].filter(link =>
       !link.closest('nav, [hidden], [aria-hidden="true"].dropdown-menu, .d-none'));
   }
-  if ((personal || overviewScope()) && !courseLinks().length && typeof MutationObserver !== 'undefined') {
+  const initial = overviewScope();
+  if (initial && !courseLinks(initial).length && !emptyOverview(initial) && typeof MutationObserver !== 'undefined') {
     await new Promise(resolve => {
       let settle;
+      let previousLinks = [];
       function finish() {
         observer.disconnect();
         clearTimeout(limit);
@@ -308,19 +330,25 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
         resolve();
       }
       const observer = new MutationObserver(() => {
-        if (!courseLinks().length) return;
+        // Page animations must not keep restarting the wait for course cards.
+        const scope = overviewScope();
+        const hrefs = courseLinks(scope).map(link => link.href);
+        if (!hrefs.length && emptyOverview(scope)) return finish();
+        if (hrefs.length === previousLinks.length && hrefs.every((href, i) => href === previousLinks[i])) return;
+        previousLinks = hrefs;
         clearTimeout(settle);
+        if (!hrefs.length) return;
         settle = setTimeout(finish, 250);
       });
       const limit = setTimeout(finish, 5000);
       observer.observe(document.documentElement, {
-        childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'href']
+        childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'href', 'aria-busy']
       });
     });
   }
   if (location.href !== current.href) return null;
   const myCourses = document.querySelector('a[href*="/my/courses.php"]');
-  const overview = new URL(myCourses?.href || (/\/my\//.test(current.pathname) ? 'courses.php' : 'my/courses.php'), current);
+  const overview = new URL(myCourses?.href || current.origin + current.pathname.slice(0, dashboard.index + 1) + 'my/courses.php', current);
   const overviewUrl = overview.origin === current.origin && /\/my\/courses\.php$/.test(overview.pathname)
     ? overview.origin + overview.pathname : '';
   const courses = new Map();
@@ -332,7 +360,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
     if (url.origin !== current.origin || url.username || url.password ||
         !/\/course\/view\.php$/.test(url.pathname) || !/^\d+$/.test(id) || id === '1') continue;
     const courseKey = prefix + url.pathname + '?id=' + id;
-    const courseName = link.title || text(link) || link.getAttribute('aria-label') || '';
+    const courseName = clean(link.title) || text(link) || clean(link.getAttribute('aria-label'));
     if (!courses.has(courseKey) || courseName.length > courses.get(courseKey).courseName.length) {
       courses.set(courseKey, { courseKey, courseName });
     }
@@ -348,7 +376,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
       try {
         const url = new URL(candidate.courseKey, current);
         const response = await fetch(url, {
-          credentials: 'same-origin', mode: 'same-origin', signal: AbortSignal.timeout(15000)
+          credentials: 'same-origin', mode: 'same-origin', cache: 'no-store',
+          referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000)
         });
         if (!response.ok || new URL(response.url).pathname !== url.pathname ||
             new URL(response.url).searchParams.get('id') !== url.searchParams.get('id')) {
@@ -365,7 +394,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
       }
     }
   }
-  await Promise.all([readNext(), readNext()]);
+  await Promise.all(Array.from({ length: Math.min(results.length, 4) }, readNext));
   return {
     courseKey: prefix + current.pathname, courseName: 'My courses', overviewUrl,
     courses: results, items: []

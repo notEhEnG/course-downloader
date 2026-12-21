@@ -110,6 +110,7 @@ output, #page-indicator {
 }
 #viewer-error { color: var(--error); }
 #page-slot { display: grid; min-width: max-content; padding: 12px; }
+#page-slot[aria-busy=true] { opacity: .85; }
 #page-canvas {
   display: block;
   justify-self: center;

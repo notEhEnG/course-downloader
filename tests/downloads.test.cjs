@@ -116,7 +116,7 @@ function worker(initialState = 'in_progress') {
 
   function send(type, args = {}, sender) {
     sender ||= { id: chrome.runtime.id,
-      url: chrome.runtime.getURL(type === 'RESOLVE_PREVIEW' ? 'viewer/viewer.html' : 'popup/popup.html') };
+      url: chrome.runtime.getURL('popup/popup.html') };
     return new Promise(resolve => {
       assert.deepEqual(chrome.runtime.onMessage.emit({ type, ...args }, sender, data => resolve(structuredClone(data))), [true]);
     });
@@ -474,7 +474,8 @@ test('worker checks the sending extension page, including viewer frames and popu
   assert.deepEqual(onMessage.emit({ type: 'ZIP_EVENT' }, popup, assert.fail), [false]);
   assert.deepEqual(onMessage.emit({ type: 'RESOLVE_PREVIEW', item }, popup, assert.fail), [false]);
   assert.equal((await w.send('GET_HISTORY', {}, popup)).days, 180);
-  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }, viewer), { url: pdf });
+  assert.deepEqual(onMessage.emit({ type: 'RESOLVE_PREVIEW', item }, viewer, assert.fail), [false]);
+  assert.deepEqual(onMessage.emit({ type: 'CHECK_FILE_TYPE', item }, viewer, assert.fail), [false]);
 });
 
 test('Kolektif single downloads, history skip, reselect and revoked file permission', async () => {
@@ -497,8 +498,14 @@ test('Kolektif single downloads, history skip, reselect and revoked file permiss
   ]);
   assert.doesNotMatch(JSON.stringify(w.local), /token=|https:|lwfiles/);
   grants.pop();
-  const failed = await w.start([{ ...item, url: urls[1] }], { origin: portal });
-  assert.equal(failed.failed, 1);
+  const previous = w.session.downloadJob;
+  for (const bundle of [false, true]) {
+    const items = (bundle ? urls : urls.slice(1)).map(url => ({ ...item, url }));
+    const failed = await w.send('START_DOWNLOADS', { origin: portal, items, bundle });
+    assert.equal(failed.ok, false);
+    assert.match(failed.error, /Allow file access/);
+    assert.equal(w.session.downloadJob, previous);
+  }
   assert.equal(w.requests.length, 4);
 });
 
@@ -523,8 +530,30 @@ test('probing a resource and embedded document omits referrers and cached respon
     probes.push([options.referrerPolicy, options.cache]);
     return url === pdf ? response(pdf) : response(url, 'text/html', { text: () => '<iframe src="' + pdf + '"></iframe>' });
   };
-  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }), { url: pdf });
+  assert.equal((await w.env.resolveDownloadTarget(item, undefined, origin, true)).url, pdf);
   assert.deepEqual(probes, [['no-referrer', 'no-store'], ['no-referrer', 'no-store']]);
+});
+
+test('the viewer reads the validated direct or embedded PDF stream without a second fetch', async () => {
+  const { readPdfBytes } = await import('../viewer/preview-data.mjs');
+  for (const wrapped of [false, true]) {
+    const w = worker();
+    const requests = [];
+    const signal = new AbortController().signal;
+    const bytes = '%PDF-1.7\nfixture';
+    w.env.fetch = async (url, options) => {
+      assert.equal(options.signal, signal);
+      requests.push(url);
+      if (wrapped && url !== pdf) {
+        return response(url, 'text/html', { text: async () => '<object data="' + pdf + '"></object>' });
+      }
+      return response(pdf, 'application/pdf', { body: new Response(bytes).body });
+    };
+    const target = await w.env.resolveDownloadTarget(wrapped ? item : { ...item, url: pdf }, signal, origin, true);
+    assert.equal(new TextDecoder().decode(await readPdfBytes(target.response)), bytes);
+    assert.deepEqual(requests, wrapped ? [item.url + '&redirect=1', pdf] : [pdf]);
+    assert.equal(w.requests.length, 0);
+  }
 });
 
 test('a sleeping worker resumes a saved resolver once and tracks the browser ID until completion', async () => {
@@ -570,7 +599,7 @@ test('an interrupted browser handoff without an ID is never submitted a second t
   assert.match(fresh.session.downloadJob.items[0].error, /Check your browser downloads/);
 });
 
-test('non-ZIP recovery starts and stops with the batch and tolerates unavailable alarms', async () => {
+test('download recovery starts and stops with the batch and tolerates unavailable alarms', async () => {
   const w = worker();
   const name = 'course-download-recovery';
   await w.start();
@@ -581,7 +610,7 @@ test('non-ZIP recovery starts and stops with the batch and tolerates unavailable
   await done.start();
   assert.equal(done.alarms.size, 0);
   const archive = await archiveWorker();
-  assert.equal(archive.alarms.size, 0);
+  assert.equal(archive.alarms.size, 1);
   archive.chrome.alarms.onAlarm.emit({ name });
   await archive.flush();
   assert.equal(archive.session.downloadJob.status, 'running');
@@ -629,14 +658,14 @@ test('cancellation stops polling and does not add cancelled files to history', a
   assert.equal(w.requests.length, 1);
 });
 
-test('preview reuses the permission and document checks and returns only a PDF link or error', async () => {
+test('preview reuses the permission and document checks and returns a validated PDF response', async () => {
   const w = worker();
   w.env.fetch = async url => url === pdf
     ? response(pdf)
     : response(url, 'text/html', { text: async () => '<iframe src="' + pdf + '"></iframe>' });
-  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }), { url: pdf });
+  assert.equal((await w.env.resolveDownloadTarget(item, undefined, origin, true)).url, pdf);
   w.env.fetch = async () => response(pdf, 'application/octet-stream');
-  assert.deepEqual(await w.send('RESOLVE_PREVIEW', { item }), { url: pdf });
+  assert.equal((await w.env.resolveDownloadTarget(item, undefined, origin, true)).url, pdf);
   for (const [url, mime] of [
     [origin + '/pluginfile.php/resource.doc', 'application/msword'],
     [origin + '/pluginfile.php/opaque', 'application/octet-stream'],
@@ -644,10 +673,10 @@ test('preview reuses the permission and document checks and returns only a PDF l
     [origin + '/login/index.php', 'text/html']
   ]) {
     w.env.fetch = async () => response(url, mime);
-    assert.equal(typeof (await w.send('RESOLVE_PREVIEW', { item })).error, 'string');
+    await assert.rejects(w.env.resolveDownloadTarget(item, undefined, origin, true), /PDF|login/);
   }
   w.chrome.permissions.getAll = async () => ({ origins: [] });
-  assert.match((await w.send('RESOLVE_PREVIEW', { item })).error, /access removed/);
+  await assert.rejects(w.env.resolveDownloadTarget(item, undefined, origin, true), /access removed/);
   assert.deepEqual(w.requests, []);
 });
 
@@ -799,4 +828,108 @@ test('a failed ZIP never records a successful member or skips it next time', asy
   assert.equal(entries.length, 2);
   assert.ok(entries.every(entry => entry.status === 'failed' && !entry.archiveName));
   assert.deepEqual((await w.send('MATCH_HISTORY', { items: w.items })).ids, []);
+});
+
+test('a completed handoff wins a cancellation race for a single file or ZIP', async () => {
+  for (const archive of [false, true]) {
+    const w = archive ? await archiveWorker() : worker();
+    if (archive) {
+      for (const index of [0, 1]) {
+        await w.signal('begin', { index });
+        await w.signal('packed', { index, path: 'Lecture.pdf' });
+      }
+      await w.signal('finalizing');
+      await w.signal('ready', { url: 'blob:' + w.chrome.runtime.getURL('archive-id') });
+    } else await w.start();
+    w.chrome.downloads.cancel = async id => {
+      w.records.get(id).state = 'complete';
+      throw new Error('Already finished');
+    };
+    const { job } = await w.send('CANCEL_DOWNLOADS');
+    assert.equal(job.cancelled, false);
+    assert.equal(job.status, 'done');
+    assert.equal(job.completed, archive ? 2 : 1);
+    assert.equal(w.alarms.size, 0);
+    assert.equal((await w.send('GET_HISTORY')).entries.length, job.completed);
+  }
+});
+
+test('a rejected cancellation rechecks the browser and keeps polling only live transfers', async () => {
+  const w = worker();
+  await w.start();
+  w.chrome.downloads.cancel = async () => { throw new Error('Race'); };
+  const live = await w.send('CANCEL_DOWNLOADS');
+  assert.equal(live.ok, false);
+  assert.equal(w.session.downloadJob.status, 'running');
+  assert.equal(w.timers.size, 1);
+  w.records.get(200).state = 'interrupted';
+  assert.equal((await w.send('CANCEL_DOWNLOADS')).job.status, 'cancelled');
+  assert.equal(w.timers.size, 0);
+});
+
+test('lost ZIP document fails safely, cleans staging and stops its alarm', async () => {
+  const w = await archiveWorker();
+  await w.signal('begin', { index: 0 });
+  await w.chrome.offscreen.closeDocument();
+  const removed = [];
+  w.env.navigator.storage.getDirectory = async () => ({ removeEntry: async name => removed.push(name) });
+  w.chrome.alarms.onAlarm.emit({ name: 'course-download-recovery' });
+  await w.flush();
+  assert.equal(w.session.downloadJob.status, 'done_with_errors');
+  assert.equal(w.session.downloadJob.failed, 2);
+  assert.equal(w.alarms.size, 0);
+  assert.deepEqual(removed, ['course-downloader-staging.zip']);
+  assert.equal(w.requests.length, 0);
+});
+
+test('prefetch retry checks permission again, only once and before any bytes', async () => {
+  const w = await archiveWorker();
+  for (const index of [0, 1]) {
+    assert.equal((await w.signal('retry', { index })).ok, false);
+    assert.equal((await w.signal('begin', { index })).granted, true);
+    await w.signal('progress', { index, received: index, total: 64 });
+  }
+  w.chrome.permissions.getAll = async () => ({ origins: [] });
+  assert.deepEqual(await w.signal('retry', { index: 0 }), { ok: true, granted: false });
+  await w.signal('progress', { index: 0, received: 0, total: 64 });
+  for (const index of [0, 1]) assert.equal((await w.signal('retry', { index })).ok, false);
+});
+
+test('rejecting a completed file removes only the active extension handoff and keeps evidence on cleanup failure', async () => {
+  for (const [patch, failRemove, expected] of [
+    [{}, false, [200, 'erase:200']],
+    [{ byExtensionId: undefined }, false, [200, 'erase:200']],
+    [{ mime: 'application/pdf', finalUrl: mmu }, false, [200, 'erase:200']],
+    [{}, true, [200]],
+    [{ byExtensionId: 'foreign' }, false, []],
+    [{ id: 201 }, false, []],
+    [{ endTime: new Date(0).toISOString() }, false, []]
+  ]) {
+    const w = worker();
+    await w.start();
+    const operations = [];
+    w.chrome.downloads.removeFile = async id => {
+      operations.push(id);
+      if (failRemove) throw new Error('Locked');
+    };
+    w.chrome.downloads.erase = async ({ id }) => operations.push('erase:' + id);
+    Object.assign(w.records.get(200), { state: 'complete', mime: 'text/html' }, patch);
+    await w.tickPoll();
+    assert.equal(w.session.downloadJob.failed, 1);
+    assert.deepEqual(operations, expected);
+  }
+});
+
+test('old popup cannot dismiss a newer batch and history labels strip direction controls', async () => {
+  const w = worker('complete');
+  await w.start([{ ...item, title: 'Le\u202ecture\u2069' }], { courseName: 'Labs\u061c', courseKey: 'sample' });
+  const current = w.session.downloadJob;
+  const { entries } = await w.send('GET_HISTORY');
+  assert.equal(entries[0].title, 'Lecture');
+  assert.equal(entries[0].courseName, 'Labs');
+  assert.doesNotMatch(JSON.stringify(w.local), /[\u061c\u202e\u2069]/);
+  await w.send('CLEAR_JOB_STATE', { startedAt: current.startedAt - 1, courseKey: 'sample' });
+  assert.ok(w.session.downloadJob);
+  await w.send('CLEAR_JOB_STATE', { startedAt: current.startedAt, courseKey: 'sample' });
+  assert.equal(w.session.downloadJob, undefined);
 });

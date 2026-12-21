@@ -149,6 +149,6 @@ test('rejects non-MP4 video, HTML, login, external embeds and non-PDF previews',
   await assert.rejects(env.resolveDownloadTarget({ url: file }, signal, origin), /web page/);
   for (const mime of ['video/mp4', 'application/octet-stream']) {
     env.fetch = async () => response(file, mime);
-    assert.match((await env.handleMessage({ type: 'RESOLVE_PREVIEW', item })).error, /PDF/);
+    await assert.rejects(env.resolveDownloadTarget({ ...item, isPdf: true }, signal, origin, true), /PDF/);
   }
 });

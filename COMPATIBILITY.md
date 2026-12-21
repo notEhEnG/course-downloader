@@ -1,12 +1,14 @@
 # Learning portal coverage
 
-**v1.7.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.7.1** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+**v1.7.1** was checked in Chrome with fictional courses, assignment dates, PDF previews and ZIP downloads. These simulations check browser behavior. Real download speeds depend on the portal, connection and file sizes. No new portals or permissions were added.
 
 On 21 December 2026, **v1.7.0** passed offline Chrome checks using fictional Moodle 4.5 and 5.x assignment layouts. The checks covered submitted, draft, reopened and unknown states, separate resubmission links, extensions and the 48-hour window. **Signed-in assignment checks remain unverified.** Themes and languages vary. Confirm dates in Moodle, especially if your profile and device use different time zones.
 

@@ -1,5 +1,5 @@
 import { AnnotationMode, getDocument, GlobalWorkerOptions } from './pdfjs/pdf.min.mjs';
-import { parsePageNumber, previewKey, readPdfBytes, resolvedPreviewUrl, selectPreview } from './preview-data.mjs';
+import { loadingProgress, parsePageNumber, previewKey, readPdfBytes, resolvedPreviewUrl, selectPreview } from './preview-data.mjs';
 
 const asset = path => new URL('./pdfjs/' + path, import.meta.url).href;
 GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
@@ -79,16 +79,43 @@ function cancelFile() {
   load = null;
   pdf = null;
   ui.slot.replaceChildren();
+  ui.slot.removeAttribute('aria-busy');
   ui.slot.hidden = true;
   ui.viewport.scrollTo(0, 0);
   updatePageControls();
 }
 
-async function renderPage(resetScroll = false) {
+// Anchor the point on the paper under the viewport centre, accounting for
+// centred narrow pages, padding and scrollbars. The canvas stays mounted
+// during rendering so panning while zooming also affects this anchor.
+function swapCanvas(canvas, resetScroll) {
+  const previous = resetScroll ? null : ui.slot.firstElementChild?.getBoundingClientRect();
+  const canAnchor = previous?.width > 0 && previous.height > 0;
+  let x, y, centreX, centreY;
+  if (canAnchor) {
+    const bounds = ui.viewport.getBoundingClientRect();
+    centreX = bounds.left + ui.viewport.clientLeft + ui.viewport.clientWidth / 2;
+    centreY = bounds.top + ui.viewport.clientTop + ui.viewport.clientHeight / 2;
+    x = (centreX - previous.left) / previous.width;
+    y = (centreY - previous.top) / previous.height;
+  }
+  ui.slot.replaceChildren(canvas);
+  ui.slot.hidden = false;
+  if (!canAnchor) {
+    ui.viewport.scrollTo(0, 0);
+  } else {
+    const page = canvas.getBoundingClientRect();
+    if (!page.width || !page.height) return;
+    ui.viewport.scrollBy(page.left + x * page.width - centreX, page.top + y * page.height - centreY);
+  }
+}
+
+async function renderPage() {
   cancelRender();
   if (!pdf) return;
   const revision = renderRevision;
   const number = pageNumber;
+  ui.slot.setAttribute('aria-busy', 'true');
   try {
     const page = await pdf.getPage(number);
     if (revision !== renderRevision) return;
@@ -102,6 +129,7 @@ async function renderPage(resetScroll = false) {
       Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)));
     const canvas = document.createElement('canvas');
     canvas.id = 'page-canvas';
+    canvas.dataset.page = number;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Page ' + number + ' of ' + pdf.numPages);
     canvas.width = Math.max(1, Math.floor(viewport.width * pixels));
@@ -117,9 +145,7 @@ async function renderPage(resetScroll = false) {
     await renderTask.promise;
     if (revision !== renderRevision) return;
     renderTask = null;
-    ui.slot.replaceChildren(canvas);
-    ui.slot.hidden = false;
-    if (resetScroll) ui.viewport.scrollTo(0, 0);
+    swapCanvas(canvas, ui.slot.firstElementChild?.dataset.page !== String(number));
     updatePageControls();
     notify('');
   } catch {
@@ -128,6 +154,8 @@ async function renderPage(resetScroll = false) {
     ui.slot.replaceChildren();
     ui.slot.hidden = true;
     notify('This page could not be rendered. Try another page or open the original.', true);
+  } finally {
+    if (revision === renderRevision) ui.slot.removeAttribute('aria-busy');
   }
 }
 
@@ -176,17 +204,22 @@ async function showFile(startPage = 1) {
   const timer = setTimeout(() => current.controller.abort(), 30_000);
   notify('Loading PDF…');
   try {
-    if (!await MoodleSites.granted(origin, item.url)) throw new Error('Enable access to this site to preview its PDF.');
+    // Resolve in this viewer so the validated response stream stays usable.
+    // Changing files aborts both the Moodle lookup and the PDF transfer.
+    const { response } = await resolveDownloadTarget(
+      { ...item, isPdf: true }, current.controller.signal, origin, true);
     if (current !== load) return;
-    const resolved = await chrome.runtime.sendMessage({ type: 'RESOLVE_PREVIEW', item });
-    if (current !== load) return;
-    if (resolved?.error) throw new Error(resolved.error);
-    const url = resolvedPreviewUrl(MoodleSites, { origin }, resolved?.url);
-    if (!url) throw new Error('The file link could not be opened.');
-    const response = await MoodleSites.fetchFile(url, origin, current.controller.signal).catch(() => {
-      throw new Error('The PDF could not be loaded. Open the original to check your access.');
+    if (!resolvedPreviewUrl(MoodleSites, { origin }, response.url)) {
+      throw new Error('The file link could not be opened.');
+    }
+    // Keep the live region quiet on fast transfers and avoid per-chunk DOM writes.
+    let lastUpdate = performance.now();
+    const bytes = await readPdfBytes(response, undefined, size => {
+      const now = performance.now();
+      if (current !== load || now - lastUpdate < 500) return;
+      lastUpdate = now;
+      notify(loadingProgress(size));
     });
-    const bytes = await readPdfBytes(response);
     if (current !== load) return;
     clearTimeout(timer);
     notify('Preparing PDF…');
@@ -198,6 +231,7 @@ async function showFile(startPage = 1) {
       wasmUrl: asset('wasm/'),
       maxImageSize: 24_000_000,
       canvasMaxAreaInBytes: 32_000_000,
+      isEvalSupported: false,
       useWasm: false,
       useWorkerFetch: false,
       enableXfa: false
@@ -207,7 +241,7 @@ async function showFile(startPage = 1) {
     pdf = loadedPdf;
     if (Number.isInteger(startPage) && startPage > 0 && startPage <= pdf.numPages) pageNumber = startPage;
     updatePageControls();
-    await renderPage(true);
+    await renderPage();
   } catch (error) {
     if (current !== load) return;
     const detail = error?.name === 'PasswordException'
@@ -240,9 +274,8 @@ function goToPage(number) {
   if (!pdf || number === pageNumber || !Number.isInteger(number) || number < 1 || number > pdf.numPages) return;
   pageNumber = number;
   updatePageControls();
-  notify('Rendering page ' + number + '…');
-  ui.slot.hidden = true;
-  void renderPage(true);
+  if (ui.slot.hidden) notify('Rendering page ' + number + '…');
+  void renderPage();
 }
 
 function changeZoom(factor) {
@@ -315,10 +348,27 @@ window.addEventListener('keydown', event => {
     closePreview();
     return;
   }
-  if (!pdf || event.target === ui.pageNumber || event.target.isContentEditable) return;
+  if (event.target === ui.pageNumber || event.target.isContentEditable) return;
+  if (event.key === '[' || event.key === ']') {
+    if (ui.fileNavigation.hidden) return;
+    event.preventDefault();
+    changeFile(event.key === '[' ? -1 : 1);
+    return;
+  }
+  if (!pdf) return;
   switch (event.key) {
-    case 'ArrowLeft': goToPage(pageNumber - 1); break;
-    case 'ArrowRight': goToPage(pageNumber + 1); break;
+    case 'ArrowLeft':
+    case 'ArrowRight': {
+      const direction = event.key === 'ArrowLeft' ? -1 : 1;
+      if (zoom !== null && ui.viewport.scrollWidth > ui.viewport.clientWidth) {
+        ui.viewport.scrollBy(60 * direction, 0);
+      } else goToPage(pageNumber + direction);
+      break;
+    }
+    case 'PageUp': goToPage(pageNumber - 1); break;
+    case 'PageDown': goToPage(pageNumber + 1); break;
+    case 'Home': goToPage(1); break;
+    case 'End': goToPage(pdf.numPages); break;
     case '+': case '=': changeZoom(1.2); break;
     case '-': changeZoom(1 / 1.2); break;
     case '0': changeZoom(null); break;

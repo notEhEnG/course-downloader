@@ -69,6 +69,23 @@ test('PDF sniffing accepts a split header and an octet-stream response', async (
   assert.equal(new TextDecoder().decode(await readPdfBytes(response)), parts.join(''));
 });
 
+test('PDF preview reports cumulative bytes without rereading the response', async () => {
+  const { loadingProgress, readPdfBytes } = await core;
+  const progress = [];
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('%PDF-1.7'));
+      controller.enqueue(new Uint8Array(1024));
+      controller.close();
+    }
+  });
+  const bytes = await readPdfBytes(new Response(stream), undefined, size => progress.push(size));
+  assert.equal(bytes.length, 1032);
+  assert.deepEqual(progress, [8, 1032]);
+  assert.equal(loadingProgress(1500), 'Loading PDF… 2 KB');
+  assert.equal(loadingProgress(2_400_000), 'Loading PDF… 2.4 MB');
+});
+
 test('sign-in responses and invalid PDF bytes are rejected', async () => {
   const { readPdfBytes } = await core;
   const html = new Response('<html>%PDF-</html>', { headers: { 'content-type': 'text/html; charset=UTF-8' } });

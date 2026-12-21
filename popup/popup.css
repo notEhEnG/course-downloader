@@ -85,8 +85,8 @@ main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .select-field svg { position: absolute; right: 10px; width: 16px; pointer-events: none; color: var(--muted); }
 select { appearance: none; font-weight: 600; padding: 0 30px 0 11px; }
 select:hover { border-color: var(--muted); }
-.actions { gap: 14px; min-height: 40px; font-size: 12px; }
-.master { display: inline-flex; align-items: center; gap: 9px; flex: 1; min-height: 30px; font-weight: 600; }
+.actions { gap: 10px; flex-wrap: wrap; min-height: 40px; font-size: 12px; }
+.master { display: inline-flex; align-items: center; gap: 7px; flex: 1 0 auto; min-height: 30px; font-weight: 600; }
 #expand { border-left: 1px solid var(--line); padding-left: 14px; border-radius: 0; }
 .actions button, #downloads, .progress-meta button { min-height: 28px; color: var(--brand); }
 .actions button:enabled:hover, #downloads:hover, .progress-meta button:hover { text-decoration: underline; }
@@ -113,7 +113,8 @@ select:hover { border-color: var(--muted); }
 .badge { border-radius: 5px; padding: 3px 6px; font-size: 10.5px; line-height: 1.25; letter-spacing: .25px; font-weight: 700; color: var(--muted); background: var(--bg); }
 .badge.pdf { background: var(--hover); color: var(--muted); }
 .check-type { color: var(--brand); min-height: 26px; }
-.check-type:hover { background: var(--tint); }
+.check-type:disabled { color: var(--muted); }
+.check-type:enabled:hover { background: var(--tint); }
 .badge, .file .icon { flex: none; }
 .file svg { width: 16px; }
 .group-head {

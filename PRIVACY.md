@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.7.0 · 21 December 2026**
+**Course Downloader for Moodle · 1.7.1 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -27,11 +27,15 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| Browser's local extension storage | Folder names, ZIP, naming and skip preferences | Remove the extension to clear its local settings. |
+| Browser's local extension storage | ZIP, naming and skip settings. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
 | Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
 | Temporary extension storage | A ZIP is built locally by streaming selected files to a private temporary file. Space is needed for both the archive and the saved copy. | The extension removes the temporary archive after saving, failure or cancellation. If the browser still holds the file open, cleanup retries for up to three seconds. It also checks for leftovers on browser startup and extension updates. |
 | Your device | Saved files and the browser's download history | Manage these separately. Removing the extension leaves the files in place. |
+
+Custom folders are preferences and survive clearing history. When you revisit a course in a regular window, older folder keys that included the course address are migrated or removed. Unvisited courses can retain older keys. In private windows, custom folder names last only until the popup closes. A hash can still link repeated visits on the device.
+
+For separate downloads, the extension checks the final file type and address. If the browser reports HTML or an unapproved destination, the extension tries to remove the rejected file and its browser download entry using the active download ID. If removal fails, check Downloads before retrying.
 
 The extension uses local and session storage. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
 
@@ -51,7 +55,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | `downloads` | Start downloads, track progress, cancel a batch and reveal a saved file. With history enabled, check individual saved download IDs for existing files. |
 | [`sidePanel`](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) | Open the PDF viewer beside your course in supported browsers. |
 | `storage` | Keep preferences and let a batch continue when the popup closes. |
-| [`alarms`](https://developer.chrome.com/docs/extensions/reference/api/alarms) | Wake a suspended download worker to check an active separate-file batch. The one-minute alarm is cleared when that batch ends. It does not schedule course scans. |
+| [`alarms`](https://developer.chrome.com/docs/extensions/reference/api/alarms) | Wake a suspended download worker to check an active download or recover an interrupted ZIP. The one-minute alarm is cleared when that batch ends. It does not schedule course scans. |
 | [`offscreen`](https://developer.chrome.com/docs/extensions/reference/api/offscreen) | Prepare and save one ZIP in a hidden local document while the popup is closed. |
 
 ### Inspect the code

@@ -32,8 +32,8 @@ const DownloadHistory = (() => {
     try {
       const bytes = await chrome.storage.local.getBytesInUse('downloadHistory');
       if (ticket !== revision) return;
-      const size = bytes < 1024 ? bytes + ' B' : bytes < 1048576 ?
-        (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(2) + ' MB';
+      const size = bytes < 1_000 ? bytes + ' B' : bytes < 1_000_000 ?
+        (bytes / 1_000).toFixed(1) + ' KB' : (bytes / 1_000_000).toFixed(2) + ' MB';
       usage.textContent = entries.length + ' of 1,000 results · ' + size;
       usage.hidden = false;
     } catch { /* Measuring space should never prevent access to history. */ }
@@ -61,6 +61,16 @@ const DownloadHistory = (() => {
     label.textContent = 'Unavailable';
     label.className = 'history-result unavailable';
     row.querySelector('button')?.remove();
+  }
+
+  async function showFile(id) {
+    const [file] = await chrome.downloads.search({ id });
+    if (file?.id !== id || !file.exists || file.state !== 'complete' ||
+        (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) {
+      missing(id);
+      throw new Error('File unavailable.');
+    }
+    await chrome.downloads.show(id);
   }
 
   async function check(id) {
@@ -120,13 +130,7 @@ const DownloadHistory = (() => {
       show.append(document.querySelector('#destination svg').cloneNode(true));
       show.onclick = async () => {
         try {
-          const [file] = await chrome.downloads.search({ id: entry.downloadId });
-          if (!file?.exists || file.state !== 'complete' ||
-              (file.byExtensionId && file.byExtensionId !== chrome.runtime.id)) {
-            missing(entry.downloadId);
-            throw new Error();
-          }
-          await chrome.downloads.show(entry.downloadId);
+          await showFile(entry.downloadId);
           showError('');
         } catch {
           showError('File unavailable. Check your browser downloads.');
@@ -253,7 +257,7 @@ const DownloadHistory = (() => {
   // Older Chromium builds ignore closedby. Only a full click outside the
   // bounds should dismiss, never a click on padding or a drag from inside.
   if (!('closedBy' in HTMLDialogElement.prototype)) {
-    for (const modal of [settingsDialog, dialog]) {
+    for (const modal of document.querySelectorAll('dialog[closedby="any"]')) {
       let startedOutside = false;
       const outside = event => {
         if (event.target !== modal) return false;
@@ -279,5 +283,5 @@ const DownloadHistory = (() => {
     dialog.showModal();
     load();
   };
-  return { watch, unavailable, refresh() { if (dialog.open && confirm.hidden && !saving) load(); } };
+  return { watch, unavailable, showFile, refresh() { if (dialog.open && confirm.hidden && !saving) load(); } };
 })();

@@ -1,0 +1,157 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const source = readFileSync(join(__dirname, '../popup/scanner.js'), 'utf8');
+const origin = 'https://elearning.utm.my';
+
+test('late course cards extend the wait, unrelated dashboard mutations do not', async () => {
+  const links = [];
+  const requests = [];
+  let observer, limit, settle, restarts = 0;
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, AbortSignal, location: new URL(origin + '/my/courses.php'),
+    document: { querySelector: () => null, querySelectorAll: () => links },
+    MutationObserver: class {
+      constructor(change) { observer = change; }
+      observe() {}
+      disconnect() {}
+    },
+    setTimeout(callback) {
+      if (!limit) limit = callback;
+      else { settle = callback; restarts++; }
+      return callback;
+    },
+    clearTimeout(timer) { if (timer === settle) settle = null; },
+    async fetch(url) { requests.push(url.href); return { ok: false }; }
+  });
+  const pending = scan(origin);
+  const card = id => ({ href: origin + '/course/view.php?id=' + id, title: 'Test', closest: () => null });
+  links.push(card(2));
+  observer();
+  observer();
+  links.push(card(3));
+  observer();
+  observer();
+  assert.equal(restarts, 2);
+  assert.deepEqual(requests, []);
+  settle();
+  await pending;
+  assert.deepEqual(requests, links.map(link => link.href));
+});
+
+test('a dashboard without overview and a visible empty filter finish without waiting', async () => {
+  for (const path of ['/my', '/my/', '/my/index.php', '/my/courses.php']) {
+    const empty = { closest: () => null };
+    const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+      URL, location: new URL(origin + '/26271' + path),
+      document: {
+        querySelector: s => s.includes('empty-message') ? empty : null,
+        querySelectorAll: () => []
+      },
+      MutationObserver: class { constructor() { assert.fail('unexpected wait'); } }
+    });
+    const result = await scan(origin);
+    assert.equal(result.overviewUrl, origin + '/26271/my/courses.php');
+    if (path.endsWith('courses.php')) assert.equal(result.courses.length, 0);
+    else assert.equal(result.landing, true);
+  }
+});
+
+test('dashboard reads four courses at a time without referrers or cached pages, retaining the Moodle prefix', async () => {
+  const links = Array.from({ length: 12 }, (_, i) => ({
+    href: origin + '/26271/course/view.php?id=' + (i + 2),
+    title: '\u2066Course\u202e ' + i,
+    closest: () => null
+  }));
+  const requests = [];
+  let peak = 0, active = 0;
+  const location = new URL(origin + '/26271/my');
+  const scope = { querySelectorAll: () => links };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location, AbortSignal,
+    document: { querySelector: s => s.includes('block_myoverview') ? scope : null },
+    async fetch(url, options) {
+      requests.push({ href: url.href, options });
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return { ok: false };
+    }
+  });
+  const { courses } = await scan(origin);
+  assert.equal(peak, 4);
+  assert.deepEqual(requests.map(r => r.href), links.map(link => link.href));
+  assert.equal(courses[0].courseName, 'Course 0');
+  assert.equal(courses.length, 12);
+  for (const { options } of requests) {
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.referrerPolicy, 'no-referrer');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.mode, 'same-origin');
+  }
+  await scan(origin, { page: location.href, ids: ['2'] });
+  assert.equal(requests.at(-1).href, origin + '/26271/mod/assign/index.php?id=2');
+});
+
+test('Moodle keeps mixed-case resource URLs intact and strips bidi controls from labels', async () => {
+  const raw = origin + '/26271/PluginFile.PHP/42/lecture%E2%80%AE.pdf';
+  const link = {
+    getAttribute: key => key === 'href' ? raw : null, closest: () => null,
+    textContent: '', querySelector: () => null
+  };
+  const doc = {
+    title: 'Course: Demo\u061c title',
+    querySelector: () => null,
+    querySelectorAll: selector => selector.includes('pluginfile.php" i') ? [link] : []
+  };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location: new URL(origin + '/26271/course/view.php?id=42'), document: doc
+  });
+  const { courseName, items: [file] } = await scan(origin);
+  assert.equal(courseName, 'Demo title');
+  assert.equal(file.url, raw);
+  assert.equal(file.id, origin + '/26271/pluginfile.php/42/lecture\u202e.pdf');
+  assert.equal(file.title, 'lecture.pdf');
+  assert.equal(file.filename, 'lecture.pdf');
+  link.textContent = 'Lab\u200f one';
+  assert.equal((await scan(origin)).items[0].title, 'Lab one');
+});
+
+test('wrapped Moodle time takes precedence over localized text', async () => {
+  const time = { dateTime: '2026-11-29T06:30:00+08:00' };
+  const label = { textContent: 'Due:', nextSibling: { querySelector: () => time, textContent: 'Esok' } };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location: new URL(origin + '/mod/assign/view.php?id=42'),
+    document: {
+      querySelector: () => null,
+      querySelectorAll: selector => selector.includes('activity-dates') ? [label] : []
+    }
+  });
+  assert.equal((await scan(origin)).assignments[0].due, time.dateTime);
+});
+
+test('LearnWorlds cleans fallback titles and download attributes while preserving the request', () => {
+  const site = 'https://kolektif.org';
+  const node = {
+    tagName: 'A', download: 'Notes\u202e.pdf', innerText: 'Download',
+    closest: () => null, getClientRects: () => [1], hasAttribute: key => key === 'download',
+    getAttribute: key => key === 'href' ? '/attachments/My%E2%80%AE.pdf' : ''
+  };
+  const scan = runInNewContext(readFileSync(join(__dirname, '../popup/learnworlds.js'), 'utf8') +
+      '\nscanLearnWorldsPage', {
+    URL, location: new URL(site + '/path-player?courseid=abcd'),
+    document: {
+      title: 'My\u2066 Course\u2069', querySelector: () => null,
+      querySelectorAll: selector => selector.includes('a[href]') ? [node] : []
+    }
+  });
+  const { courseName, items: [file] } = scan(site);
+  assert.equal(courseName, 'My Course');
+  assert.equal(file.title, 'Notes.pdf');
+  assert.equal(file.filename, file.title);
+  assert.equal(file.url, site + '/attachments/My%E2%80%AE.pdf');
+});

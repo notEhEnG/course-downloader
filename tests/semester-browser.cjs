@@ -103,6 +103,7 @@ async function checkSemester(tab, popup, worker) {
   assert.ok(await selectGuide.isChecked(), 'new PDF should be selected despite previous picks');
   assert.ok(await lecture.getByRole('checkbox').isChecked(), 'unsaved files start checked on a new scan');
   const changes = popup.locator('#changes-only');
+  assert.equal(await changes.innerText(), 'New & updated (1)');
   await changes.click();
   assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Lab guide']);
   await changes.click();
@@ -164,6 +165,120 @@ async function checkSemester(tab, popup, worker) {
   console.log('PASS PDF-only default, manual formats, rescan and explicit access to video-only courses');
 }
 
+async function checkControls(tab, popup) {
+  await tab.goto(courseUrl);
+  await tab.locator('main').evaluate(main => main.insertAdjacentHTML('beforeend',
+    '<a href="/mod/resource/view.php?id=992015">Other resource</a>'));
+  await tab.bringToFront();
+  await popup.setViewportSize({ width: 464, height: 576 });
+  await popup.reload();
+  await popup.locator('#refresh:enabled').waitFor();
+  await popup.locator('#type').selectOption('all');
+  const boxes = popup.locator('.file input');
+  assert.equal(await boxes.count(), 5);
+  await popup.locator('#clear').click();
+  await boxes.nth(0).click();
+  const title = popup.locator('.file .name').nth(2);
+  await title.evaluate(el => {
+    window.labelPresses = [];
+    el.closest('label').addEventListener('mousedown', event => {
+      window.labelPresses.push(event.defaultPrevented);
+    });
+  });
+  await title.click({ modifiers: ['Shift'] });
+  assert.equal(await popup.evaluate(() => getSelection().toString()), '');
+  assert.deepEqual(await boxes.evaluateAll(nodes => nodes.map(node => node.checked)), [true, true, true, false, false]);
+  await title.click();
+  assert.deepEqual(await popup.evaluate(() => window.labelPresses), [true, false]);
+  assert.ok(!await boxes.nth(2).isChecked());
+  await popup.keyboard.press('/');
+  assert.equal(await popup.evaluate(() => document.activeElement.id), 'search');
+  await popup.keyboard.type('Tutorial');
+  assert.equal(await boxes.count(), 1);
+  await popup.keyboard.press('Escape');
+  assert.equal(await boxes.count(), 5);
+  await popup.locator('#clear').focus();
+  await popup.keyboard.press('Control+f');
+  assert.equal(await popup.evaluate(() => document.activeElement.id), 'search');
+  const stored = () => popup.evaluate(async () =>
+    Object.entries(await chrome.storage.local.get(null)).filter(([key]) => key.startsWith('folder:')));
+  async function saveFolder(name) {
+    await popup.locator('#destination').click();
+    if (name) await popup.locator('#folder-input').fill(name);
+    else await popup.locator('#automatic').click();
+    await popup.locator('#apply').click();
+    await popup.locator('#settings').waitFor({ state: 'hidden' });
+  }
+  for (const [bytes, expected] of [[1000, '1.0 KB'], [1_000_000, '1.00 MB']]) {
+    await popup.evaluate(value => { chrome.storage.local.getBytesInUse = async () => value; }, bytes);
+    await openHistory(popup, 180);
+    await popup.locator('#historyUsage').filter({ hasText: expected }).waitFor();
+    await popup.locator('#historyClose').click();
+  }
+  await saveFolder('');
+  assert.deepEqual(await stored(), []);
+  await popup.evaluate(() => chrome.storage.local.set({ ['folder:' + course.courseKey]: { name: 'Lab' } }));
+  await rescan(popup);
+  assert.equal(await popup.locator('#folder-name').innerText(), 'Lab');
+  const prefs = await stored();
+  assert.equal(prefs.length, 1);
+  assert.match(prefs[0][0], /^folder:v2:[a-f0-9]{64}$/);
+  await popup.evaluate(() => {
+    const query = chrome.tabs.query;
+    chrome.tabs.query = async options => (await query(options)).map(t => ({ ...t, incognito: true }));
+  });
+  await rescan(popup);
+  assert.notEqual(await popup.locator('#folder-name').innerText(), 'Lab');
+  await saveFolder('Private test');
+  await rescan(popup);
+  assert.equal(await popup.locator('#folder-name').innerText(), 'Private test');
+  assert.deepEqual(await stored(), prefs);
+  await popup.reload();
+  await popup.locator('#refresh:enabled').waitFor();
+  await saveFolder('');
+  assert.deepEqual(await stored(), []);
+  await popup.locator('#type').selectOption('all');
+  await popup.evaluate(() => {
+    const file = course.items[0];
+    job = { status: 'running', courseKey: course.courseKey, total: 1, completed: 0, failed: 0,
+      folderName: 'Old folder', renameMode: 'original', items: [{ ...file, status: 'downloading',
+        totalBytes: 18_000_000, bytesReceived: 4_200_000 }] };
+    update();
+  });
+  assert.ok(await popup.locator('.check-type').isDisabled());
+  assert.match(await popup.locator('#status').innerText(), /4\.2 \/ 18 MB/);
+  await popup.evaluate(() => {
+    job.status = 'done_with_errors';
+    job.failed = 1;
+    job.items[0].status = 'error';
+    course.folderName = 'New folder';
+    course.renameMode = 'smart';
+    const send = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async message => {
+      if (message.type !== 'START_DOWNLOADS') return send(message);
+      window.attempt = message;
+      return { ok: true };
+    };
+    update();
+  });
+  await popup.locator('#retry').click();
+  assert.deepEqual(await popup.evaluate(() => [attempt.folderName, attempt.renameMode]), ['New folder', 'smart']);
+  await popup.evaluate(() => {
+    const downloadId = 87767;
+    job = { status: 'done', courseKey: course.courseKey, startedAt: 123, total: 1, completed: 1, failed: 0,
+      items: [{ ...course.items[0], status: 'done', downloadId, resolvedFilename: 'Old.pdf' }] };
+    chrome.downloads.search = async ({ id }) => [{ id, exists: false, state: 'complete' }];
+    chrome.downloads.show = async () => { window.revealed = true; };
+    DownloadHistory.watch([downloadId], new Set([downloadId]));
+    update();
+  });
+  await popup.locator('#reveal').click();
+  await popup.getByText(/File unavailable/).waitFor();
+  assert.ok(!await popup.evaluate(() => window.revealed));
+  await popup.waitForFunction(() => job === null);
+  console.log('PASS keyboard, range selection, private and migrated folders, retry settings, bytes and missing files');
+}
+
 async function checkAssignments(tab, popup) {
   const base = 'https://elearning.utm.my/26271/';
   const course = base + 'course/view.php?id=42';
@@ -172,6 +287,8 @@ async function checkAssignments(tab, popup) {
   const overview = base + 'course/overview.php?id=42&expand[]=assign';
   const near = new Date(Date.now() + 9000000).toISOString();
   const later = new Date(Date.now() + 72 * 3600000).toISOString();
+  const cardDates = ['Tuesday, 10 November 2026, 12:00 AM',
+    `<time datetime="${near}"></time>`, `<time datetime="${later}"></time>`, ''];
   const titles = ['Homework 1', 'Homework Resubmission', 'Lab report', 'Design brief'];
   const requests = [];
   let mode = 'classic';
@@ -183,7 +300,7 @@ async function checkAssignments(tab, popup) {
     if (url === course) return html('<h1>DEMO1210 Circuit Design</h1><a href="/pluginfile.php/42/lecture.pdf">Lecture 1</a>' +
       titles.map((title, i) => `<div class="activity"><a href="${view + (i+1)}&extra=private">${title}</a>
       <div data-region="activity-dates"><strong>Opened:</strong> Tuesday, 3 November 2026, 12:00 AM
-      <strong>Due:</strong> Tuesday, 10 November 2026, 12:00 AM</div></div>`).join('') +
+      <strong>Due:</strong> ${cardDates[i]}</div></div>`).join('') +
       '<a href="https://example.invalid/mod/assign/view.php?id=3">Foreign</a>');
     if (url === index && mode === 'modern') return route.fulfill({ status: 303, headers: { location: overview } });
     if (url === index && mode === 'login') return html('<form><input type="password"></form>');
@@ -193,6 +310,10 @@ async function checkAssignments(tab, popup) {
         'Draft (not submitted)', 'Unrecognised'];
       return html('<table>' + statuses.map((status, i) => {
         const due = mode === 'past' ? new Date(Date.now() - 86400000).toISOString() : i === 2 ? later : near;
+        // Blank or unrecognised dates should retain the usable course-card time.
+        if (mode === 'classic' && (i === 1 || i === 2)) {
+          return `<tr><td><a href="${view + (i+1)}">${titles[i]}</a></td><td>${i === 1 ? '' : 'Unknown'}</td><td>${status}</td></tr>`;
+        }
         const cells = mode === 'modern'
           ? `<td data-mdl-overview-item="duedate" data-mdl-overview-value="${Math.floor(Date.parse(due)/1000)}">Today</td>
              <td data-mdl-overview-item="submissionstatus" data-mdl-overview-value="${status}"></td>`
@@ -213,6 +334,8 @@ async function checkAssignments(tab, popup) {
   await tab.goto(course);
   await tab.bringToFront();
   await popup.setViewportSize({ width: 464, height: 576 });
+  // Exercise the pre-134 fallback. Remove native backdrop handling from this dialog below.
+  await popup.addInitScript(() => { delete HTMLDialogElement.prototype.closedBy; });
   await popup.reload();
   const panel = popup.locator('#assignmentDialog');
   const open = popup.locator('#assignments');
@@ -222,6 +345,11 @@ async function checkAssignments(tab, popup) {
   assert.equal(await popup.locator('.file').count(), 1);
   await open.click();
   assert.equal(await panel.locator('.soon strong').innerText(), titles[1]);
+  assert.match(await panel.locator('a').filter({ hasText: titles[2] }).locator('small').innerText(), /^Due /);
+  await panel.evaluate(el => el.removeAttribute('closedby'));
+  await popup.mouse.click(2, 2);
+  await panel.waitFor({ state: 'hidden' });
+  await open.click();
   assert.equal(await panel.locator('.soon').getAttribute('href'), view + 2);
   assert.equal(await panel.locator('details a').count(), 1);
   assert.match(await panel.locator('.soon .assignment-state').innerText(), /Due in .* · Reopened/);
@@ -352,6 +480,7 @@ async function run() {
     }));
     const popup = await opened;
     await checkSemester(tab, popup, worker);
+    await checkControls(tab, popup);
     await checkAssignments(tab, popup);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.

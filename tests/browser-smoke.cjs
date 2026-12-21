@@ -11,6 +11,7 @@ const extension = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const { version } = JSON.parse(readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
 const [major, minor, patch = 0] = version.split('.').map(Number);
 const supportsPreview = major > 1 || (major === 1 && minor >= 4);
+const readerKeys = supportsPreview && readFileSync(path.join(extension, 'viewer/viewer.html'), 'utf8').includes('PageDown');
 const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch === 0);
 const semester = major > 1 || (major === 1 && minor >= 5);
 
@@ -223,6 +224,66 @@ async function checkRenderedPage(viewer, number) {
   }), true, 'the PDF fixture page should contain rendered text');
 }
 
+async function checkReaderKeys(popup, viewer) {
+  const scroller = viewer.locator('#viewport');
+  const waitForSwap = () => viewer.locator('#page-slot:not([aria-busy]) #page-canvas').waitFor();
+  // Check immediately after the keydown handler, before PDF.js can finish rendering.
+  assert.ok(await scroller.evaluate(el => {
+    const old = el.querySelector('canvas');
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+    return old.isConnected && old.parentElement.ariaBusy === 'true' && old.getClientRects().length > 0;
+  }), 'page turns keep the previous canvas until the next is ready');
+  await checkRenderedPage(viewer, 2);
+  for (const [key, page] of [['PageUp', 1], ['End', 2], ['Home', 1]]) {
+    await popup.keyboard.press(key);
+    await checkRenderedPage(viewer, page);
+  }
+  await popup.keyboard.press('=');
+  await waitForSwap();
+  const before = await scroller.evaluate(el => el.scrollLeft);
+  assert.ok(before > 0, 'zooming from fit keeps the centre in view');
+  await popup.keyboard.press('ArrowLeft');
+  assert.ok(await scroller.evaluate(el => el.scrollLeft) < before);
+  await popup.keyboard.press('ArrowRight');
+  assert.ok(await scroller.evaluate(el => el.scrollLeft) >= before);
+  await checkRenderedPage(viewer, 1);
+  await scroller.evaluate(el => el.scrollTo(24, 130));
+  const centre = () => scroller.evaluate(el => {
+    const page = el.querySelector('canvas').getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    return [(rect.left + el.clientLeft + el.clientWidth / 2 - page.left) / page.width,
+      (rect.top + el.clientTop + el.clientHeight / 2 - page.top) / page.height];
+  });
+  const anchor = await centre();
+  await popup.keyboard.press('=');
+  await waitForSwap();
+  const after = await centre();
+  assert.ok(after.every((value, index) => Math.abs(value - anchor[index]) < 0.01));
+  // Simulate a collapsed page during a zoom. No invalid scroll offsets
+  // should be passed to the browser, even if it would silently coerce them.
+  await scroller.evaluate(el => {
+    el.querySelector('canvas').style.display = 'none';
+    const scroll = el.scrollBy.bind(el);
+    el.scrollBy = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) el.dataset.invalidOffset = 'true';
+      scroll(x, y);
+    };
+  });
+  await popup.keyboard.press('0');
+  await waitForSwap();
+  assert.equal(await scroller.evaluate(el => {
+    delete el.scrollBy;
+    return el.dataset.invalidOffset || '';
+  }), '');
+  await popup.keyboard.press(']');
+  await waitForText(viewer.locator('#file-title'), 'Practice sheet');
+  await checkRenderedPage(viewer, 1);
+  await popup.keyboard.press('[');
+  await waitForText(viewer.locator('#file-title'), 'Lecture slides');
+  await checkRenderedPage(viewer, 1);
+  console.log('PASS atomic page swap, zoom centre, panning, page keys and PDF keys');
+}
+
 async function checkPreview(popup) {
   const history = popup.locator('#historyDialog');
   const settings = popup.locator('#settings');
@@ -280,6 +341,7 @@ async function checkPreview(popup) {
     await viewer.locator('#fit-width[aria-pressed="true"]').waitFor();
     await popup.keyboard.press('ArrowLeft');
     await checkRenderedPage(viewer, 1);
+    if (readerKeys) await checkReaderKeys(popup, viewer);
     await viewer.locator('#select-file').uncheck();
     await popup.waitForFunction(() => !document.querySelector('.file input').checked, null, { polling: 100 });
   }
@@ -327,6 +389,11 @@ async function checkDashboard(popup) {
       supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
   await popup.locator('#settings').getByRole('button', { name: 'Cancel', exact: true }).click();
   await group.click();
+  if (readerKeys) {
+    await popup.locator('#refresh').click();
+    await popup.locator('#refresh:enabled').waitFor();
+    assert.equal(await group.getAttribute('aria-expanded'), 'true', 'rescan keeps expanded folders');
+  }
   console.log('PASS dashboard course scan, saved folder, and selection scoped to one course');
 }
 
@@ -436,6 +503,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   await reopened.waitForFunction(() => document.querySelector('#summary').textContent === '4 of 5 selected',
     null, { polling: 150, timeout: 26000 });
   assert.ok(await reopened.locator('#progress-wrap').isHidden());
+  if (readerKeys) await reopened.waitForFunction(async () => !(await chrome.storage.session.get('downloadJob')).downloadJob);
   assert.ok(await reopened.locator('#reveal').isHidden());
   assert.doesNotMatch(await reopened.locator('#list').innerText(), /saved/i);
   await reopened.locator('#historyButton').click();
@@ -493,7 +561,7 @@ async function run() {
       pdf = await tab.pdf({ format: 'A6' });
     }
 
-    const pdfRequests = new Set();
+    const pdfRequests = [];
     // Match every HTTP(S) request so an unknown path or origin never hits a real site.
     await context.route(/^https?:\/\//, async route => {
       const url = new URL(route.request().url());
@@ -503,7 +571,7 @@ async function run() {
       }
       if (url.origin === origin && target === '/favicon.ico') return route.fulfill({ status: 204 });
       if (url.origin === origin && pdf && files.some(([, , name]) => name.endsWith('.pdf') && resource(name) === target)) {
-        pdfRequests.add(target);
+        pdfRequests.push(target);
         return route.fulfill({ contentType: 'application/pdf', body: pdf });
       }
       return route.abort();
@@ -533,8 +601,14 @@ async function run() {
     await checkFolders(popup);
     if (supportsPreview) {
       await checkPreview(popup);
-      assert.ok(pdfRequests.has(resource('lecture.pdf')) && pdfRequests.has(resource('practice.pdf')),
-        'the viewer should request both PDFs from the local fixtures');
+      // Older releases probed the PDF in the worker and fetched it again
+      // in the viewer. One request per open, including intentional revisits.
+      const singlePass = readFileSync(path.join(extension, 'viewer/viewer.html'), 'utf8').includes('background/resources.js');
+      const expected = ['lecture.pdf', 'practice.pdf', 'lecture.pdf'].map(resource);
+      if (readerKeys) expected.push(resource('practice.pdf'), resource('lecture.pdf'));
+      if (singlePass) assert.deepEqual(pdfRequests, expected);
+      else assert.ok(expected.every(file => pdfRequests.includes(file)));
+      console.log('PASS preview request counts', pdfRequests.length, 'for', expected.length, 'PDF opens');
     } else {
       console.log('SKIP history, rename, and PDF preview on versions before 1.4');
     }

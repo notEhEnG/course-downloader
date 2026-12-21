@@ -113,7 +113,19 @@ const ZipWriter = class {
       let crc = 0xffffffff;
       while (true) {
         signal?.throwIfAborted();
-        const { done, value } = await reader.read();
+        let chunk;
+        try {
+          chunk = await reader.read();
+        } catch (cause) {
+          // Distinguish a dropped stream from storage, validation and progress
+          // failures. The caller can only retry after successful rollback.
+          if (this.#offset !== start || signal?.aborted || cause?.fatal ||
+              !['Error', 'TypeError', 'NetworkError'].includes(cause?.name)) throw cause;
+          const failure = new Error('File transfer interrupted. Try again.', { cause });
+          failure.interruptedBeforeData = true;
+          throw failure;
+        }
+        const { done, value } = chunk;
         signal?.throwIfAborted();
         if (done) break;
         if (!(value instanceof Uint8Array)) throw new Error('Expected a binary file stream.');
@@ -125,7 +137,7 @@ const ZipWriter = class {
       const now = new Date();
       const entry = {
         offset, name, size: this.#offset - start, crc: ~crc >>> 0,
-        date: ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(),
+        date: (Math.max(0, Math.min(127, now.getFullYear() - 1980)) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(),
         time: (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)
       };
       await this.#file.seek(offset);

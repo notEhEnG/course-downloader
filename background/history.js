@@ -34,7 +34,9 @@ const DownloadHistory = (() => {
       days: history.days,
       ...(history.days ? { trackedCount: history.seen.length } : {}),
       entries: history.entries.map(({ title, filename, archiveName, courseName, status, time, downloadId }) =>
-        ({ title, filename, ...(archiveName ? { archiveName } : {}), courseName, status, time, downloadId }))
+        ({ title: label(title, 'Document'), filename: fileLabel(filename),
+          ...(archiveName ? { archiveName: fileLabel(archiveName) } : {}),
+          courseName: label(courseName, 'Course'), status, time, downloadId }))
     };
   }
 
@@ -60,6 +62,7 @@ const DownloadHistory = (() => {
 
   function label(value, fallback) {
     const text = typeof value === 'string' ? value
+      .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
       .replace(/(?:[a-z][a-z\d+.-]*:\/\/|^\/\/)\S+/gi, '')
       .replace(/(?:\b[a-z]:[\\/]|\\\\|(?:^|\s)\/(?=[^\s/]))[^\r\n]*/gi, '')
       .replace(/[\x00-\x1f\x7f]/g, ' ')

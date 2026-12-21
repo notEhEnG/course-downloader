@@ -11,6 +11,7 @@ const folderInput = $('#folder-input');
 const settings = $('#settings');
 folderInput.maxLength = CourseFolder.limit;
 const selected = new Set();
+let rangeAnchor = null;
 const collapsed = new Set();
 let course = null;
 let visible = [];
@@ -77,6 +78,10 @@ function reconcileBatch() {
       return true;
     });
     if (items.length !== job.items.length) {
+      if (!items.length) {
+        void chrome.runtime.sendMessage({ type: 'CLEAR_JOB_STATE', startedAt: job.startedAt,
+          courseKey: job.courseKey }).catch(() => {});
+      }
       job = items.length ? { ...job, items, total: items.length,
         completed: items.filter(item => item.status === 'done').length,
         skipped: items.filter(item => item.status === 'skipped').length } : null;
@@ -195,6 +200,7 @@ function selectUnsaved() {
 }
 
 function changeSelection(items, checked, individual = false) {
+  if (!individual) rangeAnchor = null;
   for (const item of items) {
     if (individual && checked && savedIds.has(item.id)) redownload.add(item.id);
     else redownload.delete(item.id);
@@ -255,7 +261,24 @@ function makeFile(item) {
   el.querySelector('.chapter').hidden = item.section === item.title;
   el.querySelector('.name').textContent = item.title;
   input.setAttribute('aria-label', 'Select ' + item.title + ' in ' + item.section);
-  input.onchange = () => changeSelection([item], input.checked, true);
+  // Keep Shift-click on the label from extending the browser's text selection.
+  el.querySelector('label').onmousedown = event => {
+    if (event.button === 0 && event.shiftKey) event.preventDefault();
+  };
+  input.onclick = event => {
+    let items = [item];
+    if (event.shiftKey && rangeAnchor) {
+      // DOM order can differ from scan order. Leave collapsed sections alone.
+      const open = rows.filter(row => !row.input.closest('[hidden]'));
+      const from = open.findIndex(row => row.item === rangeAnchor);
+      const to = open.findIndex(row => row.item === item);
+      if (from >= 0 && to >= 0) {
+        items = open.slice(Math.min(from, to), Math.max(from, to) + 1).map(row => row.item);
+      }
+    }
+    if (!event.shiftKey || items.length === 1) rangeAnchor = item;
+    changeSelection(items, input.checked, true);
+  };
   badge.textContent = item.fileType === 'FILE' ? 'Other' : item.fileType === 'VIDEO' ? 'Video' : item.fileType;
   badge.classList.toggle('pdf', item.isPdf);
   if (item.fileType === 'FILE' || item.fileType === 'VIDEO') {
@@ -268,6 +291,7 @@ function makeFile(item) {
     check.onclick = async () => {
       if (running() || scanning || pending) return;
       const current = course;
+      check.setAttribute('aria-busy', 'true');
       check.disabled = true;
       check.textContent = 'Checking…';
       try {
@@ -276,7 +300,7 @@ function makeFile(item) {
         if (!reply?.fileType) throw new Error(reply?.error || 'File type unavailable.');
         applyResolvedType(new Set([item.id]), reply.fileType);
       } catch (err) {
-        check.disabled = false;
+        check.removeAttribute('aria-busy');
         check.textContent = badge.textContent + ' ?';
         error = err.message;
         update();
@@ -303,13 +327,14 @@ function makeFile(item) {
 
 // Only rebuild on filter/scan changes. Progress and selections keep focus and scroll.
 function renderList() {
+  rangeAnchor = null;
   const query = search.value.trim().toLowerCase();
-  visible = course.items.filter(item =>
-    (changesOnly.ariaPressed !== 'true' || changedFile(item)) &&
+  const matching = course.items.filter(item =>
     (type.value === 'all' || type.value === item.fileType) &&
     [item.title, item.filename, item.section, item.fileType, item.courseFolder || '', item.courseName || '']
       .some(s => s.toLowerCase().includes(query))
   );
+  visible = changesOnly.ariaPressed === 'true' ? matching.filter(changedFile) : matching;
   const sections = new Map();
   for (const item of visible) {
     const group = item.courseFolder || item.section;
@@ -369,7 +394,9 @@ function update() {
   const count = selection.length;
   const activeBatch = running() && thisCourse();
   const folders = new Set((activeBatch ? job.items : selection).map(i => i.courseFolder));
-  changesOnly.hidden = !course || (!historyDays || (!newIds.size && !updatedIds.size)) && changesOnly.ariaPressed !== 'true';
+  const changeCount = visible.filter(changedFile).length;
+  changesOnly.textContent = 'New & updated (' + changeCount + ')';
+  changesOnly.hidden = !course || (!historyDays || !changeCount) && changesOnly.ariaPressed !== 'true';
   changesOnly.disabled = busy;
   $('#summary').textContent = count + ' of ' + visible.length + ' selected';
   const master = $('#select-all');
@@ -400,6 +427,7 @@ function update() {
   for (const { item, input, result, fresh, badge } of rows) {
     input.checked = selected.has(item.id);
     input.disabled = busy;
+    if (badge.matches('.check-type')) badge.disabled = busy || badge.hasAttribute('aria-busy');
     const revised = updatedIds.has(item.id);
     const recent = newIds.has(item.id);
     const last = entries.get(item.id);
@@ -479,8 +507,11 @@ function updateProgress() {
   const activity = job.phase === 'saving' ? 'Saving ZIP…' :
     job.phase === 'finalizing' ? 'Finishing ZIP…' :
     job.archiveName ? 'Preparing ZIP · ' + counts : 'Downloading ' + counts;
+  const amount = bytes => (bytes / 1_000_000).toFixed(1).replace(/\.0$/, '');
+  const bytes = active?.bytesReceived >= 100_000 ?
+    ' (' + amount(active.bytesReceived) + (known ? ' / ' + amount(active.totalBytes) : '') + ' MB)' : '';
   $('#status').textContent = running() ?
-    activity + other : job.archiveError ||
+    activity + bytes + other : job.archiveError ||
     prefix + job.completed + (job.archiveName && job.completed ? ' saved in ZIP' : ' saved') +
       (job.skipped ? ' · ' + job.skipped + ' skipped' : '') + (job.failed ? ' · ' + job.failed + ' failed' : '');
   $('#status').title = job.archiveName || '';
@@ -551,12 +582,40 @@ function setupTypes(preferred = 'PDF', fallback = 'all') {
   type.value = preferred === 'all' || counts.has(preferred) ? preferred : fallback;
 }
 
+// Only a deliberately customized folder needs a cross-session identifier.
+// Existing plain keys migrate when the course is next opened outside private mode.
+const privateFolders = new Map();
+async function folderPreferences(entries) {
+  if (privateWindow) return entries.map(entry => ({ name: privateFolders.get(entry.courseKey) }));
+  const keys = await Promise.all(entries.map(async entry => {
+    const bytes = new TextEncoder().encode(entry.courseKey);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return 'folder:v2:' + Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
+  }));
+  const legacy = entries.map(entry => 'folder:' + entry.courseKey);
+  const prefs = await chrome.storage.local.get([...keys, ...legacy]);
+  const migrate = {};
+  const results = keys.map((key, index) => {
+    const name = prefs[key]?.name || prefs[legacy[index]]?.name;
+    if (name && !prefs[key]) migrate[key] = { name };
+    return { key, name };
+  });
+  const obsolete = legacy.filter(key => Object.hasOwn(prefs, key));
+  if (obsolete.length) {
+    try {
+      if (Object.keys(migrate).length) await chrome.storage.local.set(migrate);
+      await chrome.storage.local.remove(obsolete);
+    } catch { /* Keep using the existing setting if storage is full. */ }
+  }
+  return results;
+}
+
 async function prepareOverview(payload) {
-  const prefs = await chrome.storage.local.get(payload.courses.map(c => 'folder:' + c.courseKey));
+  const prefs = await folderPreferences(payload.courses);
   const used = new Set();
-  for (const entry of payload.courses) {
+  for (const [index, entry] of payload.courses.entries()) {
     const info = CourseFolder.parse(entry.courseName, site.origin === MoodleSites.primary);
-    const base = prefs['folder:' + entry.courseKey]?.name || info.folder;
+    const base = prefs[index].name || info.folder;
     let name = base;
     let suffix = 2;
     while (used.has(name.toLowerCase())) {
@@ -657,7 +716,7 @@ async function scan() {
     }
     site = url;
     const learnWorlds = site.origin === MoodleSites.kolektif;
-    if (!learnWorlds && /\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(url.pathname)) {
+    if (!learnWorlds && /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.test(url.pathname)) {
       $('#course-name').textContent = 'Checking courses for files…';
     }
     const [injection] = await chrome.scripting.executeScript({
@@ -702,21 +761,21 @@ async function scan() {
       showEmpty('No course files found', 'Check that you’re signed in. If this course loads one chapter at a time, open it and rescan.');
       return;
     }
-    const preferenceKey = 'folder:' + payload.courseKey;
+    const [custom] = await folderPreferences([payload]);
     const prefs = await chrome.storage.local.get({ renameMode: 'original',
-      skipSaved: true, bundle: true, [preferenceKey]: {} });
+      skipSaved: true, bundle: true });
     if (course?.courseKey !== payload.courseKey) {
       collapsed.clear();
       automaticFolds.clear();
       search.value = '';
     }
     const info = CourseFolder.parse(payload.courseName, site.origin === MoodleSites.primary);
-    const custom = prefs[preferenceKey];
-    course = { ...payload, origin: site.origin, preferenceKey, defaultName: info.folder,
+    const knownFolders = new Set(course?.courseKey === payload.courseKey ? course.courses?.map(c => c.folderName) : []);
+    course = { ...payload, origin: site.origin, preferenceKey: custom.key, defaultName: info.folder,
       renameMode: prefs.renameMode, skipSaved: prefs.skipSaved, bundle: prefs.bundle,
       folderName: custom.name || info.folder };
     if (course.courses) {
-      for (const entry of course.courses) collapsed.add(entry.folderName);
+      for (const entry of course.courses) if (!knownFolders.has(entry.folderName)) collapsed.add(entry.folderName);
     }
     savedIds.clear();
     savedDownloads = [];
@@ -756,6 +815,22 @@ async function scan() {
   }
 }
 
+document.addEventListener('keydown', event => {
+  if (!course || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
+  if (event.key === 'Escape' && event.target === search && search.value) {
+    event.preventDefault();
+    search.value = '';
+    renderList();
+    return;
+  }
+  const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'f';
+  const slash = event.key === '/' && !event.ctrlKey && !event.metaKey &&
+    !event.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]');
+  if (!shortcut && !slash) return;
+  event.preventDefault();
+  search.focus();
+  search.select();
+});
 search.oninput = renderList;
 type.onchange = renderList;
 changesOnly.onclick = () => {
@@ -847,9 +922,16 @@ $('#folder-form').onsubmit = async event => {
   const name = CourseFolder.segment(folderInput.value, course.defaultName);
   try {
     await chrome.storage.local.set({ renameMode: renameMode.value, bundle: bundle.checked,
-      ...(historyDays ? { skipSaved: skipSaved.checked } : {}), [course.preferenceKey]: {
-      name: name === course.defaultName ? '' : name
-    } });
+      ...(historyDays ? { skipSaved: skipSaved.checked } : {}) });
+    const custom = !course.courses && name !== course.defaultName;
+    if (privateWindow) {
+      if (custom) privateFolders.set(course.courseKey, name);
+      else privateFolders.delete(course.courseKey);
+    } else if (custom) {
+      await chrome.storage.local.set({ [course.preferenceKey]: { name } });
+    } else {
+      await chrome.storage.local.remove(course.preferenceKey);
+    }
     course.folderName = name;
     course.renameMode = renameMode.value;
     course.bundle = bundle.checked;
@@ -871,7 +953,7 @@ $('#reveal').onclick = async () => {
   const item = job?.items.find(item => item.status === 'done' && item.downloadId != null);
   if (!item) return;
   try {
-    await chrome.downloads.show(item.downloadId);
+    await DownloadHistory.showFile(item.downloadId);
   } catch {
     error = 'File unavailable. Check your browser downloads.';
     update();
@@ -901,8 +983,8 @@ $('#retry').onclick = () => {
     return;
   }
   command({ type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
-    folderName: job.folderName || course.folderName,
-    renameMode: job.renameMode || 'original', skipSaved: false, bundle: course.bundle, incognito: privateWindow, items });
+    folderName: course.folderName,
+    renameMode: course.renameMode, skipSaved: false, bundle: course.bundle, incognito: privateWindow, items });
 };
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type === 'JOB_PROGRESS') {

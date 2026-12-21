@@ -1,5 +1,14 @@
 # Course Downloader for Moodle changelog
 
+## [v1.7.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.7.1) — 21 Dec 2026
+
+- PDF previews reuse the first validated response. My courses checks up to four courses at once and skips the wait on empty dashboards. ZIP batches can start up to three document requests together while preserving file order.
+- Added Shift-click range selection, a count for **New & updated**, search and PDF navigation shortcuts, and byte progress. Shift-clicking a title no longer selects the text. Download, history and preview sizes use decimal KB and MB.
+- Kept pages visible during PDF rendering and protected zoom positioning when the previous canvas has no size.
+- Preserved usable assignment dates when overview dates are missing. Expanded date format support and kept dates without a time out of countdowns.
+- Improved ZIP recovery, cancellation, retries and missing-file detection. Rejected separate downloads are cleaned up when possible.
+- Custom folder preferences use hashed course identifiers and stay in memory in private windows. No new permissions.
+
 ## [v1.7.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.7.0) — 21 Dec 2026
 
 - Added quiet Moodle assignment reminders. Open the popup on a course or **My courses** to see pending assignments due within 48 hours. Drafts and reopened attempts count. Submitted work stays quiet even when it hasn’t been graded.

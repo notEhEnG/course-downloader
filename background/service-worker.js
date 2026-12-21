@@ -35,7 +35,7 @@ async function readJob() {
 
 async function saveJob(job, updateBadge = true) {
   await chrome.storage.session.set({ [JOB_KEY]: job });
-  if (job.status !== 'running' && !job.archiveKey) await setRecoveryAlarm(false);
+  if (job.status !== 'running') await setRecoveryAlarm(false);
   const updates = [chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job })]; // Popup may be closed.
   if (updateBadge) {
     const running = job.status === 'running';
@@ -77,6 +77,20 @@ function basename(filename) {
   return filename?.split(/[\\/]/).pop();
 }
 
+// Only clean up the just-completed handoff belonging to this active item.
+async function discardRejectedFile(job, item, record) {
+  if (job.status !== 'running' || item.status !== 'downloading' ||
+      !Number.isInteger(item.downloadId) || record.id !== item.downloadId ||
+      (record.byExtensionId && record.byExtensionId !== chrome.runtime.id)) return false;
+  // An old completed entry may now point to a replacement at the same path.
+  if (record.endTime && Date.now() - Date.parse(record.endTime) > 60000) return false;
+  try {
+    await chrome.downloads.removeFile(record.id);
+  } catch { return false; }
+  try { await chrome.downloads.erase({ id: record.id }); } catch { /* File already removed. */ }
+  return true;
+}
+
 // A Chrome download ID means the request was accepted. Its record determines the outcome.
 async function checkDownload(job, item, record) {
   if (record?.state === 'in_progress') {
@@ -90,7 +104,8 @@ async function checkDownload(job, item, record) {
   if (record?.state !== 'complete' || record.exists === false) {
     await failItem(job, item, record?.error || 'Download interrupted or removed.');
   } else if (/html/i.test(record.mime) || !allowedFinalUrl(record, job)) {
-    await failItem(job, item, SESSION_ERROR);
+    const removed = await discardRejectedFile(job, item, record);
+    await failItem(job, item, removed ? SESSION_ERROR : SESSION_ERROR + ' Check Downloads for an invalid file.');
   } else {
     item.status = 'done';
     item.resolvedFilename = basename(record.filename) || item.resolvedFilename;
@@ -219,6 +234,20 @@ async function resumeJob(id) {
   return job;
 }
 
+// Chrome can finish between a user's click and the cancel call. The final
+// download state takes precedence, including when cancel() rejects.
+async function cancelAndInspect(id) {
+  try { await chrome.downloads.cancel(id); } catch { /* Reconcile below. */ }
+  try {
+    const [record] = await chrome.downloads.search({ id });
+    if (record?.state === 'in_progress') throw new Error('Download still running. Try cancelling again.');
+    return record;
+  } catch (error) {
+    pollDownload(id);
+    throw error;
+  }
+}
+
 async function cancelJob(job) {
   stopPolling();
   if (job.archiveKey) return cancelArchive(job);
@@ -226,38 +255,28 @@ async function cancelJob(job) {
   probe = null;
   for (const item of job.items) {
     if (item.status === 'downloading' && item.downloadId != null) {
-      try {
-        await chrome.downloads.cancel(item.downloadId);
-      } catch (error) {
-        pollDownload(item.downloadId);
-        throw error;
-      }
-      try {
-        const [record] = await chrome.downloads.search({ id: item.downloadId });
-        if (record?.state === 'complete') {
-          await checkDownload(job, item, record);
-          continue;
-        }
-      } catch (error) {
-        console.error('Course download cancellation', error.name);
+      const record = await cancelAndInspect(item.downloadId);
+      if (record?.state === 'complete') {
+        await checkDownload(job, item, record);
+        continue;
       }
     }
     if (['queued', 'resolving', 'downloading'].includes(item.status)) item.status = 'cancelled';
   }
-  job.cancelled = true;
-  job.status = 'cancelled';
+  job.cancelled = job.items.some(item => item.status === 'cancelled');
+  job.status = job.cancelled ? 'cancelled' : job.failed ? 'done_with_errors' : 'done';
   job.finishedAt = Date.now();
   await saveJob(job);
 }
 
-async function inspectResource(item, preview) {
+async function inspectResource(item) {
   const origin = MoodleSites.source(item?.url);
   if (!origin) return { error: 'Invalid course file link.' };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 18000);
   try {
-    const target = await resolveDownloadTarget({ ...item, isPdf: preview }, controller.signal, origin, preview);
-    return preview ? { url: target.url } : { fileType: target.fileName.split('.').pop().toUpperCase() };
+    const target = await resolveDownloadTarget({ ...item, isPdf: false }, controller.signal, origin);
+    return { fileType: target.fileName.split('.').pop().toUpperCase() };
   } catch (error) {
     return { error: error.name === 'AbortError' ? 'Timed out opening resource.' : error.message };
   } finally {
@@ -274,8 +293,7 @@ async function handleMessage(message, sender = {}) {
     case 'CLEAR_HISTORY': return DownloadHistory.clear();
     case 'MATCH_HISTORY': return message.incognito ? { ids: [], days: 0 } : DownloadHistory.matches(message.items, message.track);
     case 'ZIP_EVENT': return archiveEvent(message, sender);
-    case 'RESOLVE_PREVIEW': return inspectResource(message.item, true);
-    case 'CHECK_FILE_TYPE': return inspectResource(message.item, false);
+    case 'CHECK_FILE_TYPE': return inspectResource(message.item);
   }
 
   const job = await readJob();
@@ -287,6 +305,9 @@ async function handleMessage(message, sender = {}) {
 
   if (running) return { ok: false, error: 'A download batch is already running.' };
   if (message.type === 'CLEAR_JOB_STATE') {
+    // A different popup may have finished another batch in the meantime.
+    if (message.startedAt != null && (message.startedAt !== job?.startedAt ||
+        message.courseKey !== job.courseKey)) return { ok: true, job };
     await chrome.storage.session.remove(JOB_KEY);
     await chrome.action.setBadgeText({ text: '' });
     return { ok: true };
@@ -298,6 +319,12 @@ async function handleMessage(message, sender = {}) {
   if (!await MoodleSites.granted(message.origin) ||
       message.items.some(item => MoodleSites.source(item?.url) !== message.origin)) {
     return { ok: false, error: 'Select files from one enabled site.' };
+  }
+  if (message.origin === MoodleSites.kolektif) {
+    const hosted = message.items.find(item => new URL(item.url).origin === MoodleSites.fileStore);
+    if (hosted && !await MoodleSites.granted(message.origin, hosted.url)) {
+      return { ok: false, error: 'Allow file access on Kolektif and rescan before downloading.' };
+    }
   }
   const batch = {
     origin: message.origin,
@@ -331,20 +358,19 @@ async function handleMessage(message, sender = {}) {
 
 const messageTypes = new Set([
   'START_DOWNLOADS', 'GET_JOB_STATE', 'CANCEL_DOWNLOADS', 'CLEAR_JOB_STATE',
-  'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'RESOLVE_PREVIEW', 'CHECK_FILE_TYPE', 'ZIP_EVENT'
+  'GET_HISTORY', 'SET_HISTORY', 'CLEAR_HISTORY', 'MATCH_HISTORY', 'CHECK_FILE_TYPE', 'ZIP_EVENT'
 ]);
 // An extension page may be an iframe, a side panel or a tab. Check the
 // sending document itself and restrict each page to its own commands.
 function trustedSender(type, sender) {
   if (!sender || sender.id !== chrome.runtime.id || typeof sender.url !== 'string') return false;
-  const path = type === 'ZIP_EVENT' ? archivePage :
-    type === 'RESOLVE_PREVIEW' ? 'viewer/viewer.html' : 'popup/popup.html';
+  const path = type === 'ZIP_EVENT' ? archivePage : 'popup/popup.html';
   return sender.url.split(/[?#]/, 1)[0] === chrome.runtime.getURL(path);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!messageTypes.has(message?.type) || !trustedSender(message.type, sender)) return false;
-  const reply = ['RESOLVE_PREVIEW', 'CHECK_FILE_TYPE'].includes(message.type)
+  const reply = message.type === 'CHECK_FILE_TYPE'
     ? handleMessage(message)
     : enqueue(() => handleMessage(message, sender));
   reply.then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
@@ -355,7 +381,7 @@ chrome.alarms?.onAlarm.addListener(alarm => {
   if (alarm.name !== RECOVERY_ALARM) return;
   enqueue(async () => {
     const job = await readJob();
-    if (job?.status !== 'running' || job.archiveKey) return setRecoveryAlarm(false);
+    if (job?.status !== 'running') return setRecoveryAlarm(false);
     await resumeJob();
   });
 });

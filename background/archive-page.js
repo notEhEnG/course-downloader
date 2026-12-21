@@ -10,6 +10,31 @@ async function buildArchive(job, archiveFile) {
     if (!response?.ok) throw new Error('ZIP session ended.');
     return response;
   };
+  // Resolve up to three selected documents concurrently. Only the first
+  // stream is consumed, preserving ZIP order, duplicate naming and progress.
+  // Videos, archives and unknown formats run alone.
+  const pending = [];
+  function prepare(index, item, event = 'begin') {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const prefetched = event === 'begin' && pending.length > 0;
+    const ready = send(event, { index }).then(async ({ granted }) => {
+      signal.throwIfAborted();
+      if (!granted) return { error: new Error('Site access removed. Enable this portal and try again.') };
+      const timer = setTimeout(() => controller.abort(), 45000);
+      try {
+        const target = await resolveDownloadTarget(item, signal, job.origin, false, () => granted);
+        return { target };
+      } catch (error) {
+        return { error };
+      } finally {
+        // Waiting for earlier entries is not a network stall.
+        clearTimeout(timer);
+      }
+    }).catch(fatal => ({ fatal }));
+    return { index, item, controller, ready, prefetched };
+  }
+
   let output;
   try {
     const root = await navigator.storage.getDirectory();
@@ -17,18 +42,29 @@ async function buildArchive(job, archiveFile) {
     output = await handle.createWritable();
     const zip = new ZipWriter(output);
     let packed = 0;
-    for (const [index, item] of job.items.entries()) {
-      if (item.status !== 'queued') continue;
-      const { granted } = await send('begin', { index });
-      const controller = new AbortController();
+    const queued = [...job.items.entries()].filter(([, item]) => item.status === 'queued');
+    let next = 0;
+    while (next < queued.length || pending.length) {
+      while (next < queued.length && pending.length < 3) {
+        const [index, item] = queued[next];
+        const documentFile = /^(PDF|DOCX?|PPTX?|XLSX?|OD[PTS]|TXT|CSV)$/.test(item.fileType);
+        if (!documentFile && pending.length) break;
+        pending.push(prepare(index, item));
+        next++;
+        if (!documentFile) break;
+      }
+      const { index, item, controller, ready, prefetched } = pending[0];
+      const { target, error, fatal } = await ready;
+      if (fatal) throw fatal;
       let timer;
+      let retry = false;
       const armTimeout = () => {
         clearTimeout(timer);
         timer = setTimeout(() => controller.abort(), 45000);
       };
       armTimeout();
       try {
-        const target = await resolveDownloadTarget(item, controller.signal, job.origin, false, () => granted);
+        if (error) throw error;
         const response = target.response;
         if (!response.body || response.status === 206 || response.headers.get('content-length') === '0') {
           throw new Error('Incomplete or empty file. Try opening it on the course page.');
@@ -55,12 +91,20 @@ async function buildArchive(job, archiveFile) {
         packed++;
       } catch (error) {
         if (error.fatal || error.name === 'QuotaExceededError') throw error;
+        // A queued response can expire before its first read. The writer has
+        // rolled back the header. Re-check permission and resolve once afresh.
+        if (prefetched && error.interruptedBeforeData && !controller.signal.aborted) {
+          retry = true;
+          continue;
+        }
         const reason = controller.signal.aborted ? 'No response for 45 seconds. Try again.' :
           error.name === 'Error' ? error.message : 'File transfer interrupted. Try again.';
         await send('failed', { index, reason });
       } finally {
         clearTimeout(timer);
         controller.abort();
+        if (retry) pending[0] = prepare(index, item, 'retry');
+        else pending.shift();
       }
     }
     if (!packed) {
@@ -76,6 +120,7 @@ async function buildArchive(job, archiveFile) {
     // Closing this document revokes the blob after the browser finishes saving.
     await send('ready', { url });
   } catch {
+    for (const request of pending) request.controller.abort();
     if (output) await output.abort().catch(() => {});
     await send('abort', { reason: 'ZIP preparation failed. Check free space or choose separate files in Edit.' }).catch(() => {});
   }

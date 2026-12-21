@@ -15,11 +15,12 @@ function scanLearnWorldsPage(expectedOrigin, locate = false) {
     if (node.checkVisibility && !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
     return node.getClientRects().length > 0;
   };
-  const text = node => (node?.innerText || node?.getAttribute('aria-label') || node?.title || '')
-    .replace(/\s+/g, ' ').trim().slice(0, 220);
+  // Strip directional overrides from labels only. Keep actual request URLs intact.
+  const clean = value => (value || '').replace(/[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\x00-\x1f\s]+/g, ' ').trim();
+  const text = node => clean(node?.innerText || node?.getAttribute('aria-label') || node?.title).slice(0, 220);
   const heading = selectors => text([...document.querySelectorAll(selectors)].find(visible));
   const courseName = heading('[data-course-title], .course-title, .course-name') ||
-    heading('main h1, h1') || document.title.split('|')[0].trim() || 'Kolektif';
+    heading('main h1, h1') || clean(document.title.split('|')[0]) || 'Kolektif';
   const unit = heading('[data-unit-title], .unit-title, .learning-activity-title, main h2') || 'Attachments';
   const courseId = page.searchParams.get('courseid') || page.searchParams.get('courseId') || '';
   const courseKey = page.origin + path + (/^[\w-]{1,120}$/.test(courseId) ? '?courseid=' + courseId :
@@ -52,7 +53,7 @@ function scanLearnWorldsPage(expectedOrigin, locate = false) {
       if (inMenu && label) native ||= node;
       continue;
     }
-    const filename = [node.download, leaf, label].find(value => value && suffix.test(value));
+    const filename = clean([node.download, leaf, label].find(value => value && suffix.test(value)));
     if (!filename || (!suffix.test(leaf) && !/\/(?:downloads?|attachments?)\//i.test(url.pathname))) {
       native ||= node;
       continue;

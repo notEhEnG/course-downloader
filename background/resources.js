@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by the service worker and the on-demand ZIP document.
+// Shared by the service worker, PDF viewer and on-demand ZIP document.
 const SESSION_ERROR = 'Check your login and the file source.';
 const FILE_EXT = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i;
 const MIME_EXT = {
@@ -123,7 +123,7 @@ async function resolveDownloadTarget(item, signal, origin, preview = false, gran
   if (MoodleSites.source(item.url) !== origin || (!kolektif && !resource && !isPluginFile(url))) {
     throw new Error('Unsupported course file link.');
   }
-  if (!await granted(origin, item.url)) throw new Error('Site access removed. Enable this portal to download.');
+  if (!await granted(origin, item.url)) throw new Error('Site access removed. Enable this portal and try again.');
   if (resource && !kolektif) url.searchParams.set('redirect', '1');
 
   // Probe direct and embedded files too. Expired sessions can return login
