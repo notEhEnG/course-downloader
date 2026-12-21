@@ -1,7 +1,7 @@
 'use strict';
 
 // Injected as a function. Keep helpers local to the Moodle tab.
-async function scanMoodlePageInTab(expectedOrigin) {
+async function scanMoodlePageInTab(expectedOrigin, lookup = null) {
   if (location.origin !== expectedOrigin || location.protocol !== 'https:') return null;
   const current = new URL(location.href);
   // Retain existing UTM preferences and separate keys on every other server.
@@ -21,6 +21,112 @@ async function scanMoodlePageInTab(expectedOrigin) {
     copy.querySelectorAll('.accesshide,.sr-only,.visually-hidden,.badge,.activitybadge,.resourcelinkdetails,script,style')
       .forEach(el => el.remove());
     return copy.textContent.replace(/\s+/g, ' ').trim();
+  }
+
+  // Assignment views can count towards completion. Only read an individual
+  // status table on a page the student has already opened.
+  function assignmentUrl(raw, page) {
+    let link;
+    try { link = new URL(raw, page); } catch { return null; }
+    const id = link.searchParams.get('id');
+    const root = page.pathname.split(/\/(?:course\/(?:view|section|overview)|mod\/assign\/(?:index|view))\.php$/)[0];
+    if (link.origin !== current.origin || link.username || link.password ||
+        link.pathname !== root + '/mod/assign/view.php' || !/^[1-9]\d*$/.test(id) ||
+        link.searchParams.has('action') || link.searchParams.has('userid')) return null;
+    return link.origin + link.pathname + '?id=' + id;
+  }
+
+  function dateValue(node) {
+    if (!node) return '';
+    return node.getAttribute('data-mdl-overview-value') || node.querySelector('time[datetime]')?.dateTime || text(node);
+  }
+
+  function activityDue(container) {
+    const labels = container?.querySelectorAll('[data-region="activity-dates"] strong, .activity-dates strong, [data-region="activity-dates"] .date-item-label') || [];
+    for (const label of labels) {
+      if (!/^due(?: date)?:?$/i.test(text(label))) continue;
+      // Some themes put Opened and Due on the same line.
+      let value = '';
+      for (let n = label.nextSibling; n && !n.matches?.('strong,br'); n = n.nextSibling) {
+        if (n.matches?.('time[datetime]')) return n.dateTime;
+        value += n.textContent;
+      }
+      return value.trim();
+    }
+    return '';
+  }
+
+  function readAssignment() {
+    const url = assignmentUrl(current, current);
+    if (!url || current.searchParams.has('attemptnumber')) return { unsupported: true };
+    const root = document.querySelector('#region-main') || document;
+    const table = root.querySelector('table.submissionstatustable, .submissionstatustable table');
+    let status = '', due = activityDue(root), extension = '';
+    for (const row of table?.querySelectorAll('tr') || []) {
+      const [label, value] = row.cells;
+      if (!value || row.closest('table') !== table) continue;
+      const key = text(label).replace(/:$/, '').toLowerCase();
+      const css = [...value.classList].find(name => /^submissionstatus(submitted|draft|reopened|new)$/.test(name));
+      if (key === 'submission status' || css) status = css || text(value);
+      if (key === 'due date') due = dateValue(value);
+      if (key === 'extension due date') extension = dateValue(value);
+    }
+    if (table?.querySelector('.submissionlocked') && !/^(?:submitted for grading|submissionstatussubmitted)$/i.test(status)) status = '';
+    const title = text(document.querySelector('.page-header-headings h1, #page-header h1, h1')) || 'Assignment';
+    return { assignmentPage: true, single: true, assignments: [{ url, title, due: extension || due, status }], items: [] };
+  }
+
+  function readIndex(doc, page) {
+    const rows = [];
+    const root = doc.querySelector('#region-main') || doc;
+    for (const link of root.querySelectorAll('tr a[href*="assign/view.php"],tr a[href^="view.php?"]')) {
+      const url = assignmentUrl(link.getAttribute('href'), page);
+      const row = link.closest('tr');
+      if (!url) continue;
+      const index = link.closest('td')?.cellIndex;
+      const modern = row.hasAttribute('data-mdl-overview-cmid');
+      const due = modern ? row.querySelector('[data-mdl-overview-item="duedate"]') : row.cells[index + 1];
+      const cell = modern ? row.querySelector('[data-mdl-overview-item="submissionstatus"]') : row.cells[index + 2];
+      if (!cell || !due) continue;
+      const status = cell.getAttribute('data-mdl-overview-value') || text(cell);
+      rows.push({ url, title: text(link), due: dateValue(due), status });
+    }
+    return rows;
+  }
+
+  // Only the course index is requested. Reject redirects (including login)
+  // and construct the newer Moodle overview path ourselves if needed.
+  if (lookup) {
+    if (current.href !== lookup.page || !/\/(?:course\/(?:view|section)\.php|my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(current.pathname)) return null;
+    const root = current.pathname.replace(/(?:course\/(?:view|section)\.php|my\/(?:courses\.php|index\.php)?|index\.php)?$/, '');
+    const results = [];
+    const queue = [...new Set(lookup.ids.filter(id => /^[1-9]\d*$/.test(id)))];
+    async function readList() {
+      while (queue.length && current.href === location.href) {
+        const id = queue.shift();
+        for (const suffix of ['mod/assign/index.php?id=' + id, 'course/overview.php?id=' + id + '&expand[]=assign']) {
+          try {
+            const url = new URL(current.origin + root + suffix);
+            const response = await fetch(url, {
+              credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
+              referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000)
+            });
+            if (response.type === 'opaqueredirect') continue;
+            if (!response.ok || response.url !== url.href) break;
+            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (isLogin(doc)) break;
+            results.push(...readIndex(doc, url));
+            break;
+          } catch { break; }
+        }
+      }
+    }
+    await Promise.all([readList(), readList()]);
+    return current.href === location.href ? results : null;
+  }
+  if (/\/mod\/assign\/view\.php$/.test(current.pathname)) return readAssignment();
+  if (/\/mod\/assign\/index\.php$|\/course\/overview\.php$/.test(current.pathname)) {
+    return { assignmentPage: true, assignments: readIndex(document, current), items: [] };
   }
 
   function readCourse(doc, page) {
@@ -150,7 +256,21 @@ async function scanMoodlePageInTab(expectedOrigin) {
         add(node, node.getAttribute('data') || node.getAttribute('src'), true);
       }
     }
-    return { courseKey, courseName, items: [...seen.values()] };
+    const assignments = new Map();
+    let assignmentCourseId = '';
+    if (/\/course\/(?:view|section)\.php$/.test(page.pathname)) {
+      const id = page.pathname.endsWith('/view.php') ? page.searchParams.get('id') :
+        doc.body?.className.match(/\bcourse-(\d+)\b/)?.[1];
+      if (/^[1-9]\d*$/.test(id)) assignmentCourseId = id;
+      for (const link of root.querySelectorAll('a[href*="assign/view.php"]')) {
+        const url = assignmentUrl(link.getAttribute('href'), page);
+        if (!url || link.closest('nav,#courseindex,[data-region="courseindex"],.description,.activity-description')) continue;
+        const activity = link.closest('li.activity,[data-for="cmitem"],.activity,.activity-item');
+        const title = text(link.querySelector('.instancename')) || text(link);
+        if ((activity && title) || !assignments.has(url)) assignments.set(url, { url, title, due: activityDue(activity) });
+      }
+    }
+    return { courseKey, courseName, items: [...seen.values()], assignments: [...assignments.values()], assignmentCourseId };
   }
 
   const dashboard = /\/(?:my\/(?:courses\.php|index\.php)?|index\.php)?$/.test(current.pathname);

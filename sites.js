@@ -82,17 +82,34 @@ function createMoodleSites(manifest) {
     return { origins };
   }
 
+  // Only portal probes may follow Moodle redirects. A resolved PDF or a
+  // direct file-host URL must never start a new redirect chain.
+  async function fetchFile(url, origin, signal, { resolve = false } = {}) {
+    if (!portals.has(origin) || !downloadTarget(url, origin)) throw new Error('Unsupported file host.');
+    const portal = url.origin === origin;
+    return fetch(url.href, {
+      credentials: portal ? 'include' : 'omit',
+      redirect: resolve && portal && origin !== kolektif ? 'follow' : 'error',
+      cache: 'no-store', referrerPolicy: 'no-referrer', signal
+    });
+  }
+
   async function granted(origin, file) {
     if (!portals.has(origin)) return false;
+    const required = permissions(origin).origins;
+    if (file !== undefined) {
+      let target;
+      try { target = new URL(file); } catch { return false; }
+      if (!downloadTarget(target, origin)) return false;
+      if (target.origin === fileStore) required.push(fileStore + '/*');
+    }
     // A toolbar click makes the URL readable via activeTab. Require each
     // persistent host permission before scanning or starting a batch.
     const { origins = [] } = await chrome.permissions.getAll();
-    const required = permissions(origin).origins;
-    if (origin === kolektif && file && new URL(file).origin === fileStore) required.push(fileStore + '/*');
     return required.every(pattern => origins.includes(pattern));
   }
 
-  return { primary, optional, needsReload, detect, allowed, downloadTarget, permissions, granted, kolektif, fileStore, source };
+  return { primary, optional, needsReload, detect, allowed, downloadTarget, fetchFile, permissions, granted, kolektif, fileStore, source };
 }
 
 // Offscreen documents receive the two host lists from the worker at startup.

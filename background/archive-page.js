@@ -31,7 +31,7 @@ async function buildArchive(job, archiveFile) {
         const target = await resolveDownloadTarget(item, controller.signal, job.origin, false, () => granted);
         const response = target.response;
         if (!response.body || response.status === 206 || response.headers.get('content-length') === '0') {
-          throw new Error('Incomplete or empty file. Try opening it in Moodle.');
+          throw new Error('Incomplete or empty file. Try opening it on the course page.');
         }
         const mp4 = /\.mp4$/i.test(target.fileName);
         const total = response.headers.has('content-encoding') ? null : Number(response.headers.get('content-length')) || null;
@@ -82,7 +82,8 @@ async function buildArchive(job, archiveFile) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message?.type !== 'BUILD_ARCHIVE' || sender.id !== chrome.runtime.id || busy) return false;
+  if (message?.type !== 'BUILD_ARCHIVE' || busy || sender?.id !== chrome.runtime.id ||
+      sender.tab || sender.url !== new URL('service-worker.js', location.href).href) return false;
   busy = true;
   MoodleSites = createMoodleSites(message.rules);
   reply({ started: true });

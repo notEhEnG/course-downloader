@@ -131,12 +131,9 @@ async function resolveDownloadTarget(item, signal, origin, preview = false, gran
   for (let step = 0; step < 2; step++) {
     let response;
     try {
-      response = await fetch(url.href, {
-        credentials: url.origin === MoodleSites.fileStore ? 'omit' : 'include',
-        redirect: kolektif ? 'error' : 'follow', cache: 'no-store',
-        referrerPolicy: 'no-referrer', signal });
+      response = await MoodleSites.fetchFile(url, origin, signal, { resolve: true });
     } catch (err) {
-      if (signal.aborted) throw err;
+      if (signal?.aborted) throw err;
       if (kolektif) throw new Error('Reopen the attachment in Kolektif and rescan, or download it there.');
       throw new Error('Cannot reach this file. Check your login, connection and portal permissions.');
     }

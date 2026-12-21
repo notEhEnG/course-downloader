@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.6.0 · 21 December 2026**
+**Course Downloader for Moodle · 1.7.0 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -12,6 +12,10 @@ Searches for portals and download history run locally in the popup. Search terms
 2. On Moodle **My courses**, the extension requests the course pages linked on the current dashboard using your existing browser session. This happens during the scan, before you choose Download. Your university may record course views and file requests under your account.
 3. When you download or ask to check a file type, the extension requests the resource using your existing session. Checking a type may load a Moodle wrapper page and contact the file host. It stops the transfer after identifying the file. The extension has no permission to read the browser's cookie store.
 4. Opening a preview requests that PDF from the portal or its approved file host. Browsing to another PDF or reopening it in a side panel can make another request. [PDF.js](viewer/pdfjs/UPSTREAM.md) renders the file in the browser. The extension does not send it to an online viewer or store PDF bytes in its history. Smart renaming uses the displayed title, section and course locally.
+
+On **Moodle**, opening the popup or rescanning a course with assignment links also checks its assignment list or activities overview. Moodle may log this request. The extension matches links by activity ID and reads dates and submission states in memory. It only reads an individual assignment page when you open it yourself. It does not save assignment status to download history, run scheduled checks or send desktop notifications. Opening an assignment link can count as a view in Moodle.
+
+Direct extension requests to approved external storage hosts omit credentials and reject redirects. Initial Moodle requests can still follow browser-managed redirects.
 
 On **Kolektif**, the extension looks for visible attachment links and download controls on the open page. It does not open other lessons, click site controls or extract embedded player content. **Show in lesson** scrolls to a control and highlights it. The extension requests file-host access only after a matching attachment appears and you click **Allow files**. Extension fetches to this shared host omit cookies and reject redirects. The browser handles separate downloads and opening original links under its normal cookie and download policies.
 
@@ -52,7 +56,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 
 ### Inspect the code
 
-- [Manifest](manifest.json), [site rules](sites.js), [portal picker](popup/portal-picker.js), [Moodle scanner](popup/scanner.js) and [LearnWorlds scanner](popup/learnworlds.js)
+- [Manifest](manifest.json), [site rules](sites.js), [portal picker](popup/portal-picker.js), [Moodle scanner](popup/scanner.js), [assignment reminders](popup/assignments.js) and [LearnWorlds scanner](popup/learnworlds.js)
 - [Popup](popup/popup.js), [local history interface](popup/history.js), [history storage and matching](background/history.js) and [filename rules](course.js)
 - [Download worker](background/service-worker.js), [resource requests](background/resources.js), [ZIP coordinator](background/archive.js), [offscreen document](background/archive-page.js) and [ZIP writer](background/zip.js)
 - [PDF viewer](viewer/viewer.mjs) and [preview data handling](viewer/preview-data.mjs)

@@ -1,6 +1,6 @@
 # LearnWorlds on Kolektif
 
-**v1.6.0 · 21 December 2026 · Experimental**
+**v1.7.0 · 21 December 2026 · Experimental**
 
 This first LearnWorlds integration is limited to **kolektif.org**. It helps you save direct attachments offered by the open lesson. The authenticated player has not been independently tested with an enrolled MAHSA or UKM student account.
 
@@ -17,7 +17,7 @@ This first LearnWorlds integration is limited to **kolektif.org**. It helps you 
 
 1. Sign in at your institution as usual. On Kolektif, choose the programme, enter an enrolled course and open a learning activity.
 2. Look for the paperclip near the lesson title. Expand the attachment list first. Open the extension, confirm **kolektif.org** and choose **Allow site**. Reopen the popup if the permission prompt closed it.
-3. If a matching file uses **lwfiles.mycourse.app**, **Allow files** requests separate permission for this shared host. Declining leaves the first-party links available.
+3. If a matching file uses **lwfiles.mycourse.app**, **Allow files** requests separate permission for this shared host. If you decline, first-party links remain available. Choose **Show in lesson** to locate the original control when available.
 4. Review the PDFs. Switch to **All files** to see other supported formats. Try one small file before saving a ZIP. The eye button previews a downloadable PDF.
 5. Open the next lesson yourself and rescan. The extension does not advance your course, mark activities complete or scan all enrolments on Kolektif.
 

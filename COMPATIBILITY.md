@@ -1,12 +1,14 @@
 # Learning portal coverage
 
-**v1.6.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.7.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+On 21 December 2026, **v1.7.0** passed offline Chrome checks using fictional Moodle 4.5 and 5.x assignment layouts. The checks covered submitted, draft, reopened and unknown states, separate resubmission links, extensions and the 48-hour window. **Signed-in assignment checks remain unverified.** Themes and languages vary. Confirm dates in Moodle, especially if your profile and device use different time zones.
 
 On 21 December 2026, **v1.5.4** passed offline Chrome scans of fictional UM and MAHSA folders with PDF, MP4 and off-site links. Tests also covered the MAHSA `/moodle/` path, a Moodle PDF wrapper, exact-host permissions and the disabled Manipal result. Signed-in downloads at these institutions remain unverified.
 
@@ -21,7 +23,7 @@ Earlier portal tests covered all ten addresses. The folder scan used sample HTML
 | Portal | Evidence | Limit |
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test of v1.5.3. Legacy MMLS is unsupported. |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test. Legacy MMLS is unsupported. |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | The public homepage identified Moodle on 21 December 2026. Search for UM, Universiti Malaya or University of Malaya. | Enrolments and downloads unverified. |
 | [MAHSA University e-Learning](https://newelearn.mahsa.edu.my/moodle/) | On 21 December 2026 the public Moodle site responded. With no login cookies, the resolver received HTTP 200, a PDF content type and a PDF signature for the [public student guide](https://newelearn.mahsa.edu.my/moodle/pluginfile.php/29886/mod_resource/content/12/LMS%20GUIDELINE%20FOR%20STUDENTS_2021.pdf). | Header check only. Private courses and dashboard downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |

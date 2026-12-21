@@ -3,7 +3,7 @@
 <p align="center">Save Moodle course files and downloadable LearnWorlds attachments on Kolektif.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.6.0/course-downloader-1.6.0.zip"><strong>⬇️ Download v1.6.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.7.0/course-downloader-1.7.0.zip"><strong>⬇️ Download v1.7.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
@@ -24,11 +24,22 @@
   <img src="docs/images/my-courses.png" width="31%" alt="Course folders and file type counts under All files">
 </p>
 
-<p align="center"><a href="docs/images/demo.gif">Watch the short demo</a> · <a href="#install">Install the extension</a></p>
+<details>
+<summary>Watch the short demo</summary>
+
+![Selecting course files and starting a download](docs/images/demo.gif)
+
+</details>
+
+### Assignment reminders
+
+Open the popup on a Moodle course or **My courses**. **Assignments** highlights pending work due within 48 hours. Submitted work stays quiet, even when it hasn’t been graded. A reopened attempt or a separate resubmission can appear again.
+
+Open an assignment in Moodle and rescan to check an extension or an unclear status. Dates without a time zone assume your device time. There are no desktop alerts or scheduled checks.
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.6.0/course-downloader-1.6.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.7.0/course-downloader-1.7.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -122,7 +133,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.6.0 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.7.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.

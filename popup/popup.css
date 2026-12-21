@@ -515,3 +515,32 @@ dialog select { font-size: 12.5px; height: 34px; }
     select:open, select option:checked { outline: 2px solid Highlight; outline-offset: -2px; }
   }
 }
+
+/* Deadlines stay separate from file selection and download history. */
+#assignments {
+  flex: none;
+  padding: 0 10px;
+  height: 34px;
+  margin: 0 var(--gutter) 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+}
+#assignments:hover { border-color: var(--control-line); }
+#assignments svg, #assignmentCount, #assignmentHint { color: var(--muted); }
+#assignmentHint { margin-left: auto; }
+#assignments.urgent { background: var(--tint); border-color: transparent; }
+#assignments.urgent :is(svg, #assignmentHint), #assignmentList .soon span { color: var(--brand); }
+:root:has(#assignmentDialog[open]) { height: 576px; }
+#assignmentDialog[open] { display: flex; flex-direction: column; width: min(432px, 96vw); padding: 14px 16px; }
+#assignmentSummary, .assignment-note { color: var(--muted); font-size: 12px; }
+#assignmentSummary { margin: 0 0 12px; }
+.assignment-note { padding-top: 10px; border-top: 1px solid var(--line); }
+#assignmentList { overflow: auto; min-height: 70px; scrollbar-width: thin; padding: 3px; margin: -3px -3px 10px; }
+#assignmentList a { display: grid; justify-content: stretch; color: inherit; gap: 3px; padding: 10px 12px; background: var(--raised); overflow-wrap: anywhere; }
+#assignmentList a + a { margin-top: 6px; }
+#assignmentList a:hover { background: var(--hover); }
+#assignmentList .soon { border-left: 3px solid var(--brand); background: var(--tint); }
+#assignmentList span, #assignmentList small { font-weight: 400; font-size: 12px; color: var(--muted); }
+#assignmentList summary { font-weight: 600; cursor: pointer; padding: 9px 0; color: var(--muted); }

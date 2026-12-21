@@ -101,7 +101,9 @@ async function run() {
     });
     await rescan();
     await popup.getByText('Download in Kolektif', { exact: true }).waitFor();
+    await tab.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal((await scan(origin, true))[0].result, true);
+    assert.equal(await tab.evaluate(() => document.activeElement.getAnimations().length), 0);
     assert.equal(await tab.evaluate(() => document.activeElement.innerText), 'Download lesson notes');
     assert.ok(!await tab.evaluate(() => window.clicked));
     await tab.locator('#unitAttachments').evaluate(el => {
@@ -113,6 +115,8 @@ async function run() {
     assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Notes']);
     await popup.locator('#allow-files').click();
     assert.deepEqual(await popup.evaluate(() => window.requested), [host + '/*']);
+    await popup.locator('#locate-files').waitFor();
+    assert.match(await popup.locator('#attachment-text').innerText(), /declined/);
     assert.equal(await popup.locator('.file').count(), 1);
     await popup.evaluate(() => { window.allowStore = true; });
     await popup.locator('#allow-files').click();

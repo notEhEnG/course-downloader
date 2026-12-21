@@ -102,6 +102,38 @@ test('Kolektif is optional, distinct from Moodle, and never implies shared file 
   assert.equal(missing.MoodleSites.source(sample), null);
 });
 
+test('malformed and unrelated file URLs fail closed even when both sites are granted', async () => {
+  const { MoodleSites: sites } = extension([kolektif, files, mmu].map(host => host + '/*'));
+  for (const file of ['', null, 'not a URL', 'https://', 'http://kolektif.org/notes.pdf', mmu + '/notes.pdf']) {
+    assert.equal(await sites.granted(kolektif, file), false);
+  }
+  assert.equal(await sites.granted(mmu, sample), false);
+  assert.equal(await sites.granted(kolektif, sample), true);
+});
+
+test('QMplus portal resolution and resolved PDF requests use distinct credential policies', async () => {
+  const { env, MoodleSites: sites, resolveDownloadTarget } = extension([qmul + '/*', bucket + '/*']);
+  const item = { url: qmul + '/mod/resource/view.php?id=9', isPdf: true };
+  const signal = new AbortController().signal;
+  const signed = bucket + '/notes.pdf?signature=example';
+  const requests = [];
+  env.fetch = async (url, options) => {
+    requests.push([url, options.credentials, options.redirect, options.referrerPolicy]);
+    return { url: signed, ok: true, headers: new Headers({ 'content-type': 'application/pdf' }) };
+  };
+  const result = await resolveDownloadTarget(item, signal, qmul, true);
+  await sites.fetchFile(new URL(result.url), qmul, signal);
+  await sites.fetchFile(new URL(signed), qmul, signal, { resolve: true });
+  await sites.fetchFile(new URL(item.url), qmul, signal);
+  await assert.rejects(sites.fetchFile(new URL(signed), mmu, signal), /Unsupported/);
+  assert.deepEqual(requests, [
+    [item.url + '&redirect=1', 'include', 'follow', 'no-referrer'],
+    [signed, 'omit', 'error', 'no-referrer'],
+    [signed, 'omit', 'error', 'no-referrer'],
+    [item.url, 'include', 'error', 'no-referrer']
+  ]);
+});
+
 test('LearnWorlds downloads check both grants, login responses, binary type and history redaction', async () => {
   const item = { url: sample, isPdf: true, title: 'Notes', id: 'example' };
   for (const scope of [[], [files + '/*'], [kolektif + '/*']]) {

@@ -9,6 +9,30 @@ const vm = require('node:vm');
 const ZipWriter = vm.runInNewContext(readFileSync(join(__dirname, '../background/zip.js'), 'utf8') + '\nZipWriter',
   { Uint8Array, TextEncoder });
 
+test('only the extension service worker can start an offscreen ZIP', () => {
+  const id = 'course-downloader';
+  const base = 'chrome-extension://' + id + '/';
+  const worker = { id, url: base + 'background/service-worker.js' };
+  let listener;
+  const env = vm.createContext({
+    URL, location: new URL(base + 'background/archive.html'),
+    chrome: { runtime: { id, onMessage: { addListener(fn) { listener = fn; } } } }
+  });
+  vm.runInContext(readFileSync(join(__dirname, '../sites.js'), 'utf8'), env);
+  vm.runInContext(readFileSync(join(__dirname, '../background/archive-page.js'), 'utf8'), env);
+  let builds = 0;
+  env.buildArchive = () => { builds++; };
+  const start = sender => listener({ type: 'BUILD_ARCHIVE', rules: {} }, sender, reply => assert.ok(reply.started));
+  for (const sender of [undefined, { id }, { ...worker, id: 'other' }, { ...worker, tab: { id: 1 } },
+    { id, url: base + 'popup/popup.html' }, { id, url: worker.url + '?other' }]) {
+    start(sender);
+  }
+  assert.equal(builds, 0);
+  start(worker);
+  start(worker);
+  assert.equal(builds, 1);
+});
+
 class MemoryFile {
   data = Buffer.alloc(0);
   position = 0;

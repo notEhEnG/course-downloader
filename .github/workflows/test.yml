@@ -22,3 +22,5 @@ jobs:
         run: python -c "import zipfile"
       - name: Run offline extension tests
         run: node --test
+      - name: Verify packaged extension and release versions
+        run: python tests/check-package.py

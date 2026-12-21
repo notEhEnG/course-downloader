@@ -36,6 +36,7 @@ const renameMode = $('#renameMode');
 const skipSaved = $('#skipSaved');
 const bundle = $('#bundle');
 let privateWindow = false;
+const assignments = assignmentPanel();
 const attachmentNote = $('#attachment-note');
 const allowFiles = $('#allow-files');
 const locateFiles = $('#locate-files');
@@ -584,6 +585,7 @@ async function prepareLearnWorlds(payload, tabId) {
   payload.items = ask ? approved.filter(item => new URL(item.url).origin === MoodleSites.kolektif) : approved;
   const canLocate = payload.native || payload.paperclip;
   allowFiles.hidden = !ask;
+  allowFiles.dataset.locate = String(!!canLocate);
   locateFiles.hidden = !!ask || !canLocate || (!!payload.items.length && !manual);
   attachmentNote.hidden = !ask && !manual && locateFiles.hidden;
   $('#attachment-text').textContent = ask ? 'Some attachments need access to lwfiles.mycourse.app.' :
@@ -610,7 +612,9 @@ allowFiles.onclick = async () => {
   allowFiles.disabled = true;
   try {
     const granted = await chrome.permissions.request({ origins: [MoodleSites.fileStore + '/*'] });
+    if (site?.origin !== MoodleSites.kolektif || allowFiles.hidden) return;
     if (granted) return await scan();
+    locateFiles.hidden = allowFiles.dataset.locate !== 'true';
     $('#attachment-text').textContent = 'File access declined. You can still use the lesson.';
   } catch {
     $('#attachment-text').textContent = 'Check site permissions, then rescan.';
@@ -620,6 +624,7 @@ allowFiles.onclick = async () => {
 let scanning = false;
 async function scan() {
   scanning = true;
+  assignments.clear();
   attachmentNote.hidden = allowFiles.hidden = locateFiles.hidden = true;
   overviewUrl = '';
   site = null;
@@ -672,6 +677,15 @@ async function scan() {
       overviewUrl = payload.overviewUrl || '';
       showEmpty('Open a Moodle course', 'Use My courses or open an individual course. Public recommendations and sign-in pages are skipped.');
       return;
+    }
+    if (!learnWorlds) {
+      if (payload.assignmentPage) {
+        showEmpty(payload.assignments.length ? 'Assignment status' : 'No assignment status found',
+          payload.assignments.length ? 'Open Assignments above to see submission status and dates.' :
+            'Open the current submission in Moodle to check its status.');
+      }
+      void assignments.show(payload, tab, site).catch(() => assignments.clear());
+      if (payload.assignmentPage) return;
     }
     if (payload?.courses) {
       overviewUrl = payload.overviewUrl;

@@ -76,7 +76,9 @@ function scanLearnWorldsPage(expectedOrigin, locate = false) {
     if (!control) return false;
     control.scrollIntoView({ block: 'center', behavior: 'instant' });
     if (control.tabIndex >= 0) control.focus({ preventScroll: true });
-    control.animate?.([{ outline: '3px solid #48cae4' }, { outline: '3px solid transparent' }], 1800);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      control.animate?.([{ outline: '3px solid #48cae4' }, { outline: '3px solid transparent' }], 1800);
+    }
     return true;
   }
   return { courseName, courseKey, items: [...links.values()], paperclip: !!paperclip, native: !!native };

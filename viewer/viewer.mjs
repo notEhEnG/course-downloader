@@ -174,13 +174,6 @@ async function showFile(startPage = 1) {
   const current = { controller: new AbortController(), task: null };
   load = current;
   const timer = setTimeout(() => current.controller.abort(), 30_000);
-  const options = {
-    credentials: original.origin === MoodleSites.fileStore ? 'omit' : 'include',
-    redirect: 'error',
-    cache: 'no-store',
-    referrerPolicy: 'no-referrer',
-    signal: current.controller.signal
-  };
   notify('Loading PDF…');
   try {
     if (!await MoodleSites.granted(origin, item.url)) throw new Error('Enable access to this site to preview its PDF.');
@@ -190,7 +183,7 @@ async function showFile(startPage = 1) {
     if (resolved?.error) throw new Error(resolved.error);
     const url = resolvedPreviewUrl(MoodleSites, { origin }, resolved?.url);
     if (!url) throw new Error('The file link could not be opened.');
-    const response = await fetch(url.href, options).catch(() => {
+    const response = await MoodleSites.fetchFile(url, origin, current.controller.signal).catch(() => {
       throw new Error('The PDF could not be loaded. Open the original to check your access.');
     });
     const bytes = await readPdfBytes(response);

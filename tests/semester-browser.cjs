@@ -164,6 +164,107 @@ async function checkSemester(tab, popup, worker) {
   console.log('PASS PDF-only default, manual formats, rescan and explicit access to video-only courses');
 }
 
+async function checkAssignments(tab, popup) {
+  const base = 'https://elearning.utm.my/26271/';
+  const course = base + 'course/view.php?id=42';
+  const view = base + 'mod/assign/view.php?id=';
+  const index = base + 'mod/assign/index.php?id=42';
+  const overview = base + 'course/overview.php?id=42&expand[]=assign';
+  const near = new Date(Date.now() + 9000000).toISOString();
+  const later = new Date(Date.now() + 72 * 3600000).toISOString();
+  const titles = ['Homework 1', 'Homework Resubmission', 'Lab report', 'Design brief'];
+  const requests = [];
+  let mode = 'classic';
+  await tab.route(base + '**', route => {
+    const url = route.request().url();
+    requests.push(url);
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main id="region-main">' + body + '</main>' });
+    if (url === base + 'my/courses.php') return html('<a href="' + course + '">Electronics</a>');
+    if (url === course) return html('<h1>DEMO1210 Circuit Design</h1><a href="/pluginfile.php/42/lecture.pdf">Lecture 1</a>' +
+      titles.map((title, i) => `<div class="activity"><a href="${view + (i+1)}&extra=private">${title}</a>
+      <div data-region="activity-dates"><strong>Opened:</strong> Tuesday, 3 November 2026, 12:00 AM
+      <strong>Due:</strong> Tuesday, 10 November 2026, 12:00 AM</div></div>`).join('') +
+      '<a href="https://example.invalid/mod/assign/view.php?id=3">Foreign</a>');
+    if (url === index && mode === 'modern') return route.fulfill({ status: 303, headers: { location: overview } });
+    if (url === index && mode === 'login') return html('<form><input type="password"></form>');
+    if (url === index || url === overview) {
+      const statuses = ['Submitted for grading', mode === 'done' ? 'Submitted for grading' : 'Reopened',
+        'Draft (not submitted)', 'Unrecognised'];
+      return html('<table>' + statuses.map((status, i) => {
+        const due = i === 2 ? later : near;
+        const cells = mode === 'modern'
+          ? `<td data-mdl-overview-item="duedate" data-mdl-overview-value="${Math.floor(Date.parse(due)/1000)}">Today</td>
+             <td data-mdl-overview-item="submissionstatus" data-mdl-overview-value="${status}"></td>`
+          : `<td><time datetime="${due}">Deadline</time></td><td>${status}</td>`;
+        return `<tr ${mode === 'modern' ? 'data-mdl-overview-cmid="' + (i+1) + '"' : ''}>
+          <td>Week 1</td><td><a href="${view + (i+1)}">${titles[i]}</a></td>${cells}<td>Not graded</td></tr>`;
+      }).join('') + '</table>');
+    }
+    if (url === view + 2) return html(`<h1>Homework Resubmission</h1>
+      <div data-region="activity-dates"><span class="date-item-label">Due:</span> <time datetime="${near}"></time></div>
+      <div class="submissionstatustable"><table>
+        <tr><th>Submission status</th><td class="submissionstatussubmitted">Submitted for grading</td></tr>
+        <tr><th>Grading status</th><td>Not graded</td></tr>
+        <tr><th>Extension due date</th><td><time datetime="${later}"></time></td></tr>
+      </table></div><a href="/pluginfile.php/42/private.pdf">Private submission</a>`);
+    return route.abort();
+  });
+  await tab.goto(course);
+  await tab.bringToFront();
+  await popup.setViewportSize({ width: 464, height: 576 });
+  await popup.reload();
+  const hint = popup.locator('#assignmentHint');
+  const panel = popup.locator('#assignmentDialog');
+  const open = popup.locator('#assignments');
+  const ready = text => popup.waitForFunction(expected => document.querySelector('#assignmentHint').textContent === expected, text);
+  await ready('1 due soon');
+  assert.equal(await popup.locator('#assignmentCount').innerText(), '4');
+  assert.equal(await popup.locator('.file').count(), 1);
+  await open.click();
+  assert.equal(await panel.locator('.soon strong').innerText(), titles[1]);
+  assert.equal(await panel.locator('.soon').getAttribute('href'), view + 2);
+  assert.equal(await panel.locator('details a').count(), 1);
+  await popup.setViewportSize({ width: 360, height: 320 });
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
+  await popup.keyboard.press('Escape');
+  assert.ok(await open.evaluate(el => document.activeElement === el));
+  mode = 'done';
+  await rescan(popup);
+  await ready('Check status');
+  assert.equal(await panel.locator('.soon').count(), 0);
+  mode = 'login';
+  await rescan(popup);
+  await ready('Check status');
+  assert.equal(await panel.locator('.soon').count(), 0);
+  assert.match(await panel.textContent(), /10 Nov 2026/);
+  mode = 'modern';
+  await tab.goto(base + 'my/courses.php');
+  await tab.bringToFront();
+  await popup.reload();
+  await ready('1 due soon');
+  assert.equal(await panel.locator('.soon strong').textContent(), titles[1]);
+  assert.ok(requests.includes(overview));
+  assert.ok(!requests.some(url => url.startsWith(view)), 'no automatic individual assignment views');
+  await tab.goto(view + 2);
+  await tab.bringToFront();
+  await popup.reload();
+  await popup.getByRole('heading', { name: 'Submitted', exact: true }).waitFor();
+  assert.ok(await open.isHidden());
+  assert.ok(await popup.locator('#download').isHidden());
+  assert.equal(await popup.evaluate(() => course), null);
+  await tab.locator('.submissionstatussubmitted').evaluate(cell => {
+    cell.className = 'submissionstatusreopened';
+    cell.innerText = 'Reopened';
+  });
+  await popup.reload();
+  await popup.getByRole('heading', { name: 'Reopened', exact: true }).waitFor();
+  assert.doesNotMatch(await popup.locator('#empty-title').innerText(), /48 hours/);
+  await tab.getByText('Extension due date').evaluate(cell => cell.parentElement.remove());
+  await popup.reload();
+  await popup.getByText(/Reopened · Due within 48 hours/).waitFor();
+  console.log('PASS assignment lists, dashboard, current attempt, extension, unknown status and 48-hour reminders');
+}
+
 async function checkPortals(tab, popup) {
   // Fixture-only pages, with no portal permissions or live network requests.
   for (const base of ['https://spectrum.um.edu.my', 'https://newelearn.mahsa.edu.my/moodle']) {
@@ -234,6 +335,7 @@ async function run() {
     }));
     const popup = await opened;
     await checkSemester(tab, popup, worker);
+    await checkAssignments(tab, popup);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.
     await popup.addInitScript(() => {
