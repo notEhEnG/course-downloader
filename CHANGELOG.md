@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.9.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.2) — 22 Dec 2026
+
+- UTM **My courses** can reuse a completed scan in the same tab for up to five minutes. **Cached** shows the original check time. Select **Refresh** for the latest submission status.
+- A missing submission row on a readable assignment list shortens reuse to 30 seconds. Failed requests are retried on the next scan.
+- A loading ring appears while waiting for assignments or files. Cached results skip the loading screen, and the ring respects reduced motion.
+- No new permissions or site access.
+
 ## [v1.9.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.1) — 21 Dec 2026
 
 - **My courses** now shows one progress bar while checking courses. The two buttons keep their labels in place and show counts only when the scan finishes.

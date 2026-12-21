@@ -310,7 +310,7 @@ body:has(footer:not([hidden])) #portal-list { max-height: 213px; }
 @media (prefers-reduced-motion: no-preference) {
   button, .file, .icon { transition: opacity .13s; }
   input[role=switch]::before, .group-head svg { transition: transform .14s; }
-  #refresh.scanning svg { animation: spin .8s linear infinite; }
+  #refresh.scanning svg { animation: spin .8s linear 180ms infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 }
 @media (forced-colors: active) {
@@ -650,6 +650,34 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 .assignment-empty { display: grid; gap: 6px; padding: 30px 16px; text-align: center; color: var(--muted); }
 .assignment-empty svg { justify-self: center; color: var(--muted); }
 .assignment-empty strong { color: var(--ink); font-size: 15px; }
+
+/* A single moving ring surrounds the static calendar or folder. */
+:is(#assignmentList[aria-busy="true"] .assignment-empty, #waitingFiles)::before {
+  content: "";
+  grid-area: 1 / 1;
+  place-self: center;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+}
+:is(#assignmentList[aria-busy="true"] .assignment-empty, #waitingFiles) > svg {
+  grid-area: 1 / 1;
+  place-self: center;
+  width: 20px;
+  height: 20px;
+  color: var(--brand);
+}
+:is(#assignmentList[aria-busy="true"] .assignment-empty, #waitingFiles) strong { margin-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(#assignmentList[aria-busy="true"] .assignment-empty, #waitingFiles)::before {
+    animation: spin .9s linear infinite;
+  }
+  body:has(#assignmentList[aria-busy="true"] .assignment-empty, #waitingFiles:not([hidden])) #refresh svg {
+    animation: none;
+  }
+}
 #assignmentList details + details { margin-top: 5px; }
 #assignmentList summary {
   display: flex;

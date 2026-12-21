@@ -202,6 +202,11 @@ function assignmentPanel() {
     list.replaceChildren(empty);
   }
 
+  function selectPage(site) {
+    if (lastPage !== site.href) fileView = false;
+    lastPage = site.href;
+  }
+
   function startDashboard(payload) {
     dashboard = payload;
     cancelAnimationFrame(pendingPaint);
@@ -460,8 +465,7 @@ function assignmentPanel() {
       document.querySelector('#courseWarning').hidden = true;
       document.querySelector('#boardNote').before(list);
       list.setAttribute('aria-busy', 'true');
-      if (lastPage !== site.href) fileView = false;
-      lastPage = site.href;
+      selectPage(site);
       document.querySelector('#course-code').textContent = 'My courses';
       document.querySelector('#course-name').textContent = 'Checking courses';
       document.querySelector('#section').textContent = '';
@@ -470,7 +474,7 @@ function assignmentPanel() {
       tasks.removeAttribute('aria-label');
       tasks.removeAttribute('title');
       delete tasks.dataset.priority;
-      message('Finding assignments', 'Deadlines will appear as each course is checked.');
+      message('Finding assignments', 'Deadlines will appear as courses are checked.');
       sync();
     } else {
       document.querySelector('#section').textContent = checked + ' of ' + courseCount + ' checked';
@@ -494,8 +498,10 @@ function assignmentPanel() {
 
   async function show(payload, tab, site) {
     const token = generation;
-    if (payload.courses) startDashboard(payload);
-    else lastPage = null;
+    if (payload.courses) {
+      selectPage(site);
+      startDashboard(payload);
+    } else lastPage = null;
     const courses = payload.courses || [payload];
     const items = collect(courses, site, !!dashboard);
     if (!items.size) {

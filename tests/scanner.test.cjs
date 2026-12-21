@@ -63,11 +63,17 @@ test('preload skips private windows, data saver, opt-out, hidden and short visit
 test('dashboard memory expires and never reuses failed, changed, refreshed or disabled scans', async () => {
   const { cache, advance, events } = await preloadTab();
   let reads = 0;
-  const scan = (key, options = {}, failed = false) => cache.run(key, 'popup', options, async () =>
-    ({ serial: ++reads, courses: [{ assignments: [{ status: failed ? '' : 'No submission' }] }] }));
-  await scan('A');
-  advance(59999);
-  assert.equal((await scan('A')).serial, 1);
+  const scan = (key, options = {}, failed = false) => cache.run(key, 'popup', options, async job => {
+    job.statusFailed = failed;
+    return { serial: ++reads, courses: [{ assignments: [{ status: failed ? '' : 'No submission' }] }] };
+  });
+  const first = await scan('A');
+  advance(299999);
+  const cached = await scan('A');
+  assert.equal(cached.serial, 1);
+  assert.equal(cached.cached, true);
+  assert.equal(first.cached, undefined);
+  assert.equal(cached.checkedAt, first.checkedAt);
   advance(1);
   assert.equal((await scan('A')).serial, 2);
   assert.equal((await scan('B')).serial, 3);
@@ -78,6 +84,20 @@ test('dashboard memory expires and never reuses failed, changed, refreshed or di
   events.setting({ preloadCourses: { newValue: false } });
   assert.equal((await scan('B')).serial, 7);
   assert.equal((await scan('B')).serial, 8);
+});
+
+test('a missing row is cached briefly but an inaccessible course is retried', async () => {
+  const { cache, advance } = await preloadTab();
+  let reads = 0;
+  const scan = unavailable => cache.run('A', 'popup', {}, async () => ({
+    serial: ++reads, courses: [{ unavailable, assignments: [{ status: '' }] }]
+  }));
+  await scan(false);
+  advance(29999);
+  assert.equal((await scan(false)).serial, 1);
+  advance(1);
+  assert.equal((await scan(true)).serial, 2);
+  assert.equal((await scan(false)).serial, 3);
 });
 
 test('hiding the dashboard cancels speculative work and never serves an aborted result', async () => {

@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.9.1 · 21 December 2026**
+**Course Downloader for Moodle · 1.9.2 · 22 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -27,7 +27,7 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| UTM dashboard tab memory | One completed scan, including file links, deadlines and submission states, for up to 60 seconds. Preloading skips private windows, data saver and lists over 12 courses. | Refresh to replace the results. Turn off preloading or leave the page to discard them. |
+| UTM dashboard tab memory | One completed scan, including file links, deadlines and submission states, for up to five minutes. Results with missing submission rows are reused for at most 30 seconds. Failed requests are retried on the next scan. Preloading skips private windows, data saver and lists over 12 courses. | Refresh to replace the results. Turn off preloading or leave the page to discard them. |
 | Browser's local extension storage | Preload, ZIP, naming and skip settings. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
 | Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |

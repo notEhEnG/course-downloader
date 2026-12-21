@@ -567,10 +567,22 @@ async function checkCourseFilters(tab, popup) {
   assert.equal(new Set(requests).size, 13);
   assert.ok(await popup.locator('#preloadCourses').isChecked());
   const checkedAt = await popup.locator('#boardTime').innerText();
+  assert.match(checkedAt, /^Checked /);
+  await popup.addInitScript(() => {
+    if (location.protocol !== 'chrome-extension:' || window !== window.top) return;
+    new MutationObserver(changes => {
+      for (const change of changes) {
+        if ([...change.addedNodes].some(node => node.textContent?.includes('Finding assignments'))) {
+          window.showedLoader = true;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await tab.bringToFront();
   await popup.reload();
   await heading.waitFor();
-  assert.equal(await popup.locator('#boardTime').innerText(), checkedAt);
+  assert.equal(await popup.locator('#boardTime').innerText(), checkedAt.replace(/^Checked /, 'Cached '));
+  assert.ok(!await popup.evaluate(() => window.showedLoader), 'no loading flash for a cache hit');
   assert.equal(requests.length, 13, 'reopening the popup reuses the completed scan');
   const filters = popup.locator('#courseFilters');
   const buttons = filters.locator('button');
@@ -618,6 +630,7 @@ async function checkCourseFilters(tab, popup) {
   assert.deepEqual(await order(), ['past', 'upcoming']);
   assert.equal(await popup.locator('#assignmentTotal').textContent(), '6');
   assert.equal(requests.length, initial + 12, 'refresh skips the cache');
+  assert.match(await popup.locator('#boardTime').innerText(), /^Checked /);
   await tab.locator('a').last().evaluate(link => link.remove());
   await tab.bringToFront();
   await popup.reload();

@@ -127,10 +127,13 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (response.type === 'opaqueredirect') continue;
         if (!response.ok || response.url !== url.href) break;
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (!isLogin(doc)) return readIndex(doc, url);
+        if (isLogin(doc)) break;
+        const rows = readIndex(doc, url);
+        if (rows.length) return rows;
         break;
       } catch { break; }
     }
+    if (job) job.statusFailed = true;
     return [];
   }
 
@@ -374,7 +377,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   const cache = globalThis.courseDashboard;
   if (options.preload && (!cache || !results.length || results.length > 12)) return null;
   if (cache && results.length && /\/my\/courses\.php$/.test(current.pathname)) {
-    const key = JSON.stringify([current.href, results]);
+    // Ignore decorative changes to card titles and in-page anchors.
+    const key = JSON.stringify([current.pathname, current.search, results.map(c => c.courseKey)]);
     return cache.run(key, scanId, options, scanCourses);
   }
   cache?.discard();

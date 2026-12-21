@@ -7,7 +7,9 @@
   if (location.origin !== origin || !/\/my\/courses\.php$/.test(location.pathname) ||
       chrome.extension.inIncognitoContext || window !== window.top) return;
 
-  const lifetime = 60000;
+  const lifetime = 5 * 60_000;
+  const incompleteLifetime = 30_000;
+  const preloadCooldown = 60_000;
   let enabled = false;
   let slot;
   let delay;
@@ -28,7 +30,7 @@
     cancelIdleCallback(idle);
     if (slot && performance.now() >= slot.until) discard();
     if (!enabled || document.hidden || navigator.connection?.saveData || slot ||
-        performance.now() - lastStart < lifetime) return;
+        performance.now() - lastStart < preloadCooldown) return;
     // Ignore quick visits. Never poll while a tab is sitting open.
     delay = setTimeout(() => {
       idle = requestIdleCallback(() => {
@@ -47,6 +49,7 @@
       return data && { ...data, checkedAt: Date.now() };
     }
     if (slot && slot.key === key && !options.refresh && performance.now() < slot.until) {
+      if (slot.until !== Infinity) return { ...await slot.promise, cached: true };
       if (scanId) slot.join?.(scanId);
       return slot.promise;
     }
@@ -60,13 +63,16 @@
       const data = await job.promise;
       if (slot !== job) return null;
       if (data) data.checkedAt = Date.now();
-      // A failed request should be retried on the next open.
-      if (!data || data.courses.some(c => c.unavailable || c.assignments.some(a => !a.status))) {
+      // Retry network, permission and sign-in failures on the next open.
+      if (!data || job.statusFailed || data.courses.some(c => c.unavailable)) {
         slot = null;
       } else {
+        // Moodle may omit a submission row even on a valid index page.
+        const incomplete = data.courses.some(c => c.assignments.some(a => !a.status));
+        const ttl = incomplete ? incompleteLifetime : lifetime;
         job.join = null;
-        job.until = performance.now() + lifetime;
-        job.expiry = setTimeout(discard, lifetime);
+        job.until = performance.now() + ttl;
+        job.expiry = setTimeout(discard, ttl);
       }
       return data;
     } catch (error) {

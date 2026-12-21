@@ -714,19 +714,31 @@ async function scanTab(tab, url, learnWorlds, refresh) {
   }
 
   const scanId = crypto.randomUUID();
+  // Cache hits emit no progress. Wait for a real scan or for Moodle to
+  // take time rendering its course cards before showing the loading view.
+  let started = false;
+  function begin() {
+    if (started) return;
+    started = true;
+    assignments.progress({}, url);
+  }
+  const loadingDelay = setTimeout(begin, 180);
   function onProgress(message, sender) {
     if (message?.type === 'COURSE_PROGRESS' && message.scanId === scanId &&
         sender.id === chrome.runtime.id && sender.tab?.id === tab.id &&
-        sender.frameId === 0 && sender.url === url.href) assignments.progress(message, url);
+        sender.frameId === 0 && sender.url === url.href) {
+      begin();
+      assignments.progress(message, url);
+    }
   }
   document.body.classList.add('checking-courses');
-  assignments.progress({}, url);
   chrome.runtime.onMessage.addListener(onProgress);
   try {
     const [result] = await chrome.scripting.executeScript({ target, func, args: [url.origin, null, scanId, { refresh }] });
     if (!result?.result?.courses) assignments.clear();
     return result?.result;
   } finally {
+    clearTimeout(loadingDelay);
     chrome.runtime.onMessage.removeListener(onProgress);
   }
 }
@@ -735,6 +747,7 @@ async function scan(refresh = false) {
   scanning = true;
   $('#preloadOption').hidden = true;
   $('#boardTime').textContent = 'Device time · Select an assignment to open Moodle.';
+  $('#boardTime').removeAttribute('title');
   filesUnseen = false;
   assignments.clear();
   attachmentNote.hidden = allowFiles.hidden = locateFiles.hidden = true;
@@ -772,7 +785,8 @@ async function scan(refresh = false) {
     const payload = await scanTab(tab, url, learnWorlds, refresh === true);
     if (payload?.checkedAt && !privateWindow) {
       const time = new Date(payload.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      $('#boardTime').textContent = 'Checked ' + time + ' · Local time';
+      $('#boardTime').textContent = (payload.cached ? 'Cached ' : 'Checked ') + time + ' · Local time';
+      if (payload.cached) $('#boardTime').title = 'Last checked at ' + time + '. Refresh to check Moodle now.';
       preload.checked = (await chrome.storage.local.get({ preloadCourses: true })).preloadCourses;
       $('#preloadOption').hidden = false;
     }
