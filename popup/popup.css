@@ -531,45 +531,272 @@ dialog select { font-size: 12.5px; height: 34px; }
 #assignments:hover { background: var(--hover); }
 #assignments svg { color: var(--brand); }
 #assignmentCount { color: var(--muted); margin-left: -3px; }
-#assignmentHint { margin-left: auto; font-size: 13px; }
 #assignments.urgent { background: var(--tint); border-color: var(--brand); }
-#assignments.urgent #assignmentHint, #assignmentList .soon .assignment-state { color: var(--brand); }
+#assignments.overdue {
+  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, var(--paper));
+}
+#assignments.overdue svg { color: var(--error); }
 :root:has(#assignmentDialog[open]) { height: 576px; }
-#assignmentDialog[open] { display: flex; flex-direction: column; width: min(440px, 96vw); padding: 14px 18px; }
-#assignmentDialog h2 { font-size: 19px; }
-#assignmentSummary { color: var(--ink); margin: 2px 0 14px; font-size: 13px; }
-.assignment-note { padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-#assignmentList { overflow: auto; min-height: 70px; scrollbar-width: thin; padding: 3px; margin: -3px -3px 10px; }
+/* Dashboard lists and single-course dialogs share the same deadline rows. */
+:root:has(#courseViews:not([hidden])), :root:has(body.checking-courses) { height: 576px; }
+body:has(#courseViews:not([hidden])), body.checking-courses { height: min(576px, 100vh); }
+body.assignment-view :is(main, #empty, #options, footer .buttons),
+body.assignment-view footer:has(#progress-wrap[hidden]) { display: none; }
+#courseViews {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 0 var(--gutter) 10px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+}
+#courseViews button { flex: 1; min-height: 32px; color: var(--muted); }
+#courseViews button:hover { color: var(--ink); }
+#courseViews button[aria-pressed=true] { background: var(--tint); color: var(--brand); }
+#courseViews svg { width: 16px; height: 16px; }
+body.checking-courses :is(main, #empty, #options, footer .buttons),
+body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
+#assignmentBoard {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+#courseWarning { padding: 8px var(--gutter); color: var(--error); font-size: 12px; }
+#assignmentDialog[open] { display: flex; flex-direction: column; width: min(440px, 96vw); padding: 14px 16px; }
+#assignmentDialog h2 { font-size: 18px; }
+#assignmentSummary { color: var(--muted); margin: 0 0 6px; }
+.assignment-note { flex: none; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+#courseFilters {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-padding-inline: var(--gutter);
+  padding: 8px var(--gutter);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+#courseFilters button {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 10px;
+  gap: 4px;
+  background: var(--raised);
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#courseFilters button span { max-width: 145px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#courseFilters button:hover { color: var(--ink); border-color: var(--brand); }
+#courseFilters button[aria-pressed=true] {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+#boardNote {
+  position: relative;
+  background: var(--paper);
+  padding: 9px var(--gutter);
+  box-shadow: 0 -8px 16px -10px #0009;
+}
+#assignmentList { overflow: auto; min-height: 60px; scrollbar-width: thin; padding: 4px; margin: 0 -4px 8px; }
+#assignmentBoard #assignmentList { flex: 1; min-height: 0; padding: 4px var(--gutter) 20px; margin: 0; }
+#assignmentBoard #assignmentList:has(.assignment-empty) { display: grid; align-content: center; }
+#assignmentBoard:has(.assignment-empty) #boardNote { visibility: hidden; }
+.assignment-empty { display: grid; gap: 6px; padding: 30px 16px; text-align: center; color: var(--muted); }
+.assignment-empty svg { justify-self: center; color: var(--muted); }
+.assignment-empty strong { color: var(--ink); font-size: 15px; }
+#assignmentList details + details { margin-top: 5px; }
+#assignmentList summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 37px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+#assignmentList summary:hover { text-decoration: underline; }
+#assignmentList summary span, #assignmentTotal, #fileTotal, #assignmentHint, .time-left, .assignment-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  white-space: nowrap;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+}
+#assignmentHint { margin-left: auto; padding: 3px 9px; }
+#assignmentList summary span, #assignmentTotal, #fileTotal {
+  padding: 1px 6px;
+  min-width: 22px;
+  background: var(--raised);
+  color: var(--muted);
+  border-color: var(--line);
+}
+#assignmentList svg { width: 16px; height: 16px; }
+#assignmentTotal svg, #assignmentList .time-left svg, #assignmentList .assignment-meta svg {
+  width: 14px;
+  height: 14px;
+}
+#viewAssignments[data-priority=soon] #assignmentTotal svg { color: var(--brand); }
+#viewAssignments[data-priority=past] #assignmentTotal svg { color: var(--error); }
+#assignmentList [data-icon=chevron] { margin-left: auto; color: var(--muted); }
+#assignmentList details[open] [data-icon=chevron] { transform: rotate(90deg); }
+[data-group=upcoming] summary [data-icon=date], [data-group=soon] summary { color: var(--brand); }
+[data-group=past] summary { color: var(--error); }
+[data-group=submitted] summary [data-icon=check] { color: var(--muted); }
+
 #assignmentList a {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  justify-content: stretch;
-  color: inherit;
-  gap: 4px 8px;
-  padding: 11px 12px;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink);
+  padding: 9px 11px 9px 13px;
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 10px;
   overflow-wrap: anywhere;
 }
-#assignmentList a + a { margin-top: 7px; }
-#assignmentList a:hover { background: var(--hover); border-color: var(--control-line); }
-#assignmentList strong { font-size: 14px; font-weight: 650; }
-#assignmentList svg { width: 16px; height: 16px; color: var(--muted); }
-#assignmentList .soon { border-left: 3px solid var(--brand); }
-#assignmentList .past .assignment-state { color: var(--error); }
-#assignmentList .assignment-state, #assignmentList small { grid-column: 1 / -1; }
-#assignmentList .assignment-state { font-size: 13px; line-height: 1.35; }
-#assignmentList small { font-weight: 400; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-#assignmentList details { margin-top: 6px; }
-#assignmentList details:first-child { margin-top: 0; }
-#assignmentList summary { font-weight: 600; cursor: pointer; padding: 10px 0; color: var(--ink); font-size: 14px; }
-#assignmentList summary::marker { color: var(--muted); }
-#assignmentList details a { background: transparent; }
-@media (max-height: 410px) {
+#assignmentList a + a { margin-top: 6px; }
+#assignmentList a strong {
+  padding-right: 3px;
+  grid-row: 2;
+  grid-column: 1 / 3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+#assignmentList [data-icon=arrow] { grid-area: 2 / 3; color: var(--muted); }
+#assignmentList .assignment-course {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.assignment-code {
+  flex: none;
+  color: var(--brand);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: .2px;
+}
+.assignment-name { overflow: hidden; text-overflow: ellipsis; }
+#assignmentList a:not(:has(.time-left)) .assignment-course { grid-column: 1 / -1; }
+.time-left { grid-row: 1; grid-column: 2 / -1; justify-self: end; }
+.assignment-meta, .assignment-meta small { display: flex; align-items: center; gap: 5px; }
+.assignment-meta { grid-row: 3; grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 9px; }
+.assignment-meta small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.assignment-state { padding: 2px 7px; font-size: 11.5px; color: var(--muted); border-color: var(--line); }
+.assignment-state.incomplete { color: var(--brand); }
+#assignmentList .upcoming { --rail: var(--control-line); }
+#assignmentList .soon { --rail: var(--brand); }
+#assignmentList .past { --rail: var(--error); }
+#assignmentList a:is(.soon, .past, .upcoming)::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--rail);
+}
+#assignmentList .near .time-left {
+  background: var(--tint);
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--tint));
+}
+#assignmentList .soon .time-left, #assignments.urgent #assignmentHint {
+  background: var(--tint);
+  color: var(--brand);
+  border-color: var(--brand);
+}
+#assignmentList .past .time-left, #assignments.overdue #assignmentHint {
+  background: color-mix(in srgb, var(--error) 14%, var(--bg));
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 55%, var(--bg));
+}
+#assignmentList :is(.submitted, .unknown) { background: var(--paper); }
+#assignmentList a:is(:hover, :focus-visible) { border-color: var(--brand); background: var(--hover); }
+#assignmentList a:is(:hover, :focus-visible) [data-icon=arrow] { color: var(--brand); }
+
+/* In the course dialog, the title and countdown share the first row. */
+#assignmentDialog a strong { grid-row: 1; grid-column: 1 / 3; }
+#assignmentDialog a:has(.time-left) strong { grid-column: 1; }
+#assignmentDialog a [data-icon=arrow] { grid-row: 1; }
+#assignmentDialog .time-left { grid-column: 2; }
+#assignmentDialog .assignment-meta { grid-row: 2; }
+@media (max-width: 400px), (max-height: 410px) {
+  #courseViews { margin-bottom: 6px; padding: 3px; }
+  #courseViews button { min-height: 28px; font-size: 12px; gap: 4px; }
   #assignmentDialog[open] { padding: 8px 12px; }
-  #assignmentSummary { margin-bottom: 8px; }
-  #assignmentList a { padding: 8px 10px; gap: 2px 6px; }
-  #assignments { min-height: 34px; margin-bottom: 6px; }
+  #assignmentSummary { margin-bottom: 4px; }
+  #assignmentList a { padding: 8px 9px 8px 12px; row-gap: 4px; }
+  #courseFilters { padding-block: 5px; }
+  #courseFilters button { min-height: 26px; padding-inline: 8px; }
+  #assignmentList summary { min-height: 32px; }
+  #assignments { min-height: 36px; margin-bottom: 6px; padding-inline: 8px; font-size: 13px; }
   .assignment-note { padding-top: 6px; }
+  #boardNote { padding-block: 5px; font-size: 11px; }
+}
+@media (max-width: 400px) {
+  #assignmentDialog a:has(.time-left) strong { grid-column: 1 / 3; }
+  #assignmentDialog a:has(.time-left) .assignment-meta { display: contents; }
+  #assignmentDialog .time-left { grid-area: 2 / 1; justify-self: start; }
+  #assignmentDialog .assignment-state { grid-area: 2 / 2 / 3 / -1; justify-self: end; }
+  #assignmentDialog .assignment-meta small { grid-row: 3; grid-column: 1 / -1; }
+  .assignment-meta { column-gap: 6px; }
+}
+@media (max-width: 350px) {
+  #courseViews button > svg, #assignments > svg:last-child { display: none; }
+  #assignmentHint { padding-inline: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #assignmentList [data-icon=chevron], #assignmentList [data-icon=arrow] { transition: transform 140ms ease; }
+  #assignmentList a:is(:hover, :focus-visible) [data-icon=arrow] { transform: translate(1px, -1px); }
+}
+@media (forced-colors: active) {
+  #assignmentList [data-icon], #courseViews button svg, #assignments svg {
+    color: inherit;
+    forced-color-adjust: auto;
+  }
+  #courseFilters button[aria-pressed=true], #courseViews button[aria-pressed=true], #assignmentList a:is(:hover, :focus-visible) { outline: 2px solid Highlight; }
+  #assignmentList a, #assignmentList .time-left, #assignmentHint, #assignmentTotal, #fileTotal, .assignment-state {
+    border-color: CanvasText;
+  }
 }

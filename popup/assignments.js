@@ -22,6 +22,10 @@ const AssignmentStatus = (() => {
   // date. Support unambiguous English months and validate before converting.
   // Keep date-only values for display. Without a time Moodle cannot tell us
   // whether the 48-hour window has started or the deadline has passed.
+  const dateFields = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+  const dayFormat = new Intl.DateTimeFormat('en-GB', dateFields);
+  const deadlineFormat = new Intl.DateTimeFormat('en-GB', { ...dateFields, hour: '2-digit', minute: '2-digit' });
+
   function localDate(value) {
     const dateText = value.replace(/^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\.?,? /i, '');
     const match = /^(?:(\d{1,2}) ([a-z]+)\.?|([a-z]+)\.? (\d{1,2}),?) (\d{4})(?:,? (\d{1,2}):(\d{2})(?:\s*([ap](?:m|\.m\.)))?)?$/i.exec(dateText);
@@ -36,7 +40,7 @@ const AssignmentStatus = (() => {
     const date = new Date(+year, month, day, hours, minutes);
     if (date.getFullYear() !== +year || date.getMonth() !== month || date.getDate() !== day ||
         date.getHours() !== hours || date.getMinutes() !== minutes) return null;
-    if (hour === undefined) return { day: day + ' ' + months[month][0].toUpperCase() + months[month].slice(1, 3) + ' ' + year };
+    if (hour === undefined) return { day: dayFormat.format(date) };
     return { timestamp: +date };
   }
 
@@ -61,30 +65,59 @@ const AssignmentStatus = (() => {
     const pending = ['Not submitted', 'Reopened', 'Draft'].includes(status);
     const soon = pending && remaining > 0 && remaining <= 48 * 3600000;
     const past = pending && remaining <= 0;
-    const rank = soon ? 0 : status === 'Submitted' ? 4 : past ? 2 : pending ? 1 : 3;
+    const group = !pending ? (status === 'Submitted' ? 'submitted' : 'unknown') :
+      soon ? 'soon' : past ? 'past' : Number.isFinite(due) ? 'upcoming' : 'undated';
+    const old = past && -remaining > 14 * 86400000;
+    const near = group === 'upcoming' && remaining <= 7 * 86400000;
+    const rank = ['soon', 'past', 'upcoming', 'undated', 'unknown', 'submitted'].indexOf(group);
     let timing = '';
     if (soon) {
       const minutes = Math.ceil(remaining / 60000);
       const hours = Math.floor(minutes / 60);
-      timing = 'Due in ' + [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ');
-    } else if (past) timing = 'Past due';
+      timing = [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ') + ' left';
+    } else if (group === 'upcoming') {
+      timing = Math.floor(remaining / 86400000) + ' days left';
+    } else if (past) {
+      const days = Math.floor(-remaining / 86400000);
+      timing = days ? days + (days === 1 ? ' day' : ' days') + ' overdue' : 'Past due';
+    }
     const day = Number.isFinite(due) ? undefined : dateOnly(item.due);
-    return { ...item, status, due, day, soon, past, rank, timing };
+    return { ...item, status, due, day, soon, near, past, old, pending, rank, timing, group };
   }
   function compare(a, b) {
     if (a.rank !== b.rank) return a.rank - b.rank;
     const left = Number.isFinite(a.due) ? a.due : Infinity;
     const right = Number.isFinite(b.due) ? b.due : Infinity;
+    if (a.past && b.past) return right - left;
     return left === right ? 0 : left - right;
   }
 
   function format(due, day) {
     if (day) return 'Due ' + day + ' · Check time in Moodle';
-    return Number.isFinite(due) ? 'Due ' + new Date(due).toLocaleString('en-GB', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
-    }) : 'Check date in Moodle';
+    return Number.isFinite(due) ? 'Due ' + deadlineFormat.format(due) : 'Check date in Moodle';
   }
-  return { describe, deadline, state, format, compare, dateOnly };
+  // Order entire sections, never pairs of items with different cutoffs.
+  function groupRows(rows, dashboard = false) {
+    const groups = new Map();
+    for (const row of [...rows].sort(compare)) {
+      if (!groups.has(row.group)) groups.set(row.group, []);
+      groups.get(row.group).push(row);
+    }
+    const past = groups.get('past');
+    if (dashboard && groups.has('upcoming') && past?.every(row => row.old)) {
+      const order = ['soon', 'upcoming', 'past', 'undated', 'unknown', 'submitted'];
+      return new Map(order.filter(key => groups.has(key)).map(key => [key, groups.get(key)]));
+    }
+    return groups;
+  }
+
+  function pendingHeading(groups) {
+    return [['soon', 'due soon'], ['upcoming', 'upcoming'], ['past', 'past due'], ['undated', 'time unconfirmed']]
+      .filter(([key]) => groups.has(key))
+      .map(([key, label]) => groups.get(key).length + ' ' + label).join(' · ');
+  }
+
+  return { describe, deadline, state, format, compare, dateOnly, groupRows, pendingHeading };
 })();
 
 function assignmentPanel() {
@@ -92,98 +125,326 @@ function assignmentPanel() {
   const dialog = document.querySelector('#assignmentDialog');
   const list = document.querySelector('#assignmentList');
   const summary = document.querySelector('#assignmentSummary');
+  const nav = document.querySelector('#courseViews');
+  const board = document.querySelector('#assignmentBoard');
+  const tasks = document.querySelector('#viewAssignments');
+  const files = document.querySelector('#viewFiles');
+  const total = document.querySelector('#assignmentTotal');
+  const filters = document.querySelector('#courseFilters');
+  let currentCourse = null;
+  let currentRows = [];
+  const icons = document.querySelector('#assignmentIcons').content;
+  const icon = name => icons.querySelector('[data-icon="' + name + '"]').cloneNode(true);
+  const sections = {
+    soon: ['Due soon', 'clock'], past: ['Past due', 'late'], upcoming: ['Upcoming', 'date'],
+    undated: ['Time unconfirmed', 'question'], unknown: ['Check in Moodle', 'question'],
+    submitted: ['Submitted', 'check']
+  };
+  let dashboard;
+  let lastPage;
+  let fileView = false;
+  let heading = '';
   let generation = 0;
   let timer;
+
+  function sync() {
+    if (!dashboard) return;
+    const count = dashboard.courses.reduce((sum, course) => sum + course.items.length, 0);
+    document.querySelector('#course-code').textContent = 'My courses';
+    document.querySelector('#section').textContent = dashboard.courses.length + ' on this page';
+    const title = document.querySelector('#course-name');
+    const missing = dashboard.courses.filter(course => course.unavailable).length;
+    const fileHeading = count + (count === 1 ? ' file found' : ' files found') +
+      (missing ? ' · ' + missing + ' unavailable' : '');
+    const next = fileView ? fileHeading : heading;
+    if (next !== title.textContent) title.textContent = next;
+    title.title = title.textContent;
+    document.querySelector('#fileTotal').textContent = count;
+    tasks.ariaPressed = String(!fileView);
+    files.ariaPressed = String(fileView);
+    board.hidden = fileView;
+    document.body.classList.toggle('assignment-view', !fileView);
+  }
+
+  tasks.onclick = () => { fileView = false; sync(); };
+  files.onclick = () => { fileView = true; sync(); };
 
   function clear() {
     generation++;
     clearInterval(timer);
-    button.hidden = true;
+    dashboard = null;
+    currentCourse = null;
+    currentRows = [];
+    filters.hidden = true;
+    filters.replaceChildren();
+    nav.hidden = board.hidden = button.hidden = true;
+    document.body.classList.remove('assignment-view');
     dialog.close();
+    dialog.querySelector('.assignment-note').before(list);
     list.replaceChildren();
+    list.removeAttribute('aria-busy');
+    list.scrollTop = 0;
+  }
+
+  function message(title, detail) {
+    const empty = document.createElement('div');
+    empty.className = 'assignment-empty';
+    const lead = document.createElement('strong');
+    lead.textContent = title;
+    empty.append(icon('date'), lead, detail);
+    list.replaceChildren(empty);
+  }
+
+  function startDashboard(payload) {
+    dashboard = payload;
+    setTotal(0, 0, 0);
+    if (lastPage !== payload.courseKey) fileView = false;
+    lastPage = payload.courseKey;
+    const failed = payload.courses.filter(course => course.unavailable).length;
+    const warning = document.querySelector('#courseWarning');
+    warning.hidden = !failed;
+    warning.textContent = failed + (failed === 1 ? ' course unavailable.' : ' courses unavailable.') +
+      ' Check your sign-in and rescan.';
+    nav.hidden = false;
+    document.querySelector('#boardNote').before(list);
+    heading = 'Checking assignments…';
+    sync();
+  }
+
+  function setTotal(count, soon, past, loading = false, pending = 0) {
+    const priority = soon ? 'soon' : past ? 'past' : '';
+    tasks.dataset.priority = priority;
+    total.textContent = loading ? '…' : pending || count;
+    if (priority) total.prepend(icon(soon ? 'clock' : 'late'));
+    const description = [pending && pending + ' pending', count + ' total', loading && 'checking status',
+      soon && soon + ' due soon', past && past + ' past due'].filter(Boolean).join(', ');
+    tasks.title = 'Assignments, ' + description;
+    tasks.setAttribute('aria-label', tasks.title);
+  }
+
+  // Course identities live only for the current scan. Different sections can
+  // have the same code, so filter by the course object rather than its label.
+  function buildFilters(items) {
+    const counts = new Map();
+    for (const { course } of items) counts.set(course, (counts.get(course) || 0) + 1);
+    if (counts.size < 2) return;
+    const choices = [[null, items.length], ...counts];
+    const labels = new Set();
+    for (const [course, count] of choices) {
+      const chip = document.createElement('button');
+      const code = course?.code;
+      const repeated = code && choices.some(([other]) => other !== course && other?.code === code);
+      const base = !course ? 'All' : repeated && course.section ? code + '-' + course.section : code || course.name;
+      let label = base;
+      for (let n = 2; labels.has(label); n++) label = base + ' (' + n + ')';
+      labels.add(label);
+      if (course && label !== (code || course.name)) {
+        course.displayCode = code ? label : '';
+        course.label = code && course.name !== code ? label + ' · ' + course.name : label;
+      }
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      chip.append(caption, ' (' + count + ')');
+      chip.title = (course?.label || 'All courses') + ' · ' + count + (count === 1 ? ' assignment' : ' assignments');
+      chip.setAttribute('aria-label', chip.title);
+      chip.setAttribute('aria-controls', list.id);
+      chip.ariaPressed = String(!course);
+      chip.tabIndex = course ? -1 : 0;
+      chip.onclick = () => {
+        for (const option of filters.children) {
+          option.ariaPressed = String(option === chip);
+          option.tabIndex = option === chip ? 0 : -1;
+        }
+        chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (course === currentCourse) return;
+        currentCourse = course;
+        // Keep the heading and tab counts global, including overdue work in other courses.
+        if (list.getAttribute('aria-busy') !== 'true') renderList(true);
+      };
+      filters.append(chip);
+    }
+    filters.hidden = false;
+    filters.scrollLeft = 0;
+  }
+
+  // Horizontal trackpad gestures work natively. Let a mouse wheel move
+  // along the same row without intercepting zoom or scrolling at the ends.
+  filters.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+    const before = filters.scrollLeft;
+    filters.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? filters.clientWidth : 1);
+    if (before !== filters.scrollLeft) event.preventDefault();
+  }, { passive: false });
+
+  filters.onkeydown = event => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const buttons = [...filters.children];
+    const index = buttons.indexOf(event.target);
+    if (index < 0) return;
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+    if (!Number.isInteger(next)) return;
+    event.preventDefault();
+    const chip = buttons[(next + buttons.length) % buttons.length];
+    chip.focus({ preventScroll: true });
+    chip.click();
+  };
+
+  function card(row) {
+    const link = document.createElement('a');
+    link.href = row.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = row.group;
+    link.classList.toggle('near', row.near);
+    const title = document.createElement('strong');
+    title.textContent = row.title || 'Assignment';
+    title.title = title.textContent;
+    const status = row.status;
+    const state = document.createElement('span');
+    state.className = 'assignment-state';
+    state.classList.toggle('incomplete', status === 'Draft' || status === 'Reopened');
+    state.textContent = status;
+    const date = document.createElement('small');
+    const due = AssignmentStatus.format(row.due, row.day);
+    date.append(icon('date'), due);
+    if (row.course) {
+      const course = document.createElement('span');
+      course.className = 'assignment-course';
+      course.title = row.course.label;
+      if (row.course.code) {
+        const code = document.createElement('span');
+        code.className = 'assignment-code';
+        code.textContent = row.course.displayCode || row.course.code;
+        course.append(code);
+      }
+      if (row.course.name && row.course.name !== row.course.code) {
+        const name = document.createElement('span');
+        name.className = 'assignment-name';
+        name.textContent = row.course.code ? row.course.name : row.course.label;
+        course.append(name);
+      }
+      link.append(course);
+    }
+    link.append(title, icon('arrow'));
+    const meta = document.createElement('div');
+    meta.className = 'assignment-meta';
+    if (row.group !== 'submitted' && row.group !== 'unknown') meta.append(state);
+    meta.append(date);
+    link.append(meta);
+    if (row.timing) {
+      const remaining = document.createElement('span');
+      remaining.className = 'time-left';
+      remaining.append(icon(row.past ? 'late' : 'clock'), row.timing);
+      link.append(remaining);
+    }
+    link.setAttribute('aria-label', [row.course?.label, title.textContent, status, row.timing, due,
+      'Open in Moodle in a new tab'].filter(Boolean).join(', '));
+    return link;
   }
 
   function render(items, loading) {
     const now = Date.now();
-    const rows = items.map(item => AssignmentStatus.describe(item, now))
-      .sort(AssignmentStatus.compare);
-    const soon = rows.filter(row => row.soon).length;
-    const submitted = rows.filter(row => row.status === 'Submitted').length;
-    const past = rows.filter(row => row.past).length;
-    const unknown = rows.filter(row => row.status === 'Check in Moodle').length;
-    const pending = rows.length - submitted - unknown - past - soon;
-    button.hidden = false;
+    const rows = items.map(item => AssignmentStatus.describe(item, now));
+    const groups = AssignmentStatus.groupRows(rows, !!dashboard);
+    const soon = groups.get('soon')?.length || 0;
+    const past = groups.get('past')?.length || 0;
+    const submitted = groups.get('submitted')?.length || 0;
+    const unknown = groups.get('unknown')?.length || 0;
+    const pending = rows.length - submitted - unknown;
+    const incomplete = dashboard?.courses.some(course => course.unavailable);
+    const next = groups.get('upcoming')?.[0].timing;
+    heading = loading ? 'Checking assignments…' : pending ? AssignmentStatus.pendingHeading(groups) :
+      unknown ? unknown + ' to check in Moodle' : incomplete ? 'Partial results' : 'All submitted';
+    button.hidden = !!dashboard;
+    if (dashboard) setTotal(rows.length, soon, past, loading, pending);
     button.classList.toggle('urgent', !!soon);
+    button.classList.toggle('overdue', !soon && !!past);
     document.querySelector('#assignmentCount').textContent = '(' + rows.length + ')';
     document.querySelector('#assignmentHint').textContent = loading ? 'Checking…' : soon ? soon + ' due soon' :
       past ? past + ' past due' : submitted === rows.length ? 'All submitted' :
-        pending ? pending + ' pending' : 'Check status';
+        next ? 'Next · ' + next : pending ? pending + ' pending' : 'Check status';
     summary.textContent = loading ? 'Checking Moodle…' : [
       soon && soon + ' due within 48 hours',
       past && past + ' past due',
-      pending && pending + ' pending',
+      pending > soon + past && (pending - soon - past) + ' pending',
       unknown && unknown + ' to check',
       submitted && submitted + ' submitted'
     ].filter(Boolean).join(' · ');
-    const previous = list.querySelector('details');
-    const done = document.createElement('details');
-    done.open = previous?.open ?? (submitted === rows.length);
-    const label = document.createElement('summary');
-    label.textContent = 'Submitted (' + submitted + ')';
-    done.append(label);
-    const focus = document.activeElement?.href;
-    const summaryFocus = document.activeElement === previous?.firstElementChild;
-    list.replaceChildren();
-    let target;
-    for (const row of rows) {
-      const link = document.createElement('a');
-      link.href = row.url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      if (link.href === focus) target = link;
-      link.classList.toggle('soon', row.soon);
-      const title = document.createElement('strong');
-      title.textContent = row.title || 'Assignment';
-      const state = document.createElement('span');
-      state.className = 'assignment-state';
-      const status = loading && row.status === 'Check in Moodle' ? 'Checking…' : row.status;
-      state.textContent = [row.timing, status].filter(Boolean).join(' · ');
-      link.classList.toggle('past', row.past);
-      const date = document.createElement('small');
-      date.textContent = AssignmentStatus.format(row.due, row.day);
-      const arrow = document.querySelector('#assignmentArrow').content.cloneNode(true);
-      if (row.course) {
-        const course = document.createElement('small');
-        course.textContent = row.course;
-        link.append(course);
-      }
-      link.append(title, arrow);
-      if (row.status !== 'Submitted') link.append(state);
-      link.append(date);
-      link.setAttribute('aria-label', [row.course, title.textContent, state.textContent,
-        date.textContent, 'Open in Moodle in a new tab'].filter(Boolean).join(', '));
-      (row.status === 'Submitted' ? done : list).append(link);
+    sync();
+    list.setAttribute('aria-busy', String(loading));
+    if (loading) {
+      message('Checking submission status…', dashboard ? 'Course files are available while Moodle responds.' : 'Waiting for Moodle.');
+      return;
     }
-    if (submitted) list.append(done);
-    if (summaryFocus) label.focus({ preventScroll: true });
+    currentRows = rows;
+    renderList(false, groups);
+  }
+
+  function renderList(resetScroll, groups) {
+    if (currentCourse || !groups) {
+      const visible = currentCourse ? currentRows.filter(row => row.course === currentCourse) : currentRows;
+      groups = AssignmentStatus.groupRows(visible, true);
+    }
+    // One list serves both the course dialog and the inline dashboard.
+    // Keep expanded groups, scroll position and keyboard focus across countdown updates.
+    const open = new Map([...list.querySelectorAll('details')].map(el => [el.dataset.group, el.open]));
+    const focused = document.activeElement;
+    const top = resetScroll ? 0 : list.scrollTop;
+    const fragment = document.createDocumentFragment();
+    let target;
+    for (const [key, entries] of groups) {
+      const [label, symbol] = sections[key];
+      const group = document.createElement('details');
+      group.dataset.group = key;
+      group.open = open.get(key) ?? (key !== 'submitted');
+      const toggle = document.createElement('summary');
+      const count = document.createElement('span');
+      count.textContent = entries.length;
+      toggle.append(icon(symbol), label, count, icon('chevron'));
+      if (focused?.tagName === 'SUMMARY' && focused.parentElement.dataset.group === key) target = toggle;
+      group.append(toggle);
+      for (const row of entries) {
+        const link = card(row);
+        if (row.url === focused?.href) target = link;
+        group.append(link);
+      }
+      fragment.append(group);
+    }
+    list.replaceChildren(fragment);
+    list.scrollTop = top;
     target?.focus({ preventScroll: true });
   }
 
   async function show(payload, tab, site) {
     const token = generation;
+    if (payload.courses) startDashboard(payload);
+    else lastPage = null;
     const courses = payload.courses || [payload];
     const items = new Map();
     const ids = new Set();
     for (const course of courses) {
+      const info = CourseFolder.parse(course.courseName, site.origin === MoodleSites.primary);
+      const name = [info.code, info.name !== info.code && info.name].filter(Boolean).join(' · ');
+      const subject = dashboard ? { ...info, label: name } : null;
       for (const item of course.assignments || []) {
         const url = MoodleSites.detect(item.url);
         if (url?.origin !== site.origin || !/\/mod\/assign\/view\.php$/.test(url.pathname) ||
             !/^\?id=[1-9]\d*$/.test(url.search)) continue;
         if (course.assignmentCourseId) ids.add(course.assignmentCourseId);
-        items.set(item.url, { ...item, course: payload.courses ? course.courseName : '' });
+        items.set(item.url, { ...item, course: subject });
       }
     }
-    if (!items.size) return;
+    if (!items.size) {
+      if (dashboard) {
+        const partial = courses.some(c => c.unavailable);
+        heading = partial ? 'Partial results' : 'Assignment overview';
+        message(partial ? 'Some courses could not be checked' : courses.length ? 'No assignments on this page' : 'No courses on this page',
+          partial ? 'Rescan to try again.' : courses.length ? 'Open Course files to browse your materials.' :
+            'Change your Moodle filters or wait for course cards, then rescan.');
+        sync();
+      }
+      return;
+    }
     if (payload.single) {
       const item = items.values().next().value;
       document.querySelector('#course-name').textContent = item.title;
@@ -197,6 +458,7 @@ function assignmentPanel() {
       timer = setInterval(refresh, 60000);
       return;
     }
+    if (dashboard) buildFilters([...items.values()]);
     if (ids.size) {
       render([...items.values()], true);
       try {
@@ -224,13 +486,17 @@ function assignmentPanel() {
     let last = Date.now();
     timer = setInterval(() => {
       const now = Date.now();
-      if (rows.some(item => AssignmentStatus.describe(item, now).timing !==
-        AssignmentStatus.describe(item, last).timing)) render(rows, false);
+      const changed = rows.some(item => {
+        const before = AssignmentStatus.describe(item, last);
+        const after = AssignmentStatus.describe(item, now);
+        return before.timing !== after.timing || before.near !== after.near || before.old !== after.old;
+      });
+      if (changed) render(rows, false);
       last = now;
     }, 60000);
   }
 
   button.onclick = () => dialog.showModal();
   document.querySelector('#assignmentClose').onclick = () => dialog.close();
-  return { clear, show };
+  return { clear, show, sync };
 }

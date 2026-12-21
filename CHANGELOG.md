@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.8.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.8.0) — 21 Dec 2026
+
+- **My courses** opens to **Assignments**. Filter by course code, see submission status and time left, and open an assignment in Moodle. Switch to **Course files** for downloads. Individual courses still open to files.
+- Work due within 48 hours comes first. If every past deadline is over 14 days old, upcoming work appears above it. Submitted work stays collapsed, and unconfirmed submissions have a separate group.
+- Checking assignments alone leaves **Newly added** file indicators intact. Course filters stay in the popup and make no extra requests.
+- History defaults to **180 days** when no duration is saved. Existing choices, including **Off**, are preserved. No new permissions or site access.
+
 ## [v1.7.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.7.1) — 21 Dec 2026
 
 - PDF previews reuse the first validated response. My courses checks up to four courses at once and skips the wait on empty dashboards. ZIP batches can start up to three document requests together while preserving file order.

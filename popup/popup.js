@@ -389,6 +389,7 @@ function statusLabel(entry) {
 
 function update() {
   const busy = running() || pending || scanning;
+  $('#viewFiles').disabled = scanning;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
@@ -681,8 +682,21 @@ allowFiles.onclick = async () => {
 };
 
 let scanning = false;
+let filesUnseen = false;
+
+// Looking at deadlines alone shouldn't consume the 'Newly added' indicators.
+$('#viewFiles').addEventListener('click', async () => {
+  if (!filesUnseen || !course?.courses) return;
+  filesUnseen = false;
+  scanning = true;
+  update();
+  try { await matchSaved(true); }
+  finally { scanning = false; update(); }
+});
+
 async function scan() {
   scanning = true;
+  filesUnseen = false;
   assignments.clear();
   attachmentNote.hidden = allowFiles.hidden = locateFiles.hidden = true;
   overviewUrl = '';
@@ -717,7 +731,8 @@ async function scan() {
     site = url;
     const learnWorlds = site.origin === MoodleSites.kolektif;
     if (!learnWorlds && /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.test(url.pathname)) {
-      $('#course-name').textContent = 'Checking courses for files…';
+      document.body.classList.add('checking-courses');
+      $('#course-name').textContent = 'Checking courses and assignments…';
     }
     const [injection] = await chrome.scripting.executeScript({
       target: { tabId: tab.id }, func: learnWorlds ? scanLearnWorldsPage : scanMoodlePageInTab, args: [site.origin]
@@ -793,12 +808,7 @@ async function scan() {
       search.placeholder = 'Search lesson files';
     }
     if (course.courses) {
-      const total = course.courses.length;
-      const unavailable = course.courses.filter(c => c.unavailable).length;
-      $('#course-code').textContent = 'My courses';
-      $('#section').textContent = total + ' on this page';
-      $('#course-name').textContent = course.items.length + (course.items.length === 1 ? ' file found' : ' files found') +
-        (unavailable ? ' · ' + unavailable + ' unavailable' : '');
+      assignments.sync();
       search.placeholder = 'Search courses or files';
     }
     $('#empty').hidden = true;
@@ -806,17 +816,21 @@ async function scan() {
     newIds.clear();
     updatedIds.clear();
     renderList();
-    await matchSaved(true);
+    filesUnseen = !!course.courses && document.body.classList.contains('assignment-view');
+    await matchSaved(!filesUnseen);
   } catch (err) {
+    assignments.clear();
     showEmpty('Could not scan this page', 'Check site access and reload the course before rescanning.');
   } finally {
     scanning = false;
+    document.body.classList.remove('checking-courses');
+    assignments.sync();
     update();
   }
 }
 
 document.addEventListener('keydown', event => {
-  if (!course || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
+  if (!course || document.body.classList.contains('assignment-view') || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
   if (event.key === 'Escape' && event.target === search && search.value) {
     event.preventDefault();
     search.value = '';
@@ -897,7 +911,7 @@ $('#historyDialog').addEventListener('historychange', event => {
     else update();
     return;
   }
-  matchSaved(wasOff).then(() => DownloadHistory.refresh());
+  matchSaved(wasOff && !filesUnseen).then(() => DownloadHistory.refresh());
 });
 $('#destination').onclick = () => {
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;

@@ -3,7 +3,7 @@
 <p align="center">Save Moodle course files and downloadable LearnWorlds attachments on Kolektif.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.7.1/course-downloader-1.7.1.zip"><strong>⬇️ Download v1.7.1</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.8.0/course-downloader-1.8.0.zip"><strong>⬇️ Download v1.8.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
@@ -21,7 +21,7 @@
 <p align="center">
   <img src="docs/images/course.png" width="31%" alt="PDFs selected by default on a sample course">
   <img src="docs/images/viewer.png" width="31%" alt="Reading a PDF and choosing whether to download it">
-  <img src="docs/images/my-courses.png" width="31%" alt="Course folders and file type counts under All files">
+  <img src="docs/images/assignments.png" width="31%" alt="My courses with deadlines, time left and submission status grouped by urgency">
 </p>
 
 <details>
@@ -33,13 +33,17 @@
 
 ### Assignment reminders
 
-Open the popup on a Moodle course or **My courses**. **Assignments** highlights pending work due within 48 hours. Submitted work stays quiet, even when it hasn’t been graded. A reopened attempt or a separate resubmission can appear again. **Past due** means the listed deadline has passed and Moodle still shows the work as pending.
+On **My courses**, the popup opens to **Assignments**. **Due soon** shows pending work due in the next 48 hours, nearest first. A softer blue countdown marks upcoming deadlines within seven days. Past deadlines from the last 14 days come next. When all past deadlines are older, **Upcoming** moves ahead of **Past due**. Cards show the weekday and deadline, with a countdown for confirmed pending work. The tab counts pending work and shows the total when nothing is pending. The heading breaks down pending work across all courses. Expand **Submitted** to review completed work. **Check in Moodle** groups unconfirmed submissions separately.
+
+Select a course code to filter the board. **All** and the course filters count every assignment, including submitted work. Use the arrow keys, Home or End to switch filters. Filtering stays in the popup.
+
+Choose [**Course files**](docs/images/my-courses.png) to browse and download materials. On individual courses, files still open first. Select **Assignments** for deadlines.
 
 Open an assignment in Moodle and rescan to check an extension or an unclear status. Dates without a time zone assume your device time. There are no desktop alerts or scheduled checks.
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.7.1/course-downloader-1.7.1.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.8.0/course-downloader-1.8.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 In **Chrome**, paste `chrome://extensions` into the address bar and press **Enter**.
 
@@ -87,7 +91,7 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 1. Sign in to your university’s Moodle site. Open a course or **My courses**.
 2. Click the extension. If it doesn't detect your portal, [search by university, initials or domain](docs/images/portal-picker.png). Verify the address before clicking **Allow site**.
-3. Every scan starts on **PDFs**, including on **My courses**. Use the file type menu to choose **All files**, **MP4** or another format. If you see **PDFs (0)**, click **Show all files**.
+3. On **My courses**, choose **Course files**. The file filter starts on **PDFs**. Use the file type menu to choose **All files**, **MP4** or another format. If you see **PDFs (0)**, click **Show all files**.
 4. Click **Edit** to adjust the [folder settings](docs/images/folder.png). One file downloads directly. Multiple files go into one ZIP by default. Each course has one folder, with no week or chapter subfolders. Turn off **Save multiple files as one ZIP** for separate downloads.
 
 > Only checked files matching your filters will download. You can close the popup while the browser stays open.
@@ -96,11 +100,11 @@ Tested on Chrome and Edge for Windows. Other browsers listed above are unverifie
 
 **Shift-click** a second checkbox to select or clear a range of visible files. Press **/** or **Ctrl+F** to search and **Esc** to clear the query.
 
-**New & updated** counts changes within the current filter. In **My courses**, select **All files** to see the formats in each collapsed course.
+**New & updated** counts changes within the current filter. In **My courses → Course files**, select **All files** to see the formats in each collapsed course.
 
 - **Preview** a PDF with the eye button. Toggle **Include in download** inside the popup. Use **Page Up / Page Down** for pages, **Home / End** for the first or last page, and **[ / ]** to switch PDFs. **← / →** pan wide pages or turn pages when they fit. Use **+ / −** to zoom and **0** to fit the width. Expand to read beside your course. If the side panel is unavailable, the viewer opens in a tab. For password-protected files or PDFs over 32 MiB, use **Open original**.
 - **Edit → File names** keeps the original by default. Choose **Activity title** or try **Smart rename** for names like `ABC1234 - Week 03 - Circuit analysis.pdf`. Check the example before saving.
-- [**History**](docs/images/history.png) defaults to **Semester (180 days)** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. Search up to 1,000 results by course, file or ZIP name.
+- [**History**](docs/images/history.png) defaults to **180 days** on this device. Previously chosen retention periods and explicit Off settings are preserved. Choose **Off** on shared computers. Search up to 1,000 results by course, file or ZIP name.
 - **Newly added** means first seen in retained history. The first scan can mark everything new. **Updated** means Moodle’s published revision or modification details changed. A replacement at the same link with no visible change can go undetected. Check the file individually to download it again.
 - **Skip previously saved files** is on by default. If you delete a ZIP or file, reopen the popup or rescan. Once the browser reports it missing, its files are selected again unless another saved copy is available. This can take a few seconds. The extension can’t check extracted copies or changes inside a ZIP.
 - **MP4 recordings** can be large. If Moodle doesn’t label a recording, click **Other ?** or **Video ?** to check its type. Protected streams and external video players are unsupported.
@@ -135,7 +139,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.7.1 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.8.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.

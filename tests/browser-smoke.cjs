@@ -11,6 +11,7 @@ const extension = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const { version } = JSON.parse(readFileSync(path.join(extension, 'manifest.json'), 'utf8'));
 const [major, minor, patch = 0] = version.split('.').map(Number);
 const supportsPreview = major > 1 || (major === 1 && minor >= 4);
+const hasCourseViews = readFileSync(path.join(extension, 'popup/popup.html'), 'utf8').includes('id="courseViews"');
 const readerKeys = supportsPreview && readFileSync(path.join(extension, 'viewer/viewer.html'), 'utf8').includes('PageDown');
 const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch === 0);
 const semester = major > 1 || (major === 1 && minor >= 5);
@@ -361,7 +362,22 @@ async function checkPreview(popup) {
   console.log('PASS embedded PDF render, page and file navigation, and dismissal');
 }
 
+async function openCourseFiles(popup) {
+  if (!hasCourseViews) return;
+  await popup.locator('#viewAssignments[aria-pressed=true]').waitFor();
+  await popup.getByText('No assignments on this page', { exact: true }).waitFor();
+  const height = await popup.locator('body').evaluate(el => el.offsetHeight);
+  assert.ok(await popup.locator('#courseFilters').isHidden());
+  assert.equal(await popup.locator('#assignmentTotal').innerText(), '0');
+  assert.equal(await popup.locator('#viewAssignments').getAttribute('data-priority'), '');
+  assert.ok(await popup.locator('#download').isHidden());
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#type').waitFor();
+  assert.equal(await popup.locator('body').evaluate(el => el.offsetHeight), height);
+}
+
 async function checkDashboard(popup) {
+  await openCourseFiles(popup);
   await waitForText(popup.locator('#course-code'), /^My courses$/);
   await waitForText(popup.locator('#section'), /^2 on this page$/);
   const summary = popup.locator('#summary');
@@ -490,6 +506,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
     'Offline fixtures/practice.pdf', 'ZZTEST1202 - Fixture Lab/handbook.pdf']);
   const reopened = await openPopup('/my/courses.php');
   await reopened.locator('#refresh:enabled').waitFor();
+  await openCourseFiles(reopened);
   await waitForText(reopened.locator('#status'), /^4 saved in ZIP$/);
   if (pdfDefault) {
     await waitForText(reopened.locator('#summary'), /^0 of 4 selected$/);
@@ -532,6 +549,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
     await reopened.locator('#settings').waitFor({ state: 'hidden' });
   }
   await reopened.reload();
+  await openCourseFiles(reopened);
   await reopened.locator('#refresh:enabled').waitFor();
   await waitForText(reopened.locator('#summary'), pdfDefault ? /^4 of 4 selected$/ : /^5 of 5 selected$/);
   await reopened.locator('#progress-wrap').waitFor({ state: 'hidden' });

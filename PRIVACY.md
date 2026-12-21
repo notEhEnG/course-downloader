@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.7.1 · 21 December 2026**
+**Course Downloader for Moodle · 1.8.0 · 21 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -39,7 +39,7 @@ For separate downloads, the extension checks the final file type and address. If
 
 The extension uses local and session storage. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
 
-Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. Tracking starts when a supported page is scanned. The first scan establishes a baseline. The extension checks only the browser download IDs associated with its own results. While open, the popup rechecks files and ZIPs for the current selection list, last batch and displayed history. It cannot inspect extracted copies. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
+Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. On **My courses**, newly seen files are recorded when you open **Course files**. On individual courses, file tracking starts when the page is scanned. The extension checks only the browser download IDs associated with its own results. While open, the popup rechecks files and ZIPs for the current selection list, last batch and displayed history. It cannot inspect extracted copies. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
 
 ## Why the browser asks for permissions
 

@@ -19,8 +19,11 @@ const DownloadHistory = (() => {
 
   async function read(prune = true) {
     const source = (await chrome.storage.local.get(storageKey))[storageKey];
-    // Only a missing setting gets the default. Preserve an explicit Off.
-    const days = source === undefined ? defaultDays : retentionDays.includes(source?.days) ? source.days : 0;
+    // A legacy history record can exist without a saved duration.
+    // Explicit Off and invalid preferences must never enable tracking.
+    const unset = source === undefined || (source && typeof source === 'object' &&
+      !Array.isArray(source) && !Object.hasOwn(source, 'days'));
+    const days = unset ? defaultDays : retentionDays.includes(source?.days) ? source.days : 0;
     const entries = retained(source?.entries, days);
     const seen = retained(source?.seen, days);
     const history = { days, entries, seen };

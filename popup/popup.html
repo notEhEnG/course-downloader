@@ -21,7 +21,7 @@
     <img src="../icons/icon-128.png" alt="Course Downloader" width="36" height="36">
     <div class="heading">
       <p id="course-meta"><strong id="course-code">Course Downloader</strong><span id="section"></span></p>
-      <h1 id="course-name">Scanning current page…</h1>
+      <h1 aria-live="polite" id="course-name">Scanning current page…</h1>
     </div>
     <button id="historyButton" aria-label="Download history" title="Download history" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h6m3-5v5l3 2"/></svg>
@@ -38,8 +38,29 @@
     <span id="assignmentHint" role="status"></span>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
   </button>
-  <template id="assignmentArrow">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+  <div id="courseViews" role="group" aria-label="My courses views" hidden>
+    <button id="viewAssignments" aria-pressed="true" aria-controls="assignmentBoard">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="2" fill="var(--paper)"/><path d="m8 14 3 3 5-6"/></svg>
+      Assignments <span id="assignmentTotal" aria-hidden="true">0</span>
+    </button>
+    <button id="viewFiles" aria-pressed="false" aria-controls="courseFiles">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
+      Course files <span id="fileTotal">0</span>
+    </button>
+  </div>
+  <section id="assignmentBoard" aria-label="Assignments across courses" hidden>
+    <p id="courseWarning" hidden></p>
+    <div id="courseFilters" role="group" aria-label="Filter assignments by course" hidden></div>
+    <p id="boardNote" class="assignment-note">Device time · Select an assignment to open Moodle.</p>
+  </section>
+  <template id="assignmentIcons">
+    <svg data-icon="clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <svg data-icon="date" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>
+    <svg data-icon="late" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg>
+    <svg data-icon="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+    <svg data-icon="question" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3h.01"/></svg>
+    <svg data-icon="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+    <svg data-icon="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
   </template>
   <dialog id="assignmentDialog" closedby="any" aria-labelledby="assignmentTitle">
     <div class="dialog-head">
@@ -98,7 +119,7 @@
     </span>
   </template>
 
-  <main hidden>
+  <main id="courseFiles" hidden>
     <section class="toolbar" aria-label="Filter and select files">
       <div class="filters">
         <label class="search">
@@ -214,7 +235,7 @@
           <option value="7">7 days</option>
           <option value="30">30 days</option>
           <option value="90">90 days</option>
-          <option value="180">Semester (180 days)</option>
+          <option value="180" selected>180 days</option>
         </select>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </span>

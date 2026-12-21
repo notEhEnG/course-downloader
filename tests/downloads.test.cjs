@@ -153,7 +153,7 @@ function response(url, mime = 'application/pdf', extra = {}) {
   return { url, ok: true, headers: new Headers({ 'content-type': mime }), ...extra };
 }
 
-test('history defaults to one semester only when missing and honors existing retention settings', async () => {
+test('history defaults to 180 days and honors existing retention settings', async () => {
   const w = worker('complete');
   assert.deepEqual(await w.send('GET_HISTORY'), { entries: [], days: 180, trackedCount: 0 });
   assert.deepEqual(w.local, {});
@@ -167,6 +167,22 @@ test('history defaults to one semester only when missing and honors existing ret
   }
   w.local.downloadHistory = { days: 'invalid', entries: [] };
   assert.equal((await w.send('GET_HISTORY')).days, 0);
+});
+
+test('history without a saved duration defaults to 180 days and expires records at that boundary', async () => {
+  const w = worker();
+  w.local.downloadHistory = {
+    entries: [{ title: 'Lecture notes', status: 'saved', time: 100 * day }],
+    seen: [{ key: 'resource', time: 100 * day }]
+  };
+  w.advance(179);
+  const current = await w.send('GET_HISTORY');
+  assert.equal(current.days, 180);
+  assert.equal(current.entries.length, 1);
+  assert.equal(current.trackedCount, 1);
+  w.advance(1);
+  assert.deepEqual(await w.send('GET_HISTORY'), { days: 180, entries: [], trackedCount: 0 });
+  assert.equal(w.local.downloadHistory.days, 180);
 });
 
 test('history stays off when disabled and skips incognito outcomes', async () => {

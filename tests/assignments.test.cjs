@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { describe, deadline, state, compare, format } = require('node:vm').runInNewContext(
+const { describe, deadline, state, compare, format, groupRows, pendingHeading } = require('node:vm').runInNewContext(
   readFileSync(join(__dirname, '../popup/assignments.js'), 'utf8') + '\nAssignmentStatus');
 const now = Date.UTC(2026, 10, 8);
 const at = hours => new Date(now + 3600000 * hours).toISOString();
@@ -62,11 +62,11 @@ test('equal or missing deadlines keep Moodle order, known dates sort first withi
 test('past deadlines are explicit only for confirmed pending work, with no due-soon alert', () => {
   for (const status of ['No submission', 'Draft (not submitted)', 'Reopened']) {
     const past = describe({ status, due: at(-24) }, now);
-    assert.equal(past.timing, 'Past due');
+    assert.equal(past.timing, '1 day overdue');
     assert.equal(past.soon, false);
-    assert.equal(describe({ status, due: at(2.5) }, now).timing, 'Due in 2h 30m');
-    assert.equal(describe({ status, due: at(0.25) }, now).timing, 'Due in 15m');
-    assert.equal(describe({ status, due: at(48) }, now).timing, 'Due in 48h');
+    assert.equal(describe({ status, due: at(2.5) }, now).timing, '2h 30m left');
+    assert.equal(describe({ status, due: at(0.25) }, now).timing, '15m left');
+    assert.equal(describe({ status, due: at(48) }, now).timing, '48h left');
   }
   for (const status of ['Submitted for grading', 'Not graded', '']) {
     assert.equal(describe({ status, due: at(-24) }, now).timing, '');
@@ -91,5 +91,53 @@ test('a date without the time is displayed without inventing a deadline or remin
   assert.ok(Number.isNaN(row.due));
   assert.equal(row.soon, false);
   assert.equal(row.past, false);
-  assert.equal(format(row.due, row.day), 'Due 25 Sep 2026 · Check time in Moodle');
+  assert.match(format(row.due, row.day), /^Due Fri, 25 Sept? 2026 · Check time in Moodle$/);
+});
+
+test('dashboard groups pending work by time and keeps unconfirmed and submitted work quiet', () => {
+  const task = (hours, status = 'No submission') => describe({ status, due: at(hours) }, now);
+  const rows = [
+    task(-80), task(200, 'Draft (not submitted)'), task(7), task(-30, 'Submitted for grading'),
+    task(6, 'Not graded'), task(0.5, 'Reopened'), task(-3), describe({status: 'No submission'}, now)
+  ].sort(compare);
+  assert.deepEqual(rows.map(row => row.group), [
+    'soon', 'soon', 'past', 'past', 'upcoming', 'undated', 'unknown', 'submitted'
+  ]);
+  assert.deepEqual(rows.map(row => row.timing), [
+    '30m left', '7h left', 'Past due', '3 days overdue', '8 days left', '', '', ''
+  ]);
+  assert.equal(task(48).group, 'soon');
+  assert.equal(task(48.01).group, 'upcoming');
+  assert.equal(task(0).group, 'past');
+});
+
+test('timed assignments show the weekday, including midnight', () => {
+  assert.equal(format(deadline('31 December 2026, 12:00 AM')), 'Due Thu, 31 Dec 2026, 00:00');
+  assert.equal(format(NaN), 'Check date in Moodle');
+});
+
+test('the seven-day highlight only applies to pending upcoming work, without changing its order', () => {
+  const pending = hours => describe({ status: 'No submission', due: at(hours) }, now);
+  for (const hours of [-1, 0, 48, 48.01, 168, 168.01, 816]) {
+    assert.equal(pending(hours).near, hours > 48 && hours <= 168);
+  }
+  const rows = [pending(816), pending(168), pending(72)].sort(compare);
+  assert.deepEqual(rows.map(row => row.timing), ['3 days left', '7 days left', '34 days left']);
+  assert.ok(rows.every(row => row.group === 'upcoming' && !row.soon));
+  for (const status of ['Submitted for grading', 'Not graded', '']) {
+    assert.equal(describe({ status, due: at(72) }, now).near, false);
+  }
+});
+
+test('dashboard moves only an entirely old past-due group below upcoming work', () => {
+  const task = hours => describe({ status: 'No submission', due: at(hours) }, now);
+  const future = task(24 * 9), soon = task(2), old = task(-24 * 41), recent = task(-24 * 14);
+  const order = rows => [...groupRows(rows, true).keys()];
+  assert.deepEqual(order([future, old, soon]), ['soon', 'upcoming', 'past']);
+  assert.deepEqual(order([old, future, recent, soon]), ['soon', 'past', 'upcoming']);
+  assert.deepEqual(order([task(-336.01), future]), ['upcoming', 'past']);
+  assert.deepEqual(order([old, soon]), ['soon', 'past']);
+  assert.deepEqual([...groupRows([future, old]).keys()], ['past', 'upcoming']);
+  assert.equal(pendingHeading(groupRows([old, ...Array(6).fill(future)], true)), '6 upcoming · 1 past due');
+  assert.equal(pendingHeading(groupRows([future, recent, soon], true)), '1 due soon · 1 upcoming · 1 past due');
 });

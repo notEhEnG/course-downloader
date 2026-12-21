@@ -35,6 +35,8 @@ async function openHistory(popup, expectedDays) {
   const days = popup.locator('#historyDays:enabled');
   await days.waitFor();
   assert.equal(await days.inputValue(), String(expectedDays));
+  assert.equal(await days.locator('option[value="180"]').textContent(), '180 days');
+  assert.equal(await days.locator('option[value="180"]').evaluate(option => option.defaultSelected), true);
 }
 
 async function seedDownload(popup, worker) {
@@ -296,8 +298,12 @@ async function checkAssignments(tab, popup) {
     const url = route.request().url();
     requests.push(url);
     const html = body => route.fulfill({ contentType: 'text/html', body: '<main id="region-main">' + body + '</main>' });
-    if (url === base + 'my/courses.php') return html('<a href="' + course + '">Electronics</a>');
-    if (url === course) return html('<h1>DEMO1210 Circuit Design</h1><a href="/pluginfile.php/42/lecture.pdf">Lecture 1</a>' +
+    if (url === base + 'my/courses.php') return html('<a href="' + course + '">Electronics</a>' +
+      (mode === 'partial' ? '<a href="' + base + 'course/view.php?id=96">Unavailable</a>' : ''));
+    if (url === base + 'course/view.php?id=96') return route.fulfill({ status: 403, body: '' });
+    if (url === course) return html('<h1>DEMO1210 Circuit Design</h1>' +
+      (mode === 'partial' ? '' : '<a href="/pluginfile.php/42/' +
+        (mode === 'modern' ? 'new' : 'lecture') + '.pdf">Lecture 1</a>') +
       titles.map((title, i) => `<div class="activity"><a href="${view + (i+1)}&extra=private">${title}</a>
       <div data-region="activity-dates"><strong>Opened:</strong> Tuesday, 3 November 2026, 12:00 AM
       <strong>Due:</strong> ${cardDates[i]}</div></div>`).join('') +
@@ -305,7 +311,7 @@ async function checkAssignments(tab, popup) {
     if (url === index && mode === 'modern') return route.fulfill({ status: 303, headers: { location: overview } });
     if (url === index && mode === 'login') return html('<form><input type="password"></form>');
     if (url === index || url === overview) {
-      const statuses = mode === 'past' ? ['Submitted for grading', 'No submission', 'Submitted for grading'] :
+      const statuses = ['partial', 'complete'].includes(mode) ? Array(4).fill('Submitted for grading') : mode === 'past' ? ['Submitted for grading', 'No submission', 'Submitted for grading'] :
         ['Submitted for grading', mode === 'done' ? 'Submitted for grading' : 'Reopened',
         'Draft (not submitted)', 'Unrecognised'];
       return html('<table>' + statuses.map((status, i) => {
@@ -351,29 +357,49 @@ async function checkAssignments(tab, popup) {
   await panel.waitFor({ state: 'hidden' });
   await open.click();
   assert.equal(await panel.locator('.soon').getAttribute('href'), view + 2);
-  assert.equal(await panel.locator('details a').count(), 1);
-  assert.match(await panel.locator('.soon .assignment-state').innerText(), /Due in .* · Reopened/);
-  await panel.locator('summary').click();
-  assert.equal(await panel.locator('details a strong').innerText(), titles[0]);
+  assert.equal(await panel.locator('details[data-group=submitted] a').count(), 1);
+  assert.equal(await panel.locator('.soon .assignment-state').innerText(), 'Reopened');
+  assert.match(await panel.locator('.soon .time-left').innerText(), /h .*m left/);
+  assert.match(await panel.locator('.upcoming .time-left').innerText(), /days left/);
+  assert.equal(await panel.locator('.upcoming.near').count(), 1);
+  assert.match(await panel.locator('.soon small').innerText(), /^Due [A-Z][a-z]{2}, /);
+  assert.ok(await open.evaluate(el => el.classList.contains('urgent') && !el.classList.contains('overdue')));
+  assert.equal(await panel.locator('[data-group=soon] summary span').innerText(), '1');
+  await popup.emulateMedia({ reducedMotion: 'reduce' });
+  await panel.locator('[data-group=soon] summary').press('Tab');
+  assert.ok(await panel.locator('.soon').evaluate(el => {
+    const arrow = getComputedStyle(el.querySelector('[data-icon=arrow]'));
+    const brand = getComputedStyle(el).getPropertyValue('--brand').trim();
+    const marker = document.createElement('span');
+    marker.style.color = brand;
+    el.append(marker);
+    const color = getComputedStyle(marker).color;
+    marker.remove();
+    return el.matches(':focus-visible') && getComputedStyle(el).borderTopColor === color && arrow.color === color &&
+      arrow.transform === 'none' && arrow.transitionDuration === '0s';
+  }));
+  await popup.emulateMedia({ reducedMotion: 'no-preference' });
+  await panel.locator('[data-group=submitted] summary').click();
+  assert.equal(await panel.locator('.submitted strong').innerText(), titles[0]);
   await popup.setViewportSize({ width: 360, height: 320 });
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
   await popup.keyboard.press('Escape');
   assert.ok(await open.evaluate(el => document.activeElement === el));
   mode = 'done';
   await rescan(popup);
-  await ready('1 pending');
+  await popup.waitForFunction(() => document.querySelector('#assignmentHint').textContent.startsWith('Next · '));
   assert.equal(await panel.locator('.soon').count(), 0);
   await tab.locator('.activity').last().evaluate(node => node.remove());
   mode = 'past';
   await rescan(popup);
   await ready('1 past due');
-  assert.ok(!await open.evaluate(el => el.classList.contains('urgent')));
+  assert.ok(await open.evaluate(el => el.classList.contains('overdue') && !el.classList.contains('urgent')));
   await open.click();
   assert.equal(await panel.locator('#assignmentSummary').innerText(), '1 past due · 2 submitted');
-  assert.equal(await panel.locator('.past .assignment-state').innerText(), 'Past due · Not submitted');
-  await panel.locator('summary').click();
-  assert.equal(await panel.locator('details a').count(), 2);
-  assert.equal(await panel.locator('details .past').count(), 0);
+  assert.equal(await panel.locator('.past .assignment-state').innerText(), 'Not submitted');
+  await panel.locator('[data-group=submitted] summary').click();
+  assert.equal(await panel.locator('.submitted').count(), 2);
+  assert.equal(await panel.locator('[data-group=submitted] .past').count(), 0);
   await popup.keyboard.press('Escape');
   await tab.reload();
   await tab.bringToFront();
@@ -387,9 +413,73 @@ async function checkAssignments(tab, popup) {
   await tab.bringToFront();
   await popup.reload();
   await ready('1 due soon');
-  assert.equal(await panel.locator('.soon strong').textContent(), titles[1]);
+  const board = popup.locator('#assignmentBoard');
+  await board.locator('.soon strong').waitFor();
+  assert.equal(await board.locator('.soon strong').textContent(), titles[1]);
+  assert.ok(await popup.locator('#courseFilters').isHidden());
+  assert.equal(await board.locator('.soon .assignment-code').innerText(), 'DEMO1210');
+  assert.equal(await board.locator('.soon .assignment-name').innerText(), 'Circuit Design');
+  assert.equal(await popup.locator('#course-name').innerText(), '1 due soon · 1 upcoming');
+  const badge = popup.locator('#assignmentTotal');
+  assert.equal(await badge.innerText(), '2');
+  assert.equal(await popup.locator('#fileTotal').innerText(), '1');
+  assert.equal(await popup.locator('#viewAssignments').getAttribute('data-priority'), 'soon');
+  assert.match(await popup.locator('#viewAssignments').getAttribute('aria-label'), /2 pending, 4 total, 1 due soon/);
+  assert.ok(await open.isHidden());
+  assert.ok(await popup.locator('#download').isHidden());
+  assert.deepEqual(await board.locator('details').evaluateAll(nodes => nodes.map(el => el.dataset.group)),
+    ['soon', 'upcoming', 'unknown', 'submitted']);
+  assert.equal(await board.locator('.unknown .time-left, .submitted .time-left').count(), 0);
+  assert.ok(await board.locator('.submitted').isHidden());
+  assert.equal(await board.locator('.soon').getAttribute('href'), view + 2);
+  const beforeSwitch = requests.length;
+  const historySize = () => popup.evaluate(async () =>
+    (await chrome.storage.local.get('downloadHistory')).downloadHistory.seen.length);
+  const initialSize = await historySize();
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#download:enabled').waitFor();
+  assert.equal(await historySize(), initialSize + 1);
+  await popup.locator('#clear').click();
+  await popup.locator('#viewAssignments').click();
+  await board.locator('[data-group=upcoming] summary').click();
+  assert.ok(await board.locator('.upcoming').isHidden());
+  await popup.locator('#viewFiles').click();
+  assert.ok(await popup.locator('#download').isDisabled());
+  await popup.locator('#viewAssignments').click();
+  assert.ok(await board.locator('.upcoming').isHidden());
+  assert.equal(requests.length, beforeSwitch);
+  assert.ok(await board.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
   assert.ok(requests.includes(overview));
   assert.ok(!requests.some(url => url.startsWith(view)), 'no automatic individual assignment views');
+  // A failed course or an assignment-only course must still have a useful landing view.
+  mode = 'partial';
+  await tab.reload();
+  await tab.bringToFront();
+  assert.equal(await tab.locator('a').count(), 2);
+  await popup.reload();
+  await board.locator('.submitted').first().waitFor({ state: 'attached' });
+  assert.equal(await popup.locator('#course-name').innerText(), 'Partial results');
+  assert.match(await board.locator('#courseWarning').innerText(), /1 course unavailable/);
+  assert.ok(await board.locator('.submitted').first().isHidden());
+  await popup.locator('#viewFiles').click();
+  assert.ok(await popup.locator('#download').isHidden());
+  assert.ok(await popup.locator('#empty').isVisible());
+  await popup.locator('#viewAssignments').click();
+  await board.locator('summary').click();
+  assert.ok(await board.locator('.submitted').first().isVisible());
+  mode = 'complete';
+  await tab.reload();
+  await tab.bringToFront();
+  assert.equal(await tab.locator('a').count(), 1);
+  await popup.reload();
+  await board.locator('.submitted').first().waitFor({ state: 'attached' });
+  assert.equal(await popup.locator('#course-name').innerText(), 'All submitted');
+  assert.equal(await badge.innerText(), '4');
+  assert.equal(await popup.locator('#viewAssignments').getAttribute('data-priority'), '');
+  assert.equal(await badge.locator('svg').count(), 0);
+  assert.ok(await board.locator('#courseWarning').isHidden());
+  assert.equal(await board.locator('.time-left').count(), 0);
+  assert.equal(await board.locator('.submitted').count(), 4);
   await tab.goto(view + 2);
   await tab.bringToFront();
   await popup.reload();
@@ -402,12 +492,88 @@ async function checkAssignments(tab, popup) {
     cell.innerText = 'Reopened';
   });
   await popup.reload();
-  await popup.getByRole('heading', { name: 'Reopened', exact: true }).waitFor();
-  assert.equal(await popup.locator('#empty-title').innerText(), 'Reopened');
+  await popup.getByRole('heading', { name: /Reopened · [23] days left/ }).waitFor();
   await tab.getByText('Extension due date').evaluate(cell => cell.parentElement.remove());
   await popup.reload();
-  await popup.getByText(/Reopened · Due in [0-9]/).waitFor();
+  await popup.getByText(/Reopened · [0-9]+h/).waitFor();
   console.log('PASS assignment lists, dashboard, current attempt, extension, unknown status and 48-hour reminders');
+}
+
+async function checkCourseFilters(tab, popup) {
+  const base = 'https://elearning.utm.my/filters/';
+  const requests = [];
+  let age = 41;
+  const courses = ['DEMO1001-01 Engineering', 'DEMO1002 Digital Design', 'DEMO1003 Mechanics',
+    'DEMO1004 Optics', 'DEMO1005 Circuit Analysis', 'DEMO1001-02 Engineering'];
+  await tab.route(base + '**', route => {
+    const address = new URL(route.request().url());
+    requests.push(address.href);
+    const id = Number(address.searchParams.get('id'));
+    const link = '<a href="' + base + 'mod/assign/view.php?id=' + (100 + id) + '">Project ' + id + '</a>';
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (address.pathname.endsWith('/my/courses.php')) {
+      return html(courses.map((name, i) => '<a href="' + base + 'course/view.php?id=' + (i+2) + '">' + name + '</a>').join(''));
+    }
+    if (address.pathname.endsWith('/course/view.php')) return html('<h1>' + courses[id-2] + '</h1>' + link);
+    if (address.pathname.endsWith('/mod/assign/index.php')) {
+      const due = new Date(Date.now() + (id === 2 ? -age : id) * 86400000 + (id === 3 ? 30000 : 0)).toISOString();
+      return html('<table><tr><td>' + link + '</td><td><time datetime="' + due + '"></time></td>' +
+        '<td>No submission</td></tr></table>');
+    }
+    return route.abort();
+  });
+  await popup.clock.install({ time: new Date() });
+  await tab.goto(base + 'my/courses.php');
+  await tab.bringToFront();
+  await popup.setViewportSize({ width: 360, height: 320 });
+  await popup.reload();
+  const heading = popup.getByRole('heading', { name: '5 upcoming · 1 past due', exact: true });
+  await heading.waitFor();
+  const filters = popup.locator('#courseFilters');
+  const buttons = filters.locator('button');
+  const board = popup.locator('#assignmentBoard');
+  const order = () => board.locator('details').evaluateAll(nodes => nodes.map(el => el.dataset.group));
+  assert.deepEqual(await order(), ['upcoming', 'past']);
+  assert.equal(await buttons.count(), 7);
+  assert.equal(await buttons.first().textContent(), 'All (6)');
+  assert.match(await buttons.nth(1).innerText(), /DEMO1001-01/);
+  assert.match(await buttons.last().innerText(), /DEMO1001-02/);
+  assert.match(await buttons.nth(1).getAttribute('aria-label'), /DEMO1001-01/);
+  assert.match(await buttons.last().getAttribute('aria-label'), /DEMO1001-02/);
+  assert.equal(await popup.locator('#assignmentTotal').textContent(), '6');
+  assert.equal(await popup.locator('#viewAssignments').getAttribute('data-priority'), 'past');
+  assert.equal(await board.locator('a.past').isVisible(), true);
+  const initial = requests.length;
+  await buttons.nth(2).click();
+  assert.equal(await board.locator('a strong').innerText(), 'Project 3');
+  await popup.keyboard.press('ArrowLeft');
+  assert.equal(await board.locator('a strong').innerText(), 'Project 2');
+  await popup.keyboard.press('End');
+  assert.equal(await board.locator('a strong').innerText(), 'Project 7');
+  assert.equal(await board.locator('.assignment-code').innerText(), 'DEMO1001-02');
+  assert.ok(await buttons.last().evaluate(el => el.matches(':focus-visible') && el.ariaPressed === 'true'));
+  assert.ok(await filters.evaluate(el => el.scrollLeft > 0));
+  await popup.keyboard.press('ArrowRight');
+  assert.equal(await board.locator('a').count(), 6);
+  await popup.keyboard.press('End');
+  await popup.keyboard.press('Home');
+  assert.equal(await buttons.first().getAttribute('aria-pressed'), 'true');
+  assert.equal(await filters.locator('[aria-pressed=true]').count(), 1);
+  assert.equal(requests.length, initial);
+  await board.locator('[data-group=past] summary').click();
+  assert.ok(await board.locator('a.past').isHidden());
+  const firstClock = board.locator('.upcoming .time-left').first();
+  assert.equal(await firstClock.innerText(), '3 days left');
+  await popup.clock.fastForward(61000);
+  assert.equal(await firstClock.innerText(), '2 days left');
+  assert.ok(await board.locator('a.past').isHidden());
+  assert.equal(requests.length, initial);
+  age = 10;
+  await popup.locator('#refresh').click();
+  await board.locator('a.past').waitFor();
+  assert.deepEqual(await order(), ['past', 'upcoming']);
+  assert.equal(await popup.locator('#assignmentTotal').textContent(), '6');
+  console.log('PASS keyboard course filters, duplicate course codes, countdown refresh and 14-day overdue ordering');
 }
 
 async function checkPortals(tab, popup) {
@@ -482,6 +648,7 @@ async function run() {
     await checkSemester(tab, popup, worker);
     await checkControls(tab, popup);
     await checkAssignments(tab, popup);
+    await checkCourseFilters(tab, popup);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.
     await popup.addInitScript(() => {
