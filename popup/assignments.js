@@ -130,6 +130,9 @@ function assignmentPanel() {
   const tasks = document.querySelector('#viewAssignments');
   const files = document.querySelector('#viewFiles');
   const total = document.querySelector('#assignmentTotal');
+  const fileTotal = document.querySelector('#fileTotal');
+  const scanBar = document.querySelector('#courseScan');
+  const waitingFiles = document.querySelector('#waitingFiles');
   const filters = document.querySelector('#courseFilters');
   let currentCourse = null;
   let currentRows = [];
@@ -149,6 +152,12 @@ function assignmentPanel() {
   let pendingPaint;
 
   function sync() {
+    if (nav.hidden) return;
+    tasks.ariaPressed = String(!fileView);
+    files.ariaPressed = String(fileView);
+    board.hidden = fileView;
+    waitingFiles.hidden = !fileView || !!dashboard;
+    document.body.classList.toggle('assignment-view', !fileView);
     if (!dashboard) return;
     const count = dashboard.courses.reduce((sum, course) => sum + course.items.length, 0);
     document.querySelector('#course-code').textContent = 'My courses';
@@ -160,11 +169,7 @@ function assignmentPanel() {
     const next = fileView ? fileHeading : heading;
     if (next !== title.textContent) title.textContent = next;
     title.title = title.textContent;
-    document.querySelector('#fileTotal').textContent = count;
-    tasks.ariaPressed = String(!fileView);
-    files.ariaPressed = String(fileView);
-    board.hidden = fileView;
-    document.body.classList.toggle('assignment-view', !fileView);
+    fileTotal.textContent = count;
   }
 
   tasks.onclick = () => { fileView = false; sync(); };
@@ -179,7 +184,7 @@ function assignmentPanel() {
     currentRows = [];
     filters.hidden = true;
     filters.replaceChildren();
-    nav.hidden = board.hidden = button.hidden = true;
+    nav.hidden = board.hidden = button.hidden = scanBar.hidden = waitingFiles.hidden = true;
     document.body.classList.remove('assignment-view');
     dialog.close();
     dialog.querySelector('.assignment-note').before(list);
@@ -201,9 +206,8 @@ function assignmentPanel() {
     dashboard = payload;
     cancelAnimationFrame(pendingPaint);
     list.removeAttribute('aria-busy');
+    scanBar.hidden = true;
     setTotal(0, 0, 0);
-    if (lastPage !== payload.courseKey) fileView = false;
-    lastPage = payload.courseKey;
     const failed = payload.courses.filter(course => course.unavailable).length;
     const warning = document.querySelector('#courseWarning');
     warning.hidden = !failed;
@@ -215,12 +219,12 @@ function assignmentPanel() {
     sync();
   }
 
-  function setTotal(count, soon, past, loading = false, pending = 0) {
+  function setTotal(count, soon, past, pending = 0) {
     const priority = soon ? 'soon' : past ? 'past' : '';
     tasks.dataset.priority = priority;
-    total.textContent = loading ? '…' : pending || count;
+    total.textContent = pending || count;
     if (priority) total.prepend(icon(soon ? 'clock' : 'late'));
-    const description = [pending && pending + ' pending', count + ' total', loading && 'checking status',
+    const description = [pending && pending + ' pending', count + ' total',
       soon && soon + ' due soon', past && past + ' past due'].filter(Boolean).join(', ');
     tasks.title = 'Assignments, ' + description;
     tasks.setAttribute('aria-label', tasks.title);
@@ -360,7 +364,7 @@ function assignmentPanel() {
     heading = loading ? 'Checking assignments…' : pending ? AssignmentStatus.pendingHeading(groups) :
       unknown ? unknown + ' to check in Moodle' : incomplete ? 'Partial results' : 'All submitted';
     button.hidden = !!dashboard;
-    if (dashboard) setTotal(rows.length, soon, past, loading, pending);
+    if (dashboard) setTotal(rows.length, soon, past, pending);
     button.classList.toggle('urgent', !!soon);
     button.classList.toggle('overdue', !soon && !!past);
     document.querySelector('#assignmentCount').textContent = '(' + rows.length + ')';
@@ -449,24 +453,30 @@ function assignmentPanel() {
 
   // A partial scan never declares all work submitted. The final result
   // rebuilds the filters in portal order, even if progress messages were lost.
-  function progress({ checked, total, course }, site) {
-    if (!total) {
+  function progress({ checked, total: courseCount, course }, site) {
+    if (!courseCount) {
       document.querySelector('#course-name').title = '';
       nav.hidden = board.hidden = false;
       document.querySelector('#courseWarning').hidden = true;
       document.querySelector('#boardNote').before(list);
       list.setAttribute('aria-busy', 'true');
-      tasks.ariaPressed = 'true';
-      files.ariaPressed = 'false';
+      if (lastPage !== site.href) fileView = false;
+      lastPage = site.href;
       document.querySelector('#course-code').textContent = 'My courses';
-      document.querySelector('#course-name').textContent = 'Checking assignments…';
+      document.querySelector('#course-name').textContent = 'Checking courses';
       document.querySelector('#section').textContent = '';
-      document.querySelector('#fileTotal').textContent = '…';
-      setTotal(0, 0, 0, true);
-      message('Finding courses…', 'Assignments will appear as each course is checked.');
+      total.replaceChildren();
+      fileTotal.replaceChildren();
+      tasks.removeAttribute('aria-label');
+      tasks.removeAttribute('title');
+      delete tasks.dataset.priority;
+      message('Finding assignments', 'Deadlines will appear as each course is checked.');
+      sync();
     } else {
-      document.querySelector('#section').textContent = checked + ' of ' + total + ' checked';
-      if (!checked) message('Checking deadlines…', 'Assignments will appear as each course is checked.');
+      document.querySelector('#section').textContent = checked + ' of ' + courseCount + ' checked';
+      scanBar.max = courseCount;
+      scanBar.value = checked;
+      scanBar.hidden = false;
       if (course?.assignments?.length) {
         const now = Date.now();
         const items = collect([course], site, true);

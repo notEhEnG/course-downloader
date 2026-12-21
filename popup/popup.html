@@ -41,12 +41,18 @@
   <div id="courseViews" role="group" aria-label="My courses views" hidden>
     <button id="viewAssignments" aria-pressed="true" aria-controls="assignmentBoard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="2" fill="var(--paper)"/><path d="m8 14 3 3 5-6"/></svg>
-      Assignments <span id="assignmentTotal" aria-hidden="true">0</span>
+      Assignments <span id="assignmentTotal" aria-hidden="true"></span>
     </button>
-    <button id="viewFiles" aria-pressed="false" aria-controls="courseFiles">
+    <button id="viewFiles" aria-pressed="false" aria-controls="courseFiles waitingFiles">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
-      Course files <span id="fileTotal">0</span>
+      Course files <span id="fileTotal"></span>
     </button>
+  </div>
+  <progress id="courseScan" aria-label="Courses checked" hidden></progress>
+  <div id="waitingFiles" class="assignment-empty" role="status" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
+    <strong>Gathering course files</strong>
+    Your file list will open when the scan finishes.
   </div>
   <section id="assignmentBoard" aria-label="Assignments across courses" hidden>
     <p id="courseWarning" hidden></p>

@@ -553,10 +553,39 @@ body.assignment-view footer:has(#progress-wrap[hidden]) { display: none; }
   border-radius: 11px;
   background: var(--bg);
 }
-#courseViews button { flex: 1; min-height: 32px; color: var(--muted); }
-#courseViews button:hover { color: var(--ink); }
+#courseViews button {
+  flex: 1;
+  min-height: 34px;
+  padding: 0 12px;
+  gap: 8px;
+  justify-content: flex-start;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#courseViews button:hover { background: var(--raised); color: var(--ink); }
 #courseViews button[aria-pressed=true] { background: var(--tint); color: var(--brand); }
-#courseViews svg { width: 16px; height: 16px; }
+#courseViews button:focus-visible { outline-offset: -2px; }
+#courseViews svg { width: 16px; height: 16px; flex: none; }
+#courseViews button > span { margin-left: auto; font-weight: 650; }
+#courseViews button > span:empty { display: none; }
+#courseViews button[aria-pressed=true] > span {
+  background: var(--bg);
+  color: var(--ink);
+  border-color: transparent;
+}
+#courseScan {
+  appearance: none;
+  flex: none;
+  width: auto;
+  height: 3px;
+  margin: -6px var(--gutter) 3px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#courseScan::-webkit-progress-bar { background: var(--line); }
+#courseScan::-webkit-progress-value { background: var(--brand); }
+#waitingFiles { flex: 1; align-content: center; background: var(--bg); }
 body.checking-courses :is(main, #empty, #options, footer .buttons),
 body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 #assignmentBoard {
@@ -769,7 +798,8 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 #assignmentDialog .assignment-meta { grid-row: 2; }
 @media (max-width: 400px), (max-height: 410px) {
   #courseViews { margin-bottom: 6px; padding: 3px; }
-  #courseViews button { min-height: 28px; font-size: 12px; gap: 4px; }
+  #courseViews button { min-height: 30px; padding-inline: 7px; font-size: 12px; gap: 4px; }
+  #courseScan { margin-block: -4px 1px; }
   #assignmentDialog[open] { padding: 8px 12px; }
   #assignmentSummary { margin-bottom: 4px; }
   #assignmentList a { padding: 8px 9px 8px 12px; row-gap: 4px; }
@@ -789,6 +819,7 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   .assignment-meta { column-gap: 6px; }
 }
 @media (max-width: 350px) {
+  #courseViews button { padding-inline: 5px; }
   #courseViews button > svg, #assignments > svg:last-child { display: none; }
   #assignmentHint { padding-inline: 6px; }
 }

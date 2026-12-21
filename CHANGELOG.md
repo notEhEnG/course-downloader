@@ -1,5 +1,11 @@
 # Course Downloader for Moodle changelog
 
+## [v1.9.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.1) — 21 Dec 2026
+
+- **My courses** now shows one progress bar while checking courses. The two buttons keep their labels in place and show counts only when the scan finishes.
+- You can choose **Course files** while a scan runs. The list opens automatically when ready. Switch back to **Assignments** at any time without restarting the scan.
+- No changes to site access, preloading or permissions.
+
 ## [v1.9.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.0) — 21 Dec 2026
 
 - **My courses** shows assignments as each course finishes. Opening **Course files** builds the file list and checks download history on demand.

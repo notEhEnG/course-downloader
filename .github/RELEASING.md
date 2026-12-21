@@ -12,10 +12,10 @@ Students only need the [installation guide](../README.md). These steps are for m
 
 1. Review the code, permissions and privacy notice. Set the same version in `manifest.json`, `README.md`, `PRIVACY.md`, `COMPATIBILITY.md`, `CHANGELOG.md` and release notes. Check that coverage claims match the tested build. Keep screenshots fictional.
 2. Run `node --test` from the root. Use Python 3 for independent archive extraction checks. Run `node tests/browser-smoke.cjs`, `node tests/semester-browser.cjs` and `node tests/learnworlds-browser.cjs` with Playwright installed or `PLAYWRIGHT_PATH` set. All three take an unpacked extension directory as an optional argument. Test single files, a multi-course ZIP with the popup closed, extraction, MP4 playback, bulk skipping, cancellation and retry. Record which browsers and sites were actually tested.
-3. Commit the reviewed files. From the repository root, replace `1.9.0` with the new version in this example. Build from the exact commit you intend to tag.
+3. Commit the reviewed files. From the repository root, replace `1.9.1` with the new version in this example. Build from the exact commit you intend to tag.
 
 ```sh
-git archive --format=zip --output=course-downloader-1.9.0.zip HEAD manifest.json theme.css course.js sites.js background popup icons viewer ':(exclude)viewer/pdfjs/.gitattributes'
+git archive --format=zip --output=course-downloader-1.9.1.zip HEAD manifest.json theme.css course.js sites.js background popup icons viewer ':(exclude)viewer/pdfjs/.gitattributes'
 ```
 
 4. Update that file list if the extension adds runtime assets. Extract the archive into an empty directory. Confirm `manifest.json` is at its root and every runtime file matches the commit. Load this extracted copy into the target browsers and repeat the batch test.

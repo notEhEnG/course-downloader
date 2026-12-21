@@ -389,7 +389,6 @@ function statusLabel(entry) {
 
 function update() {
   const busy = running() || pending || scanning;
-  $('#viewFiles').disabled = scanning;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;

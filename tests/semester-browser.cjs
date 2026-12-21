@@ -544,11 +544,25 @@ async function checkCourseFilters(tab, popup) {
     assert.equal(await popup.locator('#assignmentBoard a').count(), 5);
     assert.equal(await popup.locator('#assignmentList').getAttribute('aria-busy'), 'true');
     assert.equal(await popup.locator('#assignmentBoard .upcoming').count(), 4);
-    assert.ok(await popup.locator('#viewFiles').isDisabled());
+    const meter = popup.getByRole('progressbar', { name: 'Courses checked' });
+    assert.deepEqual(await meter.evaluate(el => [el.value, el.max]), [5, 6]);
+    assert.ok(await popup.locator('#assignmentTotal').isHidden());
+    assert.ok(await popup.locator('#fileTotal').isHidden());
+    assert.doesNotMatch(await popup.locator('#courseViews').innerText(), /…/);
+    await popup.locator('#viewFiles').click();
+    await popup.locator('#waitingFiles').waitFor();
+    assert.ok(await popup.locator('#assignmentBoard').isHidden());
+    assert.ok(await popup.locator('#download').isHidden());
     assert.ok(await popup.locator('#courseFilters').isHidden());
   } finally { release(); }
+  await popup.locator('#empty').waitFor();
+  assert.ok(await popup.locator('#waitingFiles').isHidden());
+  assert.equal(await popup.locator('#viewFiles').getAttribute('aria-pressed'), 'true');
+  await popup.locator('#viewAssignments').click();
   const heading = popup.getByRole('heading', { name: '5 upcoming · 1 past due', exact: true });
   await heading.waitFor();
+  assert.ok(await popup.locator('#courseScan').isHidden());
+  assert.equal(await popup.locator('#fileTotal').innerText(), '0');
   assert.equal(requests.length, 13); // Dashboard plus six course/index pairs.
   assert.equal(new Set(requests).size, 13);
   assert.ok(await popup.locator('#preloadCourses').isChecked());
