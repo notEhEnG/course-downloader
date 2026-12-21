@@ -41,8 +41,15 @@ const AssignmentStatus = (() => {
     const remaining = due - now;
     const pending = ['Not submitted', 'Reopened', 'Draft'].includes(status);
     const soon = pending && remaining > 0 && remaining <= 48 * 3600000;
-    const rank = soon ? 0 : status === 'Submitted' ? 3 : remaining <= 0 ? 2 : 1;
-    return { ...item, status, due, soon, rank };
+    const past = pending && remaining <= 0;
+    const rank = soon ? 0 : status === 'Submitted' ? 4 : past ? 2 : pending ? 1 : 3;
+    let timing = '';
+    if (soon) {
+      const minutes = Math.ceil(remaining / 60000);
+      const hours = Math.floor(minutes / 60);
+      timing = 'Due in ' + [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ');
+    } else if (past) timing = 'Past due';
+    return { ...item, status, due, soon, past, rank, timing };
   }
   function format(due) {
     return Number.isFinite(due) ? 'Due ' + new Date(due).toLocaleString('en-GB', {
@@ -74,14 +81,22 @@ function assignmentPanel() {
       .sort((a, b) => a.rank - b.rank || (a.due || Infinity) - (b.due || Infinity));
     const soon = rows.filter(row => row.soon).length;
     const submitted = rows.filter(row => row.status === 'Submitted').length;
-    const unknown = rows.some(row => row.status === 'Check in Moodle');
+    const past = rows.filter(row => row.past).length;
+    const unknown = rows.filter(row => row.status === 'Check in Moodle').length;
+    const pending = rows.length - submitted - unknown - past - soon;
     button.hidden = false;
     button.classList.toggle('urgent', !!soon);
-    document.querySelector('#assignmentCount').textContent = rows.length;
+    document.querySelector('#assignmentCount').textContent = '(' + rows.length + ')';
     document.querySelector('#assignmentHint').textContent = loading ? 'Checking…' : soon ? soon + ' due soon' :
-      submitted === rows.length ? 'All submitted' : unknown ? 'Check status' : 'View dates';
-    summary.textContent = loading ? 'Checking Moodle…' : soon ? soon + ' due within 48 hours' :
-      submitted === rows.length ? 'All submitted' : unknown ? 'Some statuses need checking in Moodle' : 'No pending work due within 48 hours';
+      past ? past + ' past due' : submitted === rows.length ? 'All submitted' :
+        pending ? pending + ' pending' : 'Check status';
+    summary.textContent = loading ? 'Checking Moodle…' : [
+      soon && soon + ' due within 48 hours',
+      past && past + ' past due',
+      pending && pending + ' pending',
+      unknown && unknown + ' to check',
+      submitted && submitted + ' submitted'
+    ].filter(Boolean).join(' · ');
     const previous = list.querySelector('details');
     const done = document.createElement('details');
     done.open = previous?.open ?? (submitted === rows.length);
@@ -101,16 +116,24 @@ function assignmentPanel() {
       link.classList.toggle('soon', row.soon);
       const title = document.createElement('strong');
       title.textContent = row.title || 'Assignment';
-      const meta = document.createElement('span');
-      const date = AssignmentStatus.format(row.due);
+      const state = document.createElement('span');
+      state.className = 'assignment-state';
       const status = loading && row.status === 'Check in Moodle' ? 'Checking…' : row.status;
-      meta.textContent = status + ' · ' + date;
+      state.textContent = [row.timing, status].filter(Boolean).join(' · ');
+      link.classList.toggle('past', row.past);
+      const date = document.createElement('small');
+      date.textContent = AssignmentStatus.format(row.due);
+      const arrow = document.querySelector('#assignmentArrow').content.cloneNode(true);
       if (row.course) {
         const course = document.createElement('small');
         course.textContent = row.course;
         link.append(course);
       }
-      link.append(title, meta);
+      link.append(title, arrow);
+      if (row.status !== 'Submitted') link.append(state);
+      link.append(date);
+      link.setAttribute('aria-label', [row.course, title.textContent, state.textContent,
+        date.textContent, 'Open in Moodle in a new tab'].filter(Boolean).join(', '));
       (row.status === 'Submitted' ? done : list).append(link);
     }
     if (submitted) list.append(done);
@@ -138,7 +161,7 @@ function assignmentPanel() {
       document.querySelector('#course-name').textContent = item.title;
       const refresh = () => {
         const row = AssignmentStatus.describe(item, Date.now());
-        document.querySelector('#empty-title').textContent = row.status + (row.soon ? ' · Due within 48 hours' : '');
+        document.querySelector('#empty-title').textContent = row.status + (row.timing ? ' · ' + row.timing : '');
         document.querySelector('#empty-detail').textContent = AssignmentStatus.format(row.due) +
           (Number.isFinite(row.due) ? ' (device time)' : '');
       };
@@ -165,12 +188,12 @@ function assignmentPanel() {
     if (token !== generation) return;
     const rows = [...items.values()];
     render(rows, false);
-    // Update only when a deadline crosses a boundary, preserving keyboard focus.
+    // Refresh the countdown only when its displayed value changes.
     let last = Date.now();
     timer = setInterval(() => {
       const now = Date.now();
-      if (rows.some(item => AssignmentStatus.describe(item, now).soon !==
-        AssignmentStatus.describe(item, last).soon)) render(rows, false);
+      if (rows.some(item => AssignmentStatus.describe(item, now).timing !==
+        AssignmentStatus.describe(item, last).timing)) render(rows, false);
       last = now;
     }, 60000);
   }

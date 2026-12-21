@@ -36,3 +36,17 @@ test('Moodle English midnight, 24h clock and absolute deadlines are distinct fro
     assert.equal(describe({ status: 'Reopened', due: value }, now).soon, false);
   }
 });
+
+test('past deadlines are explicit only for confirmed pending work, with no due-soon alert', () => {
+  for (const status of ['No submission', 'Draft (not submitted)', 'Reopened']) {
+    const past = describe({ status, due: at(-24) }, now);
+    assert.equal(past.timing, 'Past due');
+    assert.equal(past.soon, false);
+    assert.equal(describe({ status, due: at(2.5) }, now).timing, 'Due in 2h 30m');
+    assert.equal(describe({ status, due: at(0.25) }, now).timing, 'Due in 15m');
+    assert.equal(describe({ status, due: at(48) }, now).timing, 'Due in 48h');
+  }
+  for (const status of ['Submitted for grading', 'Not graded', '']) {
+    assert.equal(describe({ status, due: at(-24) }, now).timing, '');
+  }
+});

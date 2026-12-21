@@ -3,6 +3,7 @@
 ## [v1.7.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.7.0) — 21 Dec 2026
 
 - Added quiet Moodle assignment reminders. Open the popup on a course or **My courses** to see pending assignments due within 48 hours. Drafts and reopened attempts count. Submitted work stays quiet even when it hasn’t been graded.
+- The popup shows counts for past deadlines and a countdown alongside the exact due date for work due soon.
 - Open an individual assignment and rescan to check its current status and any extension. Unclear statuses stay out of the reminder count. No new permissions, background polling or saved submission history.
 - Direct requests to external file hosts omit credentials. ZIP creation accepts requests only from the extension’s service worker.
 - Restored **Show in lesson** after declining Kolektif file access and respected reduced motion. Added automatic release ZIP and version checks to CI.

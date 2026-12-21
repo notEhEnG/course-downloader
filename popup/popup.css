@@ -519,28 +519,56 @@ dialog select { font-size: 12.5px; height: 34px; }
 /* Deadlines stay separate from file selection and download history. */
 #assignments {
   flex: none;
-  padding: 0 10px;
-  height: 34px;
+  padding: 0 12px;
+  min-height: 40px;
   margin: 0 var(--gutter) 10px;
+  background: var(--raised);
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  font-size: 14px;
+}
+#assignments:hover { background: var(--hover); }
+#assignments svg { color: var(--brand); }
+#assignmentCount { color: var(--muted); margin-left: -3px; }
+#assignmentHint { margin-left: auto; font-size: 13px; }
+#assignments.urgent { background: var(--tint); border-color: var(--brand); }
+#assignments.urgent #assignmentHint, #assignmentList .soon .assignment-state { color: var(--brand); }
+:root:has(#assignmentDialog[open]) { height: 576px; }
+#assignmentDialog[open] { display: flex; flex-direction: column; width: min(440px, 96vw); padding: 14px 18px; }
+#assignmentDialog h2 { font-size: 19px; }
+#assignmentSummary { color: var(--ink); margin: 2px 0 14px; font-size: 13px; }
+.assignment-note { padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+#assignmentList { overflow: auto; min-height: 70px; scrollbar-width: thin; padding: 3px; margin: -3px -3px 10px; }
+#assignmentList a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-content: stretch;
+  color: inherit;
+  gap: 4px 8px;
+  padding: 11px 12px;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 9px;
-  font-size: 12px;
+  overflow-wrap: anywhere;
 }
-#assignments:hover { border-color: var(--control-line); }
-#assignments svg, #assignmentCount, #assignmentHint { color: var(--muted); }
-#assignmentHint { margin-left: auto; }
-#assignments.urgent { background: var(--tint); border-color: transparent; }
-#assignments.urgent :is(svg, #assignmentHint), #assignmentList .soon span { color: var(--brand); }
-:root:has(#assignmentDialog[open]) { height: 576px; }
-#assignmentDialog[open] { display: flex; flex-direction: column; width: min(432px, 96vw); padding: 14px 16px; }
-#assignmentSummary, .assignment-note { color: var(--muted); font-size: 12px; }
-#assignmentSummary { margin: 0 0 12px; }
-.assignment-note { padding-top: 10px; border-top: 1px solid var(--line); }
-#assignmentList { overflow: auto; min-height: 70px; scrollbar-width: thin; padding: 3px; margin: -3px -3px 10px; }
-#assignmentList a { display: grid; justify-content: stretch; color: inherit; gap: 3px; padding: 10px 12px; background: var(--raised); overflow-wrap: anywhere; }
-#assignmentList a + a { margin-top: 6px; }
-#assignmentList a:hover { background: var(--hover); }
-#assignmentList .soon { border-left: 3px solid var(--brand); background: var(--tint); }
-#assignmentList span, #assignmentList small { font-weight: 400; font-size: 12px; color: var(--muted); }
-#assignmentList summary { font-weight: 600; cursor: pointer; padding: 9px 0; color: var(--muted); }
+#assignmentList a + a { margin-top: 7px; }
+#assignmentList a:hover { background: var(--hover); border-color: var(--control-line); }
+#assignmentList strong { font-size: 14px; font-weight: 650; }
+#assignmentList svg { width: 16px; height: 16px; color: var(--muted); }
+#assignmentList .soon { border-left: 3px solid var(--brand); }
+#assignmentList .past .assignment-state { color: var(--error); }
+#assignmentList .assignment-state, #assignmentList small { grid-column: 1 / -1; }
+#assignmentList .assignment-state { font-size: 13px; line-height: 1.35; }
+#assignmentList small { font-weight: 400; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#assignmentList details { margin-top: 6px; }
+#assignmentList details:first-child { margin-top: 0; }
+#assignmentList summary { font-weight: 600; cursor: pointer; padding: 10px 0; color: var(--ink); font-size: 14px; }
+#assignmentList summary::marker { color: var(--muted); }
+#assignmentList details a { background: transparent; }
+@media (max-height: 410px) {
+  #assignmentDialog[open] { padding: 8px 12px; }
+  #assignmentSummary { margin-bottom: 8px; }
+  #assignmentList a { padding: 8px 10px; gap: 2px 6px; }
+  #assignments { min-height: 34px; margin-bottom: 6px; }
+  .assignment-note { padding-top: 6px; }
+}

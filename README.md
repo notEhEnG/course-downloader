@@ -33,7 +33,7 @@
 
 ### Assignment reminders
 
-Open the popup on a Moodle course or **My courses**. **Assignments** highlights pending work due within 48 hours. Submitted work stays quiet, even when it hasn’t been graded. A reopened attempt or a separate resubmission can appear again.
+Open the popup on a Moodle course or **My courses**. **Assignments** highlights pending work due within 48 hours. Submitted work stays quiet, even when it hasn’t been graded. A reopened attempt or a separate resubmission can appear again. **Past due** means the listed deadline has passed and Moodle still shows the work as pending.
 
 Open an assignment in Moodle and rescan to check an extension or an unclear status. Dates without a time zone assume your device time. There are no desktop alerts or scheduled checks.
 

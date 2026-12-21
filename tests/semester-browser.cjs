@@ -188,10 +188,11 @@ async function checkAssignments(tab, popup) {
     if (url === index && mode === 'modern') return route.fulfill({ status: 303, headers: { location: overview } });
     if (url === index && mode === 'login') return html('<form><input type="password"></form>');
     if (url === index || url === overview) {
-      const statuses = ['Submitted for grading', mode === 'done' ? 'Submitted for grading' : 'Reopened',
+      const statuses = mode === 'past' ? ['Submitted for grading', 'No submission', 'Submitted for grading'] :
+        ['Submitted for grading', mode === 'done' ? 'Submitted for grading' : 'Reopened',
         'Draft (not submitted)', 'Unrecognised'];
       return html('<table>' + statuses.map((status, i) => {
-        const due = i === 2 ? later : near;
+        const due = mode === 'past' ? new Date(Date.now() - 86400000).toISOString() : i === 2 ? later : near;
         const cells = mode === 'modern'
           ? `<td data-mdl-overview-item="duedate" data-mdl-overview-value="${Math.floor(Date.parse(due)/1000)}">Today</td>
              <td data-mdl-overview-item="submissionstatus" data-mdl-overview-value="${status}"></td>`
@@ -213,25 +214,41 @@ async function checkAssignments(tab, popup) {
   await tab.bringToFront();
   await popup.setViewportSize({ width: 464, height: 576 });
   await popup.reload();
-  const hint = popup.locator('#assignmentHint');
   const panel = popup.locator('#assignmentDialog');
   const open = popup.locator('#assignments');
   const ready = text => popup.waitForFunction(expected => document.querySelector('#assignmentHint').textContent === expected, text);
   await ready('1 due soon');
-  assert.equal(await popup.locator('#assignmentCount').innerText(), '4');
+  assert.equal(await popup.locator('#assignmentCount').innerText(), '(4)');
   assert.equal(await popup.locator('.file').count(), 1);
   await open.click();
   assert.equal(await panel.locator('.soon strong').innerText(), titles[1]);
   assert.equal(await panel.locator('.soon').getAttribute('href'), view + 2);
   assert.equal(await panel.locator('details a').count(), 1);
+  assert.match(await panel.locator('.soon .assignment-state').innerText(), /Due in .* · Reopened/);
+  await panel.locator('summary').click();
+  assert.equal(await panel.locator('details a strong').innerText(), titles[0]);
   await popup.setViewportSize({ width: 360, height: 320 });
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
   await popup.keyboard.press('Escape');
   assert.ok(await open.evaluate(el => document.activeElement === el));
   mode = 'done';
   await rescan(popup);
-  await ready('Check status');
+  await ready('1 pending');
   assert.equal(await panel.locator('.soon').count(), 0);
+  await tab.locator('.activity').last().evaluate(node => node.remove());
+  mode = 'past';
+  await rescan(popup);
+  await ready('1 past due');
+  assert.ok(!await open.evaluate(el => el.classList.contains('urgent')));
+  await open.click();
+  assert.equal(await panel.locator('#assignmentSummary').innerText(), '1 past due · 2 submitted');
+  assert.equal(await panel.locator('.past .assignment-state').innerText(), 'Past due · Not submitted');
+  await panel.locator('summary').click();
+  assert.equal(await panel.locator('details a').count(), 2);
+  assert.equal(await panel.locator('details .past').count(), 0);
+  await popup.keyboard.press('Escape');
+  await tab.reload();
+  await tab.bringToFront();
   mode = 'login';
   await rescan(popup);
   await ready('Check status');
@@ -258,10 +275,10 @@ async function checkAssignments(tab, popup) {
   });
   await popup.reload();
   await popup.getByRole('heading', { name: 'Reopened', exact: true }).waitFor();
-  assert.doesNotMatch(await popup.locator('#empty-title').innerText(), /48 hours/);
+  assert.equal(await popup.locator('#empty-title').innerText(), 'Reopened');
   await tab.getByText('Extension due date').evaluate(cell => cell.parentElement.remove());
   await popup.reload();
-  await popup.getByText(/Reopened · Due within 48 hours/).waitFor();
+  await popup.getByText(/Reopened · Due in [0-9]/).waitFor();
   console.log('PASS assignment lists, dashboard, current attempt, extension, unknown status and 48-hour reminders');
 }
 
