@@ -39,11 +39,11 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
   </button>
   <div id="courseViews" role="group" aria-label="My courses views" hidden>
-    <button id="viewAssignments" aria-pressed="true" aria-controls="assignmentBoard">
+    <button id="viewAssignments" aria-keyshortcuts="Alt+1" aria-pressed="true" aria-controls="assignmentBoard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="2" fill="var(--paper)"/><path d="m8 14 3 3 5-6"/></svg>
       Assignments <span id="assignmentTotal" aria-hidden="true"></span>
     </button>
-    <button id="viewFiles" aria-pressed="false" aria-controls="courseFiles waitingFiles">
+    <button id="viewFiles" aria-keyshortcuts="Alt+2" aria-pressed="false" aria-controls="courseFiles waitingFiles">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
       Course files <span id="fileTotal"></span>
     </button>
@@ -59,7 +59,7 @@
     <div id="courseFilters" role="group" aria-label="Filter assignments by course" hidden></div>
     <div id="boardNote" class="assignment-note">
       <span id="boardTime">Device time · Select an assignment to open Moodle.</span>
-      <label id="preloadOption" hidden title="Check up to 12 courses before opening the popup. UTM may log these visits. Refresh for the latest results.">
+      <label id="preloadOption" hidden title="Check up to 12 courses once per page load before opening the popup. UTM may log these visits. Refresh for the latest results.">
         Preload courses <input type="checkbox" role="switch" id="preloadCourses" aria-description="UTM may log automatic course visits. Reuse results for up to five minutes.">
       </label>
     </div>
@@ -85,6 +85,10 @@
     <p class="assignment-note">Device time · Select an assignment to open Moodle.</p>
   </dialog>
 
+  <section id="folder-notice" hidden>
+    <span id="folder-status" role="status"></span>
+    <button id="scan-folders" type="button">Scan folders</button>
+  </section>
   <section id="attachment-note" hidden>
     <span id="attachment-text" role="status"></span>
     <button id="allow-files" hidden>Allow files</button>
@@ -224,6 +228,10 @@
           <input type="checkbox" role="switch" id="skipSaved" checked aria-describedby="skipHint">
         </label>
         <p id="skipHint"></p>
+        <label class="folders" id="preloadSetting" hidden>Preload UTM My courses
+          <input type="checkbox" role="switch" id="settingsPreload" aria-describedby="preloadHint">
+        </label>
+        <p id="preloadHint" hidden>UTM may log one automatic scan per page load.</p>
       </div>
       <div class="buttons">
         <button type="button" id="discard">Cancel</button>

@@ -14,6 +14,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   }
   if (/\/login(?:\/|$)/i.test(current.pathname) || isLogin(document)) {
     globalThis.courseDashboard?.discard();
+    globalThis.courseManualScan?.discard();
     return { login: true };
   }
   // Strip directional overrides from labels only. Keep actual request URLs intact.
@@ -105,7 +106,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     return rows;
   }
 
-  const dashboard = /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.exec(current.pathname);
+  // Moodle may live at /, /26271/ or /moodle/. A module's index is not a dashboard.
+  const dashboard = /^(\/(?:(?!(?:my|login|course|mod|grade|user|calendar|admin|blocks|message|report|badges|auth|enrol|local|tag|lib|theme|question|backup|files|filter|webservice)\/)[a-z0-9_-]+\/)?)(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/i.exec(current.pathname);
 
   function requestOptions(job, timeout) {
     const signal = AbortSignal.timeout(timeout);
@@ -116,31 +118,83 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     };
   }
 
-  // Never follow index redirects. Try the newer overview endpoint ourselves.
+  // Remember the working endpoint only for this scan and Moodle root.
+  // Never follow a portal-supplied redirect or try another path on sign-in.
   async function readStatus(page, id, job) {
     const root = page.pathname.slice(0, page.pathname.lastIndexOf('/course/') + 1);
-    for (const suffix of ['mod/assign/index.php?id=' + id, 'course/overview.php?id=' + id + '&expand[]=assign']) {
-      if (location.href !== current.href || job?.controller?.signal.aborted) break;
+    const classic = 'mod/assign/index.php?id=' + id;
+    const modern = 'course/overview.php?id=' + id + '&expand[]=assign';
+    const preferModern = job.modernRoot === root;
+    for (const suffix of preferModern ? [modern, classic] : [classic, modern]) {
+      if (location.href !== current.href || job.controller?.signal.aborted) break;
       try {
         const url = new URL(current.origin + root + suffix);
         const response = await fetch(url, { ...requestOptions(job, 5000), redirect: 'manual' });
         if (response.type === 'opaqueredirect') continue;
+        if (response.status === 404 && suffix === modern && preferModern) continue;
         if (!response.ok || response.url !== url.href) break;
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (isLogin(doc)) break;
+        if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) break;
         const rows = readIndex(doc, url);
-        if (rows.length) return rows;
-        break;
+        if (rows.length) {
+          job.modernRoot = suffix === modern ? root : null;
+          return rows;
+        }
+        if (suffix === (preferModern ? classic : modern)) return [];
       } catch { break; }
     }
-    if (job) job.statusFailed = true;
+    job.statusFailed = true;
     return [];
+  }
+
+  // Optional portals and single-course indexes are read only on demand.
+  // One isolated entry per document. No storage, cross-tab reuse or polling.
+  async function manualRead(key, read, incomplete) {
+    const job = { scanId };
+    if (!options.manualCache || chrome.extension.inIncognitoContext) return read(job);
+    const previous = globalThis.courseManualScan;
+    if (!options.refresh && previous?.key === key && Date.now() < previous.until) {
+      if (scanId) previous.job.join?.(scanId);
+      const value = await previous.promise;
+      return value?.courses ? { ...value, cached: true } : value;
+    }
+    previous?.discard();
+    const slot = { key, job, until: Infinity, discard };
+    function discard() {
+      clearTimeout(slot.timer);
+      window.removeEventListener('pagehide', discard);
+      if (globalThis.courseManualScan === slot) delete globalThis.courseManualScan;
+      job.controller.abort();
+    }
+    job.controller = new AbortController();
+    globalThis.courseManualScan = slot;
+    window.addEventListener('pagehide', discard);
+    slot.promise = read(job);
+    try {
+      const data = await slot.promise;
+      job.join = null;
+      if (!data || job.statusFailed || job.controller.signal.aborted || data.courses?.some(c => c.unavailable)) {
+        discard();
+      } else {
+        const ttl = incomplete(data) ? 30_000 : 300_000;
+        if (data.courses) data.checkedAt = Date.now();
+        slot.until = Date.now() + ttl;
+        slot.timer = setTimeout(discard, ttl);
+      }
+      return data;
+    } catch (error) {
+      discard();
+      throw error;
+    }
   }
 
   if (lookup) {
     if (current.href !== lookup.page || !/\/course\/(?:view|section)\.php$/.test(current.pathname) ||
         !/^[1-9]\d*$/.test(lookup.id)) return null;
-    const rows = await readStatus(current, lookup.id);
+    const keys = lookup.urls || [];
+    const rows = await manualRead(JSON.stringify([current.pathname, current.search, lookup.id, keys]),
+      job => readStatus(current, lookup.id, job),
+      data => !data.length || keys.some(url => !data.some(row => row.url === url && row.status)));
     return current.href === location.href ? rows : null;
   }
   if (/\/mod\/assign\/view\.php$/.test(current.pathname)) return readAssignment();
@@ -276,7 +330,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     for (const node of root.querySelectorAll('video[src],video source[src]')) {
       add(node, node.getAttribute('src'), true);
     }
-    if (!seen.size || /\/mod\/resource\/view\.php$/.test(page.pathname)) {
+    if (!seen.size || /\/mod\/(?:resource|book|page)\/view\.php$/.test(page.pathname)) {
       for (const node of root.querySelectorAll('object[data],iframe[src],embed[src]')) {
         add(node, node.getAttribute('data') || node.getAttribute('src'), true);
       }
@@ -298,11 +352,70 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     return { courseKey, courseName, items: [...seen.values()], assignments: [...assignments.values()], assignmentCourseId };
   }
 
+  // Only discover folders on the open course. Canonicalize visible links
+  // to the current Moodle installation and drop every parameter except id.
+  function courseFolders() {
+    const folders = new Map();
+    const root = document.querySelector('#region-main, main, [role="main"]') || document;
+    const path = current.pathname.replace(/course\/(?:view|section)\.php$/, 'mod/folder/view.php');
+    for (const link of root.querySelectorAll('a[href*="mod/folder/view.php"]')) {
+      if (link.closest('nav, #courseindex, [data-region="courseindex"], .activity-description')) continue;
+      let url;
+      try { url = new URL(link.getAttribute('href'), current); } catch { continue; }
+      const id = url.searchParams.get('id');
+      if (url.origin !== current.origin || url.username || url.password || url.pathname !== path ||
+          !/^[1-9]\d*$/.test(id)) continue;
+      const href = current.origin + path + '?id=' + id;
+      folders.set(href, { href, title: text(link.querySelector('.instancename')) || text(link) || 'Folder' });
+    }
+    return [...folders.values()];
+  }
+
+  async function scanFolders(folders, payload) {
+    const results = [];
+    let next = 0;
+    async function worker() {
+      while (next < folders.length && current.href === location.href) {
+        const i = next++;
+        const { href, title } = folders[i];
+        try {
+          const url = new URL(href);
+          const response = await fetch(url, { ...requestOptions(null, 10000), redirect: 'error' });
+          if (!response.ok || response.url !== href) continue;
+          const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+          if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) continue;
+          results[i] = readCourse(doc, url).items.map(item => ({ ...item, section: title }));
+        } catch { /* Other folders may still be accessible. */ }
+      }
+    }
+    await Promise.all([worker(), worker()]);
+    if (location.href !== current.href) return null;
+    const seen = new Set(payload.items.map(item => item.id));
+    const initial = seen.size;
+    for (const item of results.flat()) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      payload.items.push(item);
+    }
+    payload.folderAdded = seen.size - initial;
+    payload.folderFailed = folders.length - results.filter(Boolean).length;
+    return payload;
+  }
+
   if (!dashboard) {
-    if (!/\/(?:course\/(?:view|section)|mod\/(?:resource|folder|page)\/view)\.php$/i.test(current.pathname)) {
+    if (!/\/(?:course\/(?:view|section)|mod\/(?:resource|folder|page|book)\/view)\.php$/i.test(current.pathname)) {
       return { unsupported: true };
     }
-    return readCourse(document, current);
+    const payload = readCourse(document, current);
+    if (payload.assignmentCourseId) {
+      const folders = courseFolders();
+      payload.folderCount = folders.length;
+      if (options.folderPage) {
+        if (current.href !== options.folderPage) return null;
+        return scanFolders(folders, payload);
+      }
+    }
+    return payload;
   }
 
   // Moodle may render the overview and its cards asynchronously. Re-query
@@ -325,12 +438,16 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       !link.closest('nav, [hidden], [aria-hidden="true"].dropdown-menu, .d-none'));
   }
   const initial = overviewScope();
+  if (options.preload && document.hidden) return null;
   if (initial && !courseLinks(initial).length && !emptyOverview(initial) && typeof MutationObserver !== 'undefined') {
+    if (scanId) chrome.runtime.sendMessage({ type: 'COURSE_PROGRESS', scanId }).catch(() => {});
     await new Promise(resolve => {
       let settle;
+      function onVisibility() { if (document.hidden) finish(); }
       let previousLinks = [];
       function finish() {
         observer.disconnect();
+        if (options.preload) document.removeEventListener('visibilitychange', onVisibility);
         clearTimeout(limit);
         clearTimeout(settle);
         resolve();
@@ -347,14 +464,15 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         settle = setTimeout(finish, 250);
       });
       const limit = setTimeout(finish, 5000);
+      if (options.preload) document.addEventListener('visibilitychange', onVisibility);
       observer.observe(document.documentElement, {
         childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'href', 'aria-busy']
       });
     });
   }
-  if (location.href !== current.href) return null;
+  if (location.href !== current.href || (options.preload && document.hidden)) return null;
   const myCourses = document.querySelector('a[href*="/my/courses.php"]');
-  const overview = new URL(myCourses?.href || current.origin + current.pathname.slice(0, dashboard.index + 1) + 'my/courses.php', current);
+  const overview = new URL(myCourses?.href || current.origin + dashboard[1] + 'my/courses.php', current);
   const overviewUrl = overview.origin === current.origin && /\/my\/courses\.php$/.test(overview.pathname)
     ? overview.origin + overview.pathname : '';
   const courses = new Map();
@@ -376,18 +494,23 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   const results = [...courses.values()];
   const cache = globalThis.courseDashboard;
   if (options.preload && (!cache || !results.length || results.length > 12)) return null;
+  const key = JSON.stringify([current.pathname, current.search, results.map(c => c.courseKey)]);
   if (cache && results.length && /\/my\/courses\.php$/.test(current.pathname)) {
-    // Ignore decorative changes to card titles and in-page anchors.
-    const key = JSON.stringify([current.pathname, current.search, results.map(c => c.courseKey)]);
     return cache.run(key, scanId, options, scanCourses);
   }
   cache?.discard();
+  if (!results.length) globalThis.courseManualScan?.discard();
+  if (results.length && !options.preload) {
+    return manualRead(key, scanCourses, data => data.courses.some(c => c.assignments.some(a => !a.status)));
+  }
   return scanCourses({ scanId });
 
   async function scanCourses(job) {
-    const queue = results.map(course => ({ course }));
     let next = 0;
     const ready = [];
+    const deferred = [];
+    let checkingStatus = false;
+    const limit = options.preload ? 2 : 4;
     const active = () => current.href === location.href && !job.controller?.signal.aborted;
     function progress(course, checked = ready.length) {
       if (!job.scanId || !active() || checked === results.length) return;
@@ -417,10 +540,21 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     }
 
     async function readNext() {
-      while (next < queue.length && active()) {
-        const { course, status } = queue[next++];
+      while ((next < results.length || deferred.length) && active()) {
+        const needsPage = next < results.length;
+        const course = needsPage ? results[next++] : deferred.shift();
         const url = new URL(course.courseKey, current);
-        if (status) {
+        if (needsPage) await readPage(course, url);
+        if (!active()) return;
+        if (course.assignmentCourseId && course.assignments.length) {
+          // Start status checks early, but overlap the last few course pages
+          // with other checks so the final worker isn't left doing both.
+          const remaining = results.length - next;
+          if (checkingStatus && remaining > 0 && remaining < limit) {
+            deferred.push(course);
+            continue;
+          }
+          checkingStatus = true;
           const rows = await readStatus(url, course.assignmentCourseId, job);
           const byUrl = new Map(rows.map(row => [row.url, row]));
           for (const item of course.assignments) {
@@ -429,12 +563,6 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
               item.status = row.status;
               item.indexDue = row.due;
             }
-          }
-        } else {
-          await readPage(course, url);
-          if (course.assignmentCourseId && course.assignments.length) {
-            queue.push({ course, status: true });
-            continue;
           }
         }
         ready.push(course);
@@ -450,7 +578,6 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       ready.forEach((course, i) => progress(course, i + 1));
       if (!extra && options.preload) extra = Promise.all([readNext(), readNext()]);
     };
-    const limit = options.preload ? 2 : 4;
     await Promise.all(Array.from({ length: Math.min(results.length, limit) }, readNext));
     if (extra) await extra;
     if (!active()) return null;

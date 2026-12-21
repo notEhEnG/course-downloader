@@ -59,6 +59,7 @@ function applyResolvedType(ids, format = 'MP4') {
   if (changed) {
     // Keep the user's filter unless its last unknown file just changed type.
     setupTypes(type.value, format);
+    if (filesUnseen) return;
     const top = list.scrollTop;
     renderList();
     list.scrollTop = top;
@@ -326,7 +327,14 @@ function makeFile(item) {
 }
 
 // Only rebuild on filter/scan changes. Progress and selections keep focus and scroll.
+let searchFrame;
+function cancelSearch() {
+  cancelAnimationFrame(searchFrame);
+  searchFrame = 0;
+  list.inert = false;
+}
 function renderList() {
+  cancelSearch();
   rangeAnchor = null;
   const query = search.value.trim().toLowerCase();
   const matching = course.items.filter(item =>
@@ -388,7 +396,8 @@ function statusLabel(entry) {
 }
 
 function update() {
-  const busy = running() || pending || scanning;
+  const busy = running() || pending || scanning || !!searchFrame;
+  $('#scan-folders').disabled = busy;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
@@ -546,7 +555,7 @@ function showEmpty(title, detail) {
   $('#reload-extension').hidden = !MoodleSites.needsReload;
   $('#site-picker').hidden = !!title;
   $('#empty-title').hidden = $('#empty-detail').hidden = !title;
-  $('#open-utm').hidden = !overviewUrl;
+  $('#open-utm').hidden = !overviewUrl || overviewUrl === site?.origin + site?.pathname;
   $('#open-utm').textContent = 'Open My courses';
   $('#course-code').textContent = site?.hostname || 'Course files';
   $('#section').textContent = '';
@@ -685,15 +694,28 @@ let filesUnseen = false;
 
 // Looking at deadlines alone shouldn't consume the 'Newly added' indicators.
 $('#viewFiles').addEventListener('click', async () => {
-  if (!filesUnseen || !course?.courses) return;
-  filesUnseen = false;
-  scanning = true;
-  renderList();
-  try { await matchSaved(true); }
-  finally { scanning = false; update(); }
+  if (!course?.courses || scanning) return;
+  const key = assignments.selectedCourse();
+  const folder = key && course.courses.find(c => c.courseKey === key)?.folderName;
+  if (filesUnseen) {
+    filesUnseen = false;
+    scanning = true;
+    try {
+      renderList();
+      await matchSaved(true);
+    } finally { scanning = false; update(); }
+  }
+  if (!folder || !document.querySelector('#assignmentBoard').hidden) return;
+  const match = groups.find(group => group.section === folder);
+  if (match) {
+    setExpanded(match, true);
+    match.button.scrollIntoView({ block: 'nearest' });
+    update();
+  }
 });
 
 const preload = $('#preloadCourses');
+const settingsPreload = $('#settingsPreload');
 preload.onchange = async () => {
   preload.disabled = true;
   try {
@@ -704,47 +726,52 @@ preload.onchange = async () => {
   } finally { preload.disabled = false; }
 };
 
-async function scanTab(tab, url, learnWorlds, refresh) {
+async function scanTab(tab, url, learnWorlds, refresh, folderPage) {
   const target = { tabId: tab.id };
-  const func = learnWorlds ? scanLearnWorldsPage : scanMoodlePageInTab;
-  const overview = !learnWorlds && /\/(?:my(?:\/(?:courses\.php|index\.php)?)?|index\.php)?$/.test(url.pathname);
-  if (!overview) {
-    const [result] = await chrome.scripting.executeScript({ target, func, args: [url.origin] });
+  if (learnWorlds) {
+    const [result] = await chrome.scripting.executeScript({ target, func: scanLearnWorldsPage, args: [url.origin] });
     return result?.result;
   }
-
   const scanId = crypto.randomUUID();
-  // Cache hits emit no progress. Wait for a real scan or for Moodle to
-  // take time rendering its course cards before showing the loading view.
   let started = false;
-  function begin() {
-    if (started) return;
-    started = true;
-    assignments.progress({}, url);
-  }
-  const loadingDelay = setTimeout(begin, 180);
   function onProgress(message, sender) {
-    if (message?.type === 'COURSE_PROGRESS' && message.scanId === scanId &&
-        sender.id === chrome.runtime.id && sender.tab?.id === tab.id &&
-        sender.frameId === 0 && sender.url === url.href) {
-      begin();
-      assignments.progress(message, url);
+    if (message?.type !== 'COURSE_PROGRESS' || message.scanId !== scanId ||
+        sender.id !== chrome.runtime.id || sender.tab?.id !== tab.id ||
+        sender.frameId !== 0 || sender.url !== url.href) return;
+    // Only the scanner knows if this is a dashboard. Module indexes never
+    // enter the loading view, even when the script takes a while to start.
+    if (!started) {
+      started = true;
+      document.body.classList.add('checking-courses');
+      assignments.progress({}, url);
     }
+    if (message.total) assignments.progress(message, url);
   }
-  document.body.classList.add('checking-courses');
   chrome.runtime.onMessage.addListener(onProgress);
   try {
-    const [result] = await chrome.scripting.executeScript({ target, func, args: [url.origin, null, scanId, { refresh }] });
-    if (!result?.result?.courses) assignments.clear();
+    const [result] = await chrome.scripting.executeScript({
+      target, func: scanMoodlePageInTab,
+      args: [url.origin, null, scanId, { refresh, folderPage, manualCache: !tab.incognito }]
+    });
+    if (result?.result?.courses) document.body.classList.add('checking-courses');
+    else if (started) assignments.clear();
     return result?.result;
   } finally {
-    clearTimeout(loadingDelay);
     chrome.runtime.onMessage.removeListener(onProgress);
   }
 }
 
-async function scan(refresh = false) {
+const folderNotice = $('#folder-notice');
+const folderStatus = $('#folder-status');
+const scanFolders = $('#scan-folders');
+scanFolders.onclick = () => scan(false, site.href);
+
+async function scan(refresh = false, folderPage = '') {
+  cancelSearch();
+  const keep = folderPage && course ? new Map(course.items.map(item => [item.id, selected.has(item.id)])) : null;
   scanning = true;
+  folderNotice.hidden = !folderPage;
+  if (folderPage) folderStatus.textContent = 'Checking folders…';
   $('#preloadOption').hidden = true;
   $('#boardTime').textContent = 'Device time · Select an assignment to open Moodle.';
   $('#boardTime').removeAttribute('title');
@@ -782,13 +809,32 @@ async function scan(refresh = false) {
     }
     site = url;
     const learnWorlds = site.origin === MoodleSites.kolektif;
-    const payload = await scanTab(tab, url, learnWorlds, refresh === true);
+    if (folderPage && url.href !== folderPage) {
+      folderNotice.hidden = true;
+      showEmpty('Page changed', 'Rescan the current course to check its folders.');
+      return;
+    }
+    const payload = await scanTab(tab, url, learnWorlds, refresh === true, folderPage);
+    folderNotice.hidden = true;
+    if (payload?.folderCount) {
+      folderNotice.hidden = false;
+      scanFolders.hidden = !!folderPage && !payload.folderFailed;
+      scanFolders.textContent = folderPage ? 'Retry' : 'Scan folders';
+      const n = payload.folderCount;
+      const added = payload.folderAdded;
+      folderStatus.textContent = folderPage
+        ? (added ? added + (added === 1 ? ' file added' : ' files added') : 'No additional files') +
+          (payload.folderFailed ? ' · ' + payload.folderFailed + (payload.folderFailed === 1 ? ' folder unavailable' : ' folders unavailable') : '')
+        : n + (n === 1 ? ' folder found' : ' folders found');
+    }
     if (payload?.checkedAt && !privateWindow) {
       const time = new Date(payload.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       $('#boardTime').textContent = (payload.cached ? 'Cached ' : 'Checked ') + time + ' · Local time';
       if (payload.cached) $('#boardTime').title = 'Last checked at ' + time + '. Refresh to check Moodle now.';
-      preload.checked = (await chrome.storage.local.get({ preloadCourses: true })).preloadCourses;
-      $('#preloadOption').hidden = false;
+      if (site.origin === MoodleSites.primary && /\/my\/courses\.php$/.test(site.pathname)) {
+        preload.checked = (await chrome.storage.local.get({ preloadCourses: true })).preloadCourses;
+        $('#preloadOption').hidden = false;
+      }
     }
     if (!payload) {
       showEmpty('Page changed', 'Open the downloader again on the course page you want to scan.');
@@ -810,7 +856,7 @@ async function scan(refresh = false) {
           payload.assignments.length ? 'Open Assignments above to see submission status and dates.' :
             'Open the current submission in Moodle to check its status.');
       }
-      void assignments.show(payload, tab, site).catch(() => assignments.clear());
+      void assignments.show(payload, tab, site, refresh === true).catch(() => assignments.clear());
       if (payload.assignmentPage) return;
     }
     if (payload?.courses) {
@@ -818,19 +864,26 @@ async function scan(refresh = false) {
       await prepareOverview(payload);
       if (!payload.items.length) {
         const failed = payload.courses.filter(c => c.unavailable).length;
-        showEmpty(failed ? 'Could not read all courses' : 'No files found on this page',
-          failed ? failed + ' unavailable. Check your login and rescan.' :
-            'Open My courses, wait for your course cards to load, then rescan. Only courses on the current page are checked.');
+        showEmpty(failed ? 'Could not read all courses' : payload.courses.length
+          ? 'No downloadable files found in these courses' : 'No courses on this page',
+          failed ? failed + ' unavailable. Check your login and rescan.' : payload.courses.length
+            ? 'Open an individual course to check for folders or additional sections.'
+            : 'Check your Moodle filters or wait for the course cards, then rescan.');
         return;
       }
     }
     if (!payload?.items.length) {
+      if (payload.folderCount) {
+        showEmpty('No course files found', folderPage ? 'No supported files were available in these folders.' : 'Select Scan folders to look inside the linked folders.');
+        return;
+      }
       showEmpty('No course files found', 'Check that you’re signed in. If this course loads one chapter at a time, open it and rescan.');
       return;
     }
     const custom = payload.courses ? {} : (await folderPreferences([payload]))[0];
     const prefs = await chrome.storage.local.get({ renameMode: 'original',
-      skipSaved: true, bundle: true });
+      skipSaved: true, bundle: true, preloadCourses: true });
+    if (site.origin === MoodleSites.primary && !privateWindow) preload.checked = prefs.preloadCourses;
     if (course?.courseKey !== payload.courseKey) {
       collapsed.clear();
       automaticFolds.clear();
@@ -848,7 +901,7 @@ async function scan(refresh = false) {
     savedDownloads = [];
     changesOnly.ariaPressed = 'false';
     selectUnsaved();
-    setupTypes();
+    setupTypes(keep ? type.value : 'PDF');
     $('#course-code').textContent = info.code || site.hostname;
     $('#section').textContent = info.section ? 'Section ' + info.section : '';
     $('#course-name').textContent = info.name;
@@ -877,11 +930,22 @@ async function scan(refresh = false) {
     }
     renderList();
     await matchSaved(true);
+    if (keep) {
+      for (const item of course.items) {
+        if (keep.get(item.id) === false) selected.delete(item.id);
+        if (keep.get(item.id) && savedIds.has(item.id)) {
+          selected.add(item.id);
+          redownload.add(item.id);
+        }
+      }
+    }
   } catch (err) {
+    folderNotice.hidden = true;
     assignments.clear();
     showEmpty('Could not scan this page', 'Check site access and reload the course before rescanning.');
   } finally {
     scanning = false;
+    if (folderPage && site?.href !== folderPage) folderNotice.hidden = true;
     document.body.classList.remove('checking-courses');
     assignments.sync();
     update();
@@ -889,7 +953,15 @@ async function scan(refresh = false) {
 }
 
 document.addEventListener('keydown', event => {
-  if (!course || document.body.classList.contains('assignment-view') || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      !$('#courseViews').hidden && !document.querySelector('dialog[open]') && ['1', '2'].includes(event.key)) {
+    event.preventDefault();
+    const button = $(event.key === '1' ? '#viewAssignments' : '#viewFiles');
+    button.focus();
+    button.click();
+    return;
+  }
+  if (!course || document.body.classList.contains('checking-courses') || document.body.classList.contains('assignment-view') || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
   if (event.key === 'Escape' && event.target === search && search.value) {
     event.preventDefault();
     search.value = '';
@@ -904,7 +976,14 @@ document.addEventListener('keydown', event => {
   search.focus();
   search.select();
 });
-search.oninput = renderList;
+search.oninput = () => {
+  if (course.items.length < 100) return renderList();
+  if (searchFrame) return;
+  // Prevent a click on the previous matches before the next paint.
+  list.inert = true;
+  $('#download').disabled = $('#select-all').disabled = $('#clear').disabled = true;
+  searchFrame = requestAnimationFrame(renderList);
+};
 type.onchange = renderList;
 changesOnly.onclick = () => {
   changesOnly.ariaPressed = String(changesOnly.ariaPressed !== 'true');
@@ -974,6 +1053,8 @@ $('#historyDialog').addEventListener('historychange', event => {
 });
 $('#destination').onclick = () => {
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;
+  $('#preloadSetting').hidden = $('#preloadHint').hidden = privateWindow || course.origin !== MoodleSites.primary;
+  settingsPreload.checked = preload.checked;
   folderInput.value = course.folderName;
   bundle.checked = course.bundle;
   renameMode.value = course.renameMode;
@@ -995,7 +1076,9 @@ $('#folder-form').onsubmit = async event => {
   const name = CourseFolder.segment(folderInput.value, course.defaultName);
   try {
     await chrome.storage.local.set({ renameMode: renameMode.value, bundle: bundle.checked,
+      ...($('#preloadSetting').hidden || settingsPreload.checked === preload.checked ? {} : { preloadCourses: settingsPreload.checked }),
       ...(historyDays ? { skipSaved: skipSaved.checked } : {}) });
+    if (!$('#preloadSetting').hidden) preload.checked = settingsPreload.checked;
     const custom = !course.courses && name !== course.defaultName;
     if (privateWindow) {
       if (custom) privateFolders.set(course.courseKey, name);

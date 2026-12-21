@@ -347,6 +347,10 @@ async function checkAssignments(tab, popup) {
   const open = popup.locator('#assignments');
   const ready = text => popup.waitForFunction(expected => document.querySelector('#assignmentHint').textContent === expected, text);
   await ready('1 due soon');
+  const firstLookup = requests.length;
+  await popup.reload();
+  await ready('1 due soon');
+  assert.equal(requests.length, firstLookup, 'reuse a single course index without a second request');
   assert.equal(await popup.locator('#assignmentCount').innerText(), '(4)');
   assert.equal(await popup.locator('.file').count(), 1);
   await open.click();
@@ -557,6 +561,8 @@ async function checkCourseFilters(tab, popup) {
   } finally { release(); }
   await popup.locator('#empty').waitFor();
   assert.ok(await popup.locator('#waitingFiles').isHidden());
+  assert.ok(await popup.locator('#open-utm').isHidden());
+  assert.match(await popup.locator('#empty-title').innerText(), /No downloadable files/);
   assert.equal(await popup.locator('#viewFiles').getAttribute('aria-pressed'), 'true');
   await popup.locator('#viewAssignments').click();
   const heading = popup.getByRole('heading', { name: '5 upcoming · 1 past due', exact: true });
@@ -641,6 +647,89 @@ async function checkCourseFilters(tab, popup) {
   console.log('PASS keyboard course filters, duplicate course codes, countdown refresh and 14-day overdue ordering');
 }
 
+async function checkResourceDiscovery(tab, popup) {
+  const base = 'https://elearning.utm.my/demo/';
+  const folder = base + 'mod/folder/view.php?id=';
+  const requests = [];
+  await tab.route(base + '**', route => {
+    const url = route.request().url();
+    requests.push(url);
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url === base + 'course/view.php?id=55') {
+      return html('<h1>DEMO1100 Design</h1><a href="/pluginfile.php/1/notes.pdf">Notes</a>' +
+        '<a href="' + folder + '1&extra=ignored">Tutorials</a><a href="' + folder + '1">Tutorials</a>' +
+        '<a href="' + folder + '2">Locked</a><a href="' + folder + '3">Slides</a>' +
+        '<a href="https://example.org/mod/folder/view.php?id=44">Foreign</a>' +
+        '<a href="/other/mod/folder/view.php?id=45">Another installation</a>');
+    }
+    if (url === folder + '1') return html('<a href="/pluginfile.php/1/notes.pdf">Duplicate</a>' +
+      '<a href="/pluginfile.php/2/lab.pdf">Lab</a><a href="' + folder + '4">Nested</a>');
+    if (url === folder + '2') return route.fulfill({ status: 403, body: '' });
+    if (url === folder + '3') return html('<a href="/pluginfile.php/3/slides.pdf">Slides</a>');
+    if (url === base + 'mod/book/view.php?id=1&chapterid=2') return html(
+      '<a href="/pluginfile.php/4/notes.pdf">Chapter</a><object data="/pluginfile.php/5/examples.pdf"></object>' +
+      '<video src="/pluginfile.php/6/demo.mp4"></video><a href="view.php?id=1&chapterid=3">Next</a>');
+    return route.abort();
+  });
+  async function open(path) {
+    await tab.goto(base + path);
+    await tab.bringToFront();
+    await popup.reload();
+    await popup.locator('#refresh:enabled').waitFor();
+  }
+  await open('course/view.php?id=55');
+  await popup.getByText('3 folders found').waitFor();
+  assert.equal(requests.length, 1, 'folder discovery is local');
+  await popup.locator('#clear').click();
+  await popup.locator('#scan-folders').click();
+  await popup.getByText('2 files added · 1 folder unavailable').waitFor();
+  assert.deepEqual(requests.slice(1).sort(), [folder + 1, folder + 2, folder + 3]);
+  assert.equal(await popup.locator('#summary').innerText(), '2 of 3 selected');
+  await open('mod/book/view.php?id=1&chapterid=2');
+  await popup.getByText('2 of 2 selected').waitFor();
+  await popup.locator('#type').selectOption('all');
+  assert.equal(await popup.locator('#summary').innerText(), '3 of 3 selected');
+  assert.equal(requests.length, 5);
+  console.log('PASS explicit folder scanning, deduplication, failed folders, selection and Book chapters');
+}
+
+async function checkManualDashboard(tab) {
+  const base = 'https://ebwise.mmu.edu.my/';
+  const requests = [];
+  await tab.route(base + '**', route => {
+    const url = new URL(route.request().url());
+    requests.push(url.pathname);
+    const id = url.searchParams.get('id');
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url.pathname === '/my/courses.php') {
+      return html(Array.from({ length: 8 }, (_, i) => '<a href="/course/view.php?id=' + (i+2) + '">Test</a>').join(''));
+    }
+    const link = '<a href="/mod/assign/view.php?id=' + id + '">Exercise</a>';
+    if (url.pathname === '/course/view.php') return html(link);
+    if (url.pathname === '/mod/assign/index.php') return html('<p>Use activities overview</p>');
+    if (url.pathname === '/course/overview.php') return html('<table><tr><td>' + link +
+      '</td><td>15 Jan 2027</td><td>No submission</td></tr></table>');
+    return route.abort();
+  });
+  await tab.goto(base + 'my/courses.php');
+  await tab.addScriptTag({ path: path.join(extension, 'popup/scanner.js') });
+  assert.equal(requests.length, 1);
+  // Mock only the extension flag on this offline page. No live portal access.
+  const result = await tab.evaluate(async () => {
+    window.chrome.extension = { inIncognitoContext: false };
+    const scan = refresh => scanMoodlePageInTab(location.origin, null, null, { manualCache: true, refresh });
+    const first = await scan(false);
+    const second = await scan(false);
+    return [first.courses.filter(c => c.assignments[0].status === 'No submission').length, second.cached];
+  });
+  assert.deepEqual(result, [8, true]);
+  assert.equal(requests.filter(p => p === '/course/view.php').length, 8);
+  assert.equal(requests.filter(p => p === '/course/overview.php').length, 8);
+  assert.ok(requests.filter(p => p === '/mod/assign/index.php').length <= 4);
+  assert.ok(requests.indexOf('/course/overview.php') < requests.lastIndexOf('/course/view.php'));
+  console.log('PASS manual portal cache, early status checks and reuse of the working overview endpoint');
+}
+
 async function checkPortals(tab, popup) {
   // Fixture-only pages, with no portal permissions or live network requests.
   for (const base of ['https://spectrum.um.edu.my', 'https://newelearn.mahsa.edu.my/moodle']) {
@@ -713,7 +802,9 @@ async function run() {
     await checkSemester(tab, popup, worker);
     await checkControls(tab, popup);
     await checkAssignments(tab, popup);
+    await checkResourceDiscovery(tab, popup);
     await checkCourseFilters(tab, popup);
+    await checkManualDashboard(tab);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.
     await popup.addInitScript(() => {

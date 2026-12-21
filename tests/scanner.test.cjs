@@ -58,6 +58,10 @@ test('preload skips private windows, data saver, opt-out, hidden and short visit
   tab.advance(120000);
   assert.equal(tab.calls.length, 1);
   assert.equal(tab.calls[0][3].preload, true);
+  tab.events.visibilitychange();
+  tab.events.pageshow({ persisted: true });
+  tab.advance(600000);
+  assert.equal(tab.calls.length, 1, 'no automatic rescans after cache expiry or tab switches');
 });
 
 test('dashboard memory expires and never reuses failed, changed, refreshed or disabled scans', async () => {
@@ -108,6 +112,68 @@ test('hiding the dashboard cancels speculative work and never serves an aborted 
   tab.document.hidden = true;
   tab.events.visibilitychange();
   assert.equal(await pending, null);
+});
+
+test('dashboard routes exclude Moodle modules and support one installation prefix', async () => {
+  const doc = { querySelector: () => null, querySelectorAll: () => [] };
+  const location = new URL(origin);
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', { URL, location, document: doc });
+  for (const root of ['/', '/26271/', '/moodle/']) {
+    for (const path of ['', 'index.php', 'my', 'my/', 'my/index.php', 'my/courses.php']) {
+      location.pathname = root + path;
+      assert.equal((await scan(origin)).overviewUrl, origin + root + 'my/courses.php', location.pathname);
+    }
+    for (const path of ['course/index.php', 'calendar/', 'mod/forum/index.php', 'grade/', 'admin/index.php',
+      'report/', 'badges/', 'blocks/', 'user/', 'message/', 'nested/extra/index.php']) {
+      location.pathname = root + path;
+      assert.equal((await scan(origin)).unsupported, true, location.pathname);
+    }
+    location.pathname = root + 'mod/assign/index.php';
+    assert.equal((await scan(origin)).assignmentPage, true);
+    location.pathname = root + 'login/index.php';
+    assert.equal((await scan(origin)).login, true);
+  }
+});
+
+test('preload stops observing course cards as soon as the tab hides', async () => {
+  let hide, disconnected = false;
+  const document = {
+    querySelector: () => null, querySelectorAll: () => [],
+    addEventListener(name, fn) { hide = fn; },
+    removeEventListener(name, fn) { assert.equal(hide, fn); hide = null; }
+  };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, document, location: new URL(origin + '/my/courses.php'), setTimeout, clearTimeout,
+    MutationObserver: class { observe() {} disconnect() { disconnected = true; } }
+  });
+  const result = scan(origin, null, null, { preload: true });
+  document.hidden = true;
+  hide();
+  assert.equal(await result, null);
+  assert.ok(disconnected);
+  assert.equal(hide, null);
+});
+
+test('an empty classic index tries the overview and valid empty pages get a short cache', async () => {
+  const location = new URL(origin + '/26271/course/view.php?id=42');
+  const doc = { querySelector: () => null, querySelectorAll: () => [] };
+  const calls = [];
+  let now = 0;
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location, document: doc, AbortController, AbortSignal, Date: { now: () => now },
+    window: { addEventListener() {}, removeEventListener() {} }, chrome: { extension: { inIncognitoContext: false } },
+    setTimeout() {}, clearTimeout() {}, DOMParser: class { parseFromString() { return doc; } },
+    async fetch(url) { calls.push(url.pathname); return { ok: true, url: url.href, text: async () => '' }; }
+  });
+  const lookup = () => scan(origin, { id: '42', page: location.href }, null, { manualCache: true });
+  assert.equal((await lookup()).length, 0);
+  assert.deepEqual(calls, ['/26271/mod/assign/index.php', '/26271/course/overview.php']);
+  now = 29999;
+  await lookup();
+  assert.equal(calls.length, 2);
+  now++;
+  await lookup();
+  assert.equal(calls.length, 4);
 });
 
 test('late course cards extend the wait, unrelated dashboard mutations do not', async () => {

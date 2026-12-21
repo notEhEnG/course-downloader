@@ -9,12 +9,11 @@
 
   const lifetime = 5 * 60_000;
   const incompleteLifetime = 30_000;
-  const preloadCooldown = 60_000;
   let enabled = false;
   let slot;
   let delay;
   let idle;
-  let lastStart = -Infinity;
+  let started = false;
 
   function discard() {
     clearTimeout(delay);
@@ -29,13 +28,12 @@
     clearTimeout(delay);
     cancelIdleCallback(idle);
     if (slot && performance.now() >= slot.until) discard();
-    if (!enabled || document.hidden || navigator.connection?.saveData || slot ||
-        performance.now() - lastStart < preloadCooldown) return;
+    if (!enabled || started || document.hidden || navigator.connection?.saveData || slot) return;
     // Ignore quick visits. Never poll while a tab is sitting open.
     delay = setTimeout(() => {
       idle = requestIdleCallback(() => {
-        if (document.hidden || !enabled || slot || !chrome.runtime?.id) return;
-        lastStart = performance.now();
+        if (started || document.hidden || !enabled || slot || !chrome.runtime?.id) return;
+        started = true;
         scanMoodlePageInTab(origin, null, null, { preload: true }).catch(() => {});
       });
     }, 350);
@@ -57,7 +55,7 @@
     discard();
     const job = { key, scanId, controller: new AbortController(), until: Infinity };
     slot = job;
-    lastStart = performance.now();
+    started = true;
     job.promise = start(job);
     try {
       const data = await job.promise;
@@ -87,10 +85,7 @@
     else if (slot && !slot.scanId && slot.until === Infinity) discard();
   });
   window.addEventListener('pagehide', discard);
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) lastStart = -Infinity;
-    schedule();
-  });
+  window.addEventListener('pageshow', schedule);
   function configure(value) {
     enabled = value !== false;
     if (enabled) schedule();

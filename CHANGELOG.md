@@ -1,5 +1,14 @@
 # Course Downloader for Moodle changelog
 
+## [v1.10.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.10.0) — 22 Dec 2026
+
+- **Scan folders** adds files from linked Moodle folders on request. The open Moodle Book chapter can also show embedded PDFs and videos.
+- UTM preloading runs at most once per page load. Enabled Moodle portals can reuse manual dashboard and assignment checks for up to five minutes in the same tab. **Refresh** checks again immediately.
+- Assignment checks start earlier. If the assignment index is empty, the scanner tries the activities overview and remembers the working endpoint for the scan.
+- Fixed dashboard detection on unrelated pages, the blank transition to files and the empty state for assignment-only courses.
+- Filter by course before switching to files to expand the matching group. Use **Alt+1** and **Alt+2** to switch views. Large file searches combine quick keystrokes, and the viewer prepares the next PDF page locally.
+- No new site permissions.
+
 ## [v1.9.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.9.2) — 22 Dec 2026
 
 - UTM **My courses** can reuse a completed scan in the same tab for up to five minutes. **Cached** shows the original check time. Select **Refresh** for the latest submission status.

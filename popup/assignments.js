@@ -156,7 +156,7 @@ function assignmentPanel() {
     tasks.ariaPressed = String(!fileView);
     files.ariaPressed = String(fileView);
     board.hidden = fileView;
-    waitingFiles.hidden = !fileView || !!dashboard;
+    waitingFiles.hidden = !fileView || !document.body.classList.contains('checking-courses');
     document.body.classList.toggle('assignment-view', !fileView);
     if (!dashboard) return;
     const count = dashboard.courses.reduce((sum, course) => sum + course.items.length, 0);
@@ -443,7 +443,7 @@ function assignmentPanel() {
       if (!course.assignments?.length) continue;
       const info = CourseFolder.parse(course.courseName, site.origin === MoodleSites.primary);
       const name = [info.code, info.name !== info.code && info.name].filter(Boolean).join(' · ');
-      const subject = overview ? { ...info, label: name } : null;
+      const subject = overview ? { ...info, label: name, key: course.courseKey } : null;
       for (const item of course.assignments) {
         const url = MoodleSites.detect(item.url);
         if (url?.origin !== site.origin || !/\/mod\/assign\/view\.php$/.test(url.pathname) ||
@@ -496,7 +496,7 @@ function assignmentPanel() {
     }
   }
 
-  async function show(payload, tab, site) {
+  async function show(payload, tab, site, refreshScan = false) {
     const token = generation;
     if (payload.courses) {
       selectPage(site);
@@ -534,7 +534,8 @@ function assignmentPanel() {
       try {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId: tab.id }, func: scanMoodlePageInTab,
-          args: [site.origin, { page: site.href, id: payload.assignmentCourseId }]
+          args: [site.origin, { page: site.href, id: payload.assignmentCourseId, urls: [...items.keys()] },
+            null, { manualCache: !tab.incognito, refresh: refreshScan }]
         });
         if (token !== generation) return;
         for (const row of result?.result || []) {
@@ -562,5 +563,5 @@ function assignmentPanel() {
 
   button.onclick = () => dialog.showModal();
   document.querySelector('#assignmentClose').onclick = () => dialog.close();
-  return { clear, show, sync, progress };
+  return { clear, show, sync, progress, selectedCourse: () => currentCourse?.key };
 }

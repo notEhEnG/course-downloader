@@ -1,12 +1,14 @@
 # Learning portal coverage
 
-**v1.9.2** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.10.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+**v1.10.0** was tested in Chrome 159 on Windows with fictional UTM and MMU pages. Checks covered tab-only reuse, empty assignment indexes, the activities overview fallback, unavailable folders, duplicate links, the current Book chapter and switching to files during a scan. These are offline simulations. Live signed-in performance, course visibility and submission status remain unverified.
 
 **v1.9.2** was checked in Chrome 159 on Windows with fictional courses. The checks covered repeat opens without extra Moodle requests, refresh, changes to the visible course list, the loading ring and reduced motion. Automated tests covered cache expiry and retries. Signed-in university performance remains unverified.
 
@@ -55,7 +57,7 @@ Earlier tests used Chrome 159 on Windows with isolated profiles. For public web 
 The scanner reads links and labels in rendered HTML. A matching Moodle version, an XML feed or a familiar login screen cannot guarantee compatibility. The extension looks for these features.
 
 - A **My courses** page or course overview block with ordinary course links. Only cards loaded on that page are considered.
-- Standard course, section, file, folder or page views with Moodle resource links or direct `pluginfile.php` documents. Hidden sections can work if their links already exist in the HTML. Open separately loaded folders or sections and rescan.
+- Standard course, section, file, folder, Book chapter or page views with Moodle resource links or direct `pluginfile.php` documents. Hidden sections can work if their links already exist in the HTML. Select **Scan folders** on a course page or open a separately loaded section or chapter and rescan.
 - A file response from the enabled site. Some institutions use external storage or a separate document viewer. The extension recognizes one specific QMplus storage host for file responses. It does not scan the storage host as a course site.
 
 When a site changes theme or uses a custom viewer, check **All files** before reporting missing resources. Do not submit login details, personal identifiers, private links, page dumps or course files. See [how to report a compatibility problem](CONTRIBUTING.md).

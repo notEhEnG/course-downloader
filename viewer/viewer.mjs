@@ -146,6 +146,12 @@ async function renderPage() {
     if (revision !== renderRevision) return;
     renderTask = null;
     swapCanvas(canvas, ui.slot.firstElementChild?.dataset.page !== String(number));
+    // PDF.js already has the bytes. Warm only the next page, with no canvas.
+    if (number < pdf.numPages) {
+      requestIdleCallback(() => {
+        if (revision === renderRevision && pdf) pdf.getPage(number + 1).catch(() => {});
+      });
+    }
     updatePageControls();
     notify('');
   } catch {
