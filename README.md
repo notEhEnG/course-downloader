@@ -2,7 +2,7 @@
 <p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
 <p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.13.0/course-downloader-1.13.0.zip"><strong>⬇️ Download v1.13.0</strong></a></p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
-<a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a></p>
+<a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
 ## Features
 
@@ -60,8 +60,16 @@ Tested in Chrome on Windows with fictional courses. Edge was checked on earlier 
 - **Missing a folder?** Open the individual course and choose [Scan folders](docs/images/scan-folders.png).
 - **Preview a PDF** with the eye button. [Local history](docs/images/history.png) lets you skip saved files. Tick one again to download another copy.
 
-**[Kolektif](https://kolektif.org/) · LearnWorlds (experimental)**<br>
-Expand the paperclip menu in a lesson. Only visible, supported attachments appear. Shared files may need a separate **Allow files** prompt. [Setup and limits](LEARNWORLDS.md)
+### Assignment deadlines
+
+<p align="center"><img src="docs/images/assignment-deadlines.png" width="48%" alt="Two sample courses with a draft due soon and a worksheet one day overdue">
+  <img src="docs/images/assignment-status.png" width="48%" alt="One course showing a draft, an upcoming assignment and a submitted assignment"></p>
+
+[Course dots](docs/images/course-priorities.png) flag deadlines within 48 hours in blue and overdue work in red. **Draft** still needs submission. Open the assignment in Moodle to confirm.
+
+### Kolektif · LearnWorlds (experimental)
+
+Open a lesson on [Kolektif](https://kolektif.org/) and expand the paperclip menu. Only visible, supported attachments appear. Shared files may need a separate **Allow files** prompt. [Setup and limits](LEARNWORLDS.md)
 
 <details><summary><strong>Keyboard shortcuts and PDF controls</strong></summary>
 
@@ -79,7 +87,6 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 </details>
 <details><summary><strong>Deadlines, preloading, file names and history</strong></summary>
 
-- [Course dots](docs/images/course-priorities.png) mark work due within 48 hours in blue and overdue work in red. Confirm extensions and unclear statuses in Moodle.
 - Preloading runs once per visible My courses page load on enabled Moodle sites. It skips private windows, data saver and lists over 12 courses. **Oldest check** shows the earliest reused result.
 - **Edit → File names → Smart rename** adds the course code, section and title. Review the example before saving.
 - History defaults to 180 days. On shared devices, choose **History → Off** to clear extension history. Browser downloads and saved files remain.
@@ -89,22 +96,22 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 
 ## Universities
 
-Tests use fictional courses. The last column lists live checks and community reports.
+**Sample ZIP** uses fictional files. **Live** means a real download. **—** means unverified.
 
-| Portal | Test | Live check or report |
-| --- | --- | --- |
-| [UTM eLearning](https://elearning.utm.my/) | Folder + batch | Dashboard scan · PDF saved on v1.2.0 |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | User report · files saved |
-| [UM SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Moodle homepage verified |
-| [MAHSA e-Learning](https://newelearn.mahsa.edu.my/moodle/) | Folder + PDF link | Public PDF headers only |
-| [MAHSA / UKM Kolektif](https://kolektif.org/) | Files, PDF preview + ZIP | Public pages only |
-| [USM eLearn](https://elearning.usm.my/sidang2627/) | Folder | Public homepage |
-| [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on this host only |
-| [UKM UKMFolio](https://ukmfoliov2.ukm.my/) | Folder | Public homepage |
-| [Monash Moodle](https://learning.monash.edu/) | Folder | Sign-in page only |
-| [Mount Orange demo](https://school.moodledemo.net/) | Folder | Public homepage |
-| [Queen Mary QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | Folder | One guest PDF saved |
-| [Guildhall Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | Folder | Guest scan only |
+| Portal | Sample ZIP | Live |
+| --- | :---: | :---: |
+| [UTM eLearning](https://elearning.utm.my/) | ✅ | ✅ |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | ✅ | ✅ User test |
+| [UM SPeCTRUM](https://spectrum.um.edu.my/) | ✅ | — |
+| [MAHSA e-Learning](https://newelearn.mahsa.edu.my/moodle/) | ✅ | — |
+| [MAHSA / UKM Kolektif](https://kolektif.org/) | ✅ | — |
+| [USM eLearn](https://elearning.usm.my/sidang2627/) | ✅ | — |
+| [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | ✅ | — |
+| [UKM UKMFolio](https://ukmfoliov2.ukm.my/) | ✅ | — |
+| [Monash Moodle](https://learning.monash.edu/) | ✅ | — |
+| [Mount Orange demo](https://school.moodledemo.net/) | ✅ | — |
+| [Queen Mary QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | ✅ | ✅ Guest |
+| [Guildhall Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | ✅ | — |
 
 [Manipal Malaysia (MUCM)](https://manipal.edu.my/) awaits verification. Access is disabled. [Full results](COMPATIBILITY.md) · [Request a portal](https://github.com/notEhEnG/course-downloader/issues/new?template=portal_request.yml)
 
@@ -125,10 +132,16 @@ Clear search, choose **All files**, and open the relevant section or Book chapte
 
 ## Privacy and responsible use
 
-**Sign in through your institution.** The extension uses your existing session locally. It never asks for passwords or student IDs. It sends no credentials, cookies, course lists or downloads to the developer. Portals and file hosts may log visits. [Privacy details](PRIVACY.md)
+> **Disclaimer** · Use your own account or an explicitly public guest course. Follow your institution’s terms, academic integrity policy and course instructions. **Never bypass access controls.** If automated visits are restricted, switch off preloading. If local copies or bulk downloads are prohibited, do not use those features.
 
-Follow course rules, academic integrity policies and copyright law. Only save materials you’re allowed to download. Never bypass access controls or redistribute protected content without permission. [Responsible use](SUPPORT.md#disclaimer-and-responsible-use)
+**Privacy.** Sign in through your institution. The extension uses your existing session locally. It never asks for your password, matric number or student ID. It sends no credentials, cookies, course lists or files to the developer. Portals and file hosts may log visits, including automatic checks. Keep private links, submissions and student information out of bug reports. [Privacy policy](PRIVACY.md)
 
-This independent project is unaffiliated with Moodle, LearnWorlds, Kolektif and the listed institutions. The [noncommercial license](LICENSE) prohibits business use.
+**Copyright.** Only download materials you’re authorized to save. Course access does not grant permission to share, upload, sell or redistribute protected content. Keep personal and confidential files private. [Responsible use](SUPPORT.md#disclaimer-and-responsible-use)
+
+**Independent project.** This extension is not affiliated with or endorsed by Moodle, LearnWorlds, Kolektif or any listed institution. Trademarks belong to their owners. The software is provided as is, without guarantees of accuracy, availability or compatibility. Check saved files and confirm deadlines, extensions and submission status in Moodle.
+
+## License
+
+[Noncommercial license](LICENSE) · Free for noncommercial use, including study, teaching and research. **Business use, modification and redistribution require prior written permission** from the copyright holder. Third-party components retain their own licenses.
 
 [Community guidelines](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Releases](https://github.com/notEhEnG/course-downloader/releases)

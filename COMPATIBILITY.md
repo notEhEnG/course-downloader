@@ -36,12 +36,20 @@ Chrome and Edge passed v1.4.0 tests using fictional Moodle courses, including se
 
 Earlier portal tests covered all ten addresses. The folder scan used sample HTML with hidden resources, a PDF, a Word file, duplicate links and a link to a different host. The UTM and eBwise simulations also saved six sample files across four course folders after the popup closed. These checks verify how the code handles sample data. They cannot establish how a university’s private pages behave.
 
+## What the README ticks mean
+
+On 22 December 2026, the v1.13.0 extension scanned a fictional course for each of the 11 Moodle hosts in Chrome. Each test saved two sample PDFs in a ZIP. Python checked each archive and both PDF signatures. The [Kolektif test](tests/learnworlds-browser.cjs) also saved and checked a two-file ZIP. These checks used simulated permissions and responses.
+
+**Live** tracks file downloads from real sites across versions. UTM has a verified PDF, MMU has a successful user test, and QMplus has a guest PDF. A dash means we have no verified live download or user report for that portal. A public homepage or PDF link alone does not qualify.
+
+The public checks on 22 December included Moodle pages at MMU, UM, MAHSA, USM, UKM and Mount Orange, guest courses at QMplus and Guildhall, and the Kolektif catalogue. [UPM describes its Moodle platform](https://cadelead.upm.edu.my/e_learning_upm/putrablast-14394?L=en). Monash redirected to sign-in, where the check stopped. Its [student guide](https://www.monash.edu/__data/assets/pdf_file/0016/2132341/systems-access-user-guide.pdf#page=19) identifies the Moodle site. No private accounts were used in these checks.
+
 ## Moodle live access and limits
 
 | Portal | Evidence | Limit |
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test. Legacy MMLS is unsupported. |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The maintainer confirmed a working MMU test on 22 December. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test. Legacy MMLS is unsupported. |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | The public homepage identified Moodle on 21 December 2026. Search for UM, Universiti Malaya or University of Malaya. | Enrolments and downloads unverified. |
 | [MAHSA University e-Learning](https://newelearn.mahsa.edu.my/moodle/) | On 21 December 2026 the public Moodle site responded. With no login cookies, the resolver received HTTP 200, a PDF content type and a PDF signature for the [public student guide](https://newelearn.mahsa.edu.my/moodle/pluginfile.php/29886/mod_resource/content/12/LMS%20GUIDELINE%20FOR%20STUDENTS_2021.pdf). | Header check only. Private courses and dashboard downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
