@@ -16,4 +16,4 @@ If the problem could expose someone’s information, follow the [security report
 
 ## Distribution
 
-Install ZIPs from [this repository's releases](https://github.com/notEhEnG/course-downloader/releases). Forks and third-party packages are maintained separately. The repository has no open-source license. Please ask the owner before modifying or redistributing the project outside the rights provided by GitHub or applicable law. See [GitHub's licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
+Install the official ZIP from [Releases](https://github.com/notEhEnG/course-downloader/releases). The [noncommercial license](LICENSE) permits free use for study, teaching, research and other noncommercial purposes. Business use, modification and redistribution require prior written permission from the copyright holder. You can share a link to the official release. See the [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.

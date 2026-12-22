@@ -1,0 +1,41 @@
+Course Downloader for Moodle — Noncommercial License
+
+Copyright (c) 2026 notEhEnG
+
+Scope
+
+This license covers the original code, documentation and assets of Course
+Downloader for Moodle (the "Project"). Third-party components retain their
+own licenses. See THIRD_PARTY_NOTICES.md. This license grants no rights
+to course materials, portal content or third-party trademarks.
+
+Permitted use
+
+You may download, install, run and study the unmodified Project free of
+charge for noncommercial purposes, including personal study, teaching
+and research. You may make copies needed for these uses and for backup.
+Keep this license and all copyright and attribution notices with each copy.
+
+Business and commercial use
+
+You may not use the Project, in whole or in part, for any business or
+commercial purpose without prior written permission from the copyright
+holder. This restriction includes internal business operations, commercial
+research, consulting, resale, paid services and bundling with a commercial
+product. It applies even if no separate fee is charged for the Project.
+
+Other rights
+
+You need prior written permission from the copyright holder to modify,
+publish, redistribute or sublicense the Project or any part of it.
+You may share links to the official repository and releases.
+
+Nothing here limits rights you have under applicable law or your rights
+to view and fork the public repository under GitHub's Terms of Service.
+The copyright holder reserves all rights not expressly granted.
+
+Warranty and liability
+
+To the extent permitted by applicable law, the Project is provided "as is"
+without warranties of any kind. The copyright holder is not liable for
+loss or damage arising from use of the Project.

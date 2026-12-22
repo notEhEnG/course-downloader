@@ -12,4 +12,4 @@ Course Downloader uses [Mozilla PDF.js](https://github.com/mozilla/pdf.js) to pr
 | JBIG2 decoder and PDF.js integration | [PDFium BSD and Apache 2.0 notices](viewer/pdfjs/wasm/LICENSE_JBIG2) and [Mozilla Apache 2.0 notice](viewer/pdfjs/wasm/LICENSE_PDFJS_JBIG2) |
 | OpenJPEG decoder and PDF.js integration | [OpenJPEG two-clause BSD terms](viewer/pdfjs/wasm/LICENSE_OPENJPEG) and [Mozilla two-clause BSD terms](viewer/pdfjs/wasm/LICENSE_PDFJS_OPENJPEG) |
 
-These notices apply only to the listed components. The owner retains the existing terms for Course Downloader’s own code and assets. This document grants no additional rights to modify or redistribute the project. See the [distribution guidance](CONTRIBUTING.md#distribution).
+The licenses above apply to their respective components. The [noncommercial license](LICENSE) covers Course Downloader’s original code, documentation and assets. See the [distribution guidance](CONTRIBUTING.md#distribution).
