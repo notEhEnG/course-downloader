@@ -1,6 +1,6 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 <p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
-<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.13.0/course-downloader-1.13.0.zip"><strong>⬇️ Download v1.13.0</strong></a></p>
+<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.13.1/course-downloader-1.13.1.zip"><strong>⬇️ Download v1.13.1</strong></a></p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
 <a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
@@ -27,7 +27,7 @@
 
 ## Install
 
-**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.13.0/course-downloader-1.13.0.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
+**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.13.1/course-downloader-1.13.1.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
 
 <table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
 <td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
@@ -52,7 +52,7 @@ Tested in Chrome on Windows with fictional courses. Edge was checked on earlier 
 1. **Sign in** on your university’s Moodle site. Open a course or **My courses**.
 2. **Click the extension.** UTM is enabled by default. For another site, [find your university](docs/images/portal-picker.png), check the domain and choose **Allow site**.
 3. **Check Assignments** for deadlines or switch to [Course files](docs/images/my-courses.png). Filter by course first to open that course’s files.
-4. **Pick files and download.** PDFs appear first. Choose **All files** for other formats. Multiple checked files matching your filters go into one ZIP. For separate files, turn off **Save multiple files as one ZIP** in [Edit](docs/images/folder.png).
+4. **Pick files and download.** PDFs appear first. Choose **All files** for other formats. Extract a single-course ZIP into its suggested course folder. PDFs and presentations go in **Slides**. Video-only downloads go straight to **Videos** in the same course folder by default. To zip videos instead, select them and turn on **Save videos as one ZIP** in Edit. For separate files, turn off **Save multiple files as one ZIP** in [Edit](docs/images/folder.png).
 
 **Preload courses** is on by default. On **My courses**, checks can start before you click and results can be reused in the same tab for up to five minutes. Turn it off per site in **Assignments** or **Edit**.
 
@@ -65,7 +65,7 @@ Tested in Chrome on Windows with fictional courses. Edge was checked on earlier 
 <p align="center"><img src="docs/images/assignment-deadlines.png" width="48%" alt="Two sample courses with a draft due soon and a worksheet one day overdue">
   <img src="docs/images/assignment-status.png" width="48%" alt="One course showing a draft, an upcoming assignment and a submitted assignment"></p>
 
-[Course dots](docs/images/course-priorities.png) flag deadlines within 48 hours in blue and overdue work in red. **Draft** still needs submission. Open the assignment in Moodle to confirm.
+[Course dots](docs/images/course-priorities.png) flag deadlines within 48 hours in blue and overdue work in red. **Draft** still needs submission. A countdown under **Check in Moodle** shows the deadline only. Open the assignment to confirm submission.
 
 ### Kolektif · LearnWorlds (experimental)
 

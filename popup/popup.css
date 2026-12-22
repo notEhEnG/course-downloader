@@ -833,10 +833,10 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 .assignment-meta small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .assignment-state { padding: 2px 7px; font-size: 11.5px; color: var(--muted); border-color: var(--line); }
 .assignment-state.incomplete { color: var(--brand); }
-#assignmentList .upcoming { --rail: var(--control-line); }
+#assignmentList .upcoming, #assignmentList .unknown:has(.time-left) { --rail: var(--control-line); }
 #assignmentList .soon { --rail: var(--brand); }
 #assignmentList .past { --rail: var(--error); }
-#assignmentList a:is(.soon, .past, .upcoming)::before {
+#assignmentList a:is(.soon, .past, .upcoming, .unknown:has(.time-left))::before {
   content: "";
   position: absolute;
   inset: 8px auto 8px 0;
@@ -859,16 +859,11 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 55%, var(--bg));
 }
-#assignmentList :is(.submitted, .unknown) { background: var(--paper); }
+#assignmentList :is(.submitted, .unknown:not(:has(.time-left))) { background: var(--paper); }
+#assignmentList .unknown .time-left { color: var(--muted); border-color: var(--line); }
 #assignmentList a:is(:hover, :focus-visible) { border-color: var(--brand); background: var(--hover); }
 #assignmentList a:is(:hover, :focus-visible) [data-icon=arrow] { color: var(--brand); }
 
-/* In the course dialog, the title and countdown share the first row. */
-#assignmentDialog a strong { grid-row: 1; grid-column: 1 / 3; }
-#assignmentDialog a:has(.time-left) strong { grid-column: 1; }
-#assignmentDialog a [data-icon=arrow] { grid-row: 1; }
-#assignmentDialog .time-left { grid-column: 2; }
-#assignmentDialog .assignment-meta { grid-row: 2; }
 @media (max-width: 400px), (max-height: 410px) {
   #courseViews { margin-bottom: 6px; padding: 3px; }
   #courseViews button { min-height: 30px; padding-inline: 7px; font-size: 12px; gap: 4px; }
@@ -884,11 +879,6 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   #boardNote { padding-block: 5px; font-size: 11px; }
 }
 @media (max-width: 400px) {
-  #assignmentDialog a:has(.time-left) strong { grid-column: 1 / 3; }
-  #assignmentDialog a:has(.time-left) .assignment-meta { display: contents; }
-  #assignmentDialog .time-left { grid-area: 2 / 1; justify-self: start; }
-  #assignmentDialog .assignment-state { grid-area: 2 / 2 / 3 / -1; justify-self: end; }
-  #assignmentDialog .assignment-meta small { grid-row: 3; grid-column: 1 / -1; }
   .assignment-meta { column-gap: 6px; }
 }
 @media (max-width: 350px) {

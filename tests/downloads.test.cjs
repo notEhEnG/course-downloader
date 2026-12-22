@@ -618,7 +618,7 @@ test('Kolektif single downloads, history skip, reselect and revoked file permiss
     assert.equal((await w.start([{ ...attachment, redownload: true }], options)).completed, 1);
   }
   assert.deepEqual(w.requests.map(request => request.filename), [
-    'Lesson/guide.pdf', 'Lesson/guide.pdf', 'Lesson/doc.pdf', 'Lesson/doc.pdf'
+    'Lesson/Slides/guide.pdf', 'Lesson/Slides/guide.pdf', 'Lesson/Slides/doc.pdf', 'Lesson/Slides/doc.pdf'
   ]);
   assert.doesNotMatch(JSON.stringify(w.local), /token=|https:|lwfiles/);
   grants.pop();
@@ -677,6 +677,100 @@ test('the viewer reads the validated direct or embedded PDF stream without a sec
     assert.equal(new TextDecoder().decode(await readPdfBytes(target.response)), bytes);
     assert.deepEqual(requests, wrapped ? [item.url + '&redirect=1', pdf] : [pdf]);
     assert.equal(w.requests.length, 0);
+  }
+});
+
+const recording = { ...item, isPdf: false, fileType: 'MP4', title: 'Recording' };
+
+function stalledFetch(url, { signal }) {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+async function expireProbe(w, delay) {
+  assert.equal(w.timers.size, 1);
+  const [[id, timer]] = w.timers;
+  assert.equal(timer.delay, delay);
+  w.timers.delete(id);
+  timer.callback();
+  await w.flush();
+}
+
+test('slow recording reopens once with a fresh grant and only one Chrome handoff', async () => {
+  const w = worker('complete');
+  const signals = [];
+  w.env.fetch = async (url, options) => {
+    signals.push(options.signal);
+    return signals.length === 1 ? stalledFetch(url, options) : response(origin + '/pluginfile.php/9/Lab.mp4', 'video/mp4');
+  };
+  // A one-item retry uses the separate download path even with ZIP enabled.
+  await w.start([recording], { bundle: true });
+  assert.equal(w.requests.length, 0);
+  await expireProbe(w, 25000);
+  assert.equal(signals.length, 2);
+  assert.notEqual(signals[0], signals[1]);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(w.requests.length, 1);
+  assert.equal(w.requests[0].filename, 'Engineering/Videos/Lab.mp4');
+  assert.equal(w.requests[0].conflictAction, 'uniquify');
+  assert.equal(w.session.downloadJob.completed, 1);
+  assert.equal(w.session.downloadJob.failed, 0);
+  assert.equal(w.local.downloadHistory.entries.length, 1);
+  assert.equal(w.timers.size, 0);
+});
+
+test('video opening timeout recovery is bounded and cancellation wins', async () => {
+  for (const mode of ['cancel', 'denied', 'timeout', 'ordinary']) {
+    const w = worker('complete');
+    let reads = 0;
+    w.env.fetch = (url, options) => { reads++; return stalledFetch(url, options); };
+    await w.start([mode === 'ordinary' ? item : { ...recording, fileType: 'VIDEO' }]);
+    if (mode === 'denied') w.chrome.permissions.getAll = async () => ({ origins: [] });
+    await expireProbe(w, mode === 'ordinary' ? 18000 : 25000);
+    if (mode === 'cancel' || mode === 'timeout') {
+      assert.equal(w.session.downloadJob.items[0].retried, true);
+      assert.equal(w.local.downloadHistory, undefined);
+      if (mode === 'cancel') {
+        await w.send('CANCEL_DOWNLOADS');
+        await w.flush();
+      } else await expireProbe(w, 25000);
+    }
+    const job = w.session.downloadJob;
+    assert.equal(w.requests.length, 0);
+    assert.equal(w.timers.size, 0);
+    assert.equal(reads, mode === 'cancel' || mode === 'timeout' ? 2 : 1);
+    if (mode === 'cancel') {
+      assert.equal(job.status, 'cancelled');
+      assert.equal(w.local.downloadHistory, undefined);
+    } else {
+      assert.equal(job.failed, 1);
+      assert.equal(w.local.downloadHistory.entries.length, 1);
+      assert.match(job.items[0].error, mode === 'denied' ? /access removed/ :
+        mode === 'ordinary' ? /Timed out opening resource/ : /timed out twice/);
+    }
+  }
+});
+
+test('a rejected video link or an interrupted browser handoff is never retried', async () => {
+  for (const mode of ['login', 'rate-limit', 'handoff']) {
+    const w = worker('complete');
+    let reads = 0;
+    w.env.fetch = async url => {
+      reads++;
+      if (mode === 'login') return response(origin + '/login/index.php', 'text/html');
+      if (mode === 'rate-limit') return response(url, 'text/html', { ok: false, status: 429 });
+      return response(origin + '/pluginfile.php/9/Lab.mp4', 'video/mp4');
+    };
+    w.chrome.downloads.download = async options => {
+      w.requests.push(options);
+      throw new DOMException('Interrupted', 'AbortError');
+    };
+    const job = await w.start([recording]);
+    assert.equal(reads, 1);
+    assert.equal(w.requests.length, mode === 'handoff' ? 1 : 0);
+    assert.equal(job.failed, 1);
+    assert.match(job.items[0].error, mode === 'login' ? /login/ : mode === 'rate-limit' ? /429/ : /Check browser downloads/);
   }
 });
 
@@ -1004,6 +1098,19 @@ test('lost ZIP document fails safely, cleans staging and stops its alarm', async
   assert.equal(w.alarms.size, 0);
   assert.deepEqual(removed, ['course-downloader-staging.zip']);
   assert.equal(w.requests.length, 0);
+});
+
+test('ZIP opening retry requires a timed-out video and rechecks the grant exactly once', async () => {
+  const w = await archiveWorker();
+  w.session.downloadJob.items[0].fileType = 'MP4';
+  const retry = index => w.signal('retry', { index, openingTimeout: true });
+  assert.equal((await retry(0)).ok, false);
+  for (const index of [0, 1]) await w.signal('begin', { index });
+  assert.equal((await w.signal('retry', { index: 0 })).ok, false);
+  assert.equal((await retry(1)).ok, false);
+  w.chrome.permissions.getAll = async () => ({ origins: [] });
+  assert.deepEqual(await retry(0), { ok: true, granted: false });
+  assert.equal((await retry(0)).ok, false);
 });
 
 test('prefetch retry checks permission again, only once and before any bytes', async () => {

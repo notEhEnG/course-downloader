@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.13.0 · 22 December 2026**
+**Course Downloader for Moodle · 1.13.1 · 22 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -17,7 +17,11 @@ Choosing **Scan folders** requests the linked folder pages in the open Moodle co
 
 During a user-initiated dashboard scan, a temporary network or server error can trigger one extra request for that course. Automatic preloading alone does not retry failed pages. **Retry** can reuse successful results in the same tab within their original time limit. A sign-in or rate-limit response stops new requests for that scan.
 
-On **Moodle**, scanning a course with assignment links also checks its assignment list or activities overview. Moodle may log this request. The extension matches links by activity ID and reads dates and submission states in memory. It only reads an individual assignment page when you open it yourself. It does not save assignment status to download history, run scheduled checks or send desktop notifications. Opening an assignment link can count as a view in Moodle.
+Video-only batches save separately by default. The browser reuses matching course folders under Downloads. The extension does not search for extracted files.
+
+If a video link times out while opening, a download you started may request the link once more after checking site access. This also applies to videos in a ZIP.
+
+On **Moodle**, scanning a course with assignment links also checks its assignment list or activities overview. If the first list lacks submission information, the extension can check the other list for missing entries. Moodle may log these requests. The extension matches links by activity ID and reads dates and submission states in memory. It only reads an individual assignment page when you open it yourself. It does not save assignment status to download history, run scheduled checks or send desktop notifications. Opening an assignment link can count as a view in Moodle.
 
 Direct extension requests to approved external storage hosts omit credentials and reject redirects. Initial Moodle requests can still follow browser-managed redirects.
 

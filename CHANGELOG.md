@@ -1,5 +1,13 @@
 # Course Downloader for Moodle changelog
 
+## [v1.13.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.1) — 22 Dec 2026
+
+- Course downloads use **Slides**, **Videos**, **Documents**, **Spreadsheets** and **Archives** as needed. Video-only downloads save directly by default, with a separate ZIP switch. Multi-course ZIPs group files by course first.
+- A video link that times out while opening gets one retry after a site access check. Empty or incomplete ZIP entries are rejected when detected.
+- Course assignment cards now match My courses. When Moodle supplies a deadline without a confirmed submission status, a neutral countdown appears under **Check in Moodle**.
+- Incomplete assignment lists can fall back to the other Moodle overview without replacing a known submission status.
+- No new permissions or supported sites.
+
 ## [v1.13.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.0) — 22 Dec 2026
 
 - **Preload courses** now defaults to on for each Moodle portal you allow, including previously granted sites. Your UTM setting is preserved. Each site may log automatic visits. Switch this off per site in **Assignments** or **Edit**.

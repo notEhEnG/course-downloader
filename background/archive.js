@@ -94,9 +94,7 @@ async function startArchive(job) {
     await saveJob(job);
     return;
   }
-  const folders = new Set(remaining.map(item => item.courseFolder || job.folderName));
-  job.archiveName = (folders.size === 1 ? CourseFolder.segment(remaining[0].courseFolder || job.folderName, 'Course') :
-    'My courses') + '.zip';
+  Object.assign(job, CourseFolder.archiveLayout(remaining, job.folderName));
   job.archiveKey = crypto.randomUUID();
   job.packed = 0;
   job.phase = 'collecting';
@@ -159,12 +157,16 @@ async function archiveEvent(message, sender) {
       item.status = 'resolving';
       await saveJob(job, false);
       return { ok: true, granted: await MoodleSites.granted(job.origin, item.url) };
-    case 'retry':
-      if (item?.status !== 'downloading' || item.bytesReceived !== 0 || item.retried) return { ok: false };
+    case 'retry': {
+      const opening = message.openingTimeout === true && item?.status === 'resolving' &&
+        ['VIDEO', 'MP4'].includes(item.fileType) && (item.bytesReceived ?? 0) === 0;
+      const dropped = !message.openingTimeout && item?.status === 'downloading' && item.bytesReceived === 0;
+      if ((!opening && !dropped) || item.retried) return { ok: false };
       item.retried = true;
       item.status = 'resolving';
       await saveJob(job, false);
       return { ok: true, granted: await MoodleSites.granted(job.origin, item.url) };
+    }
     case 'progress':
       if (!item || !['resolving', 'downloading'].includes(item.status)) return { ok: false };
       item.status = 'downloading';

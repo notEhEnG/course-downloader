@@ -247,6 +247,48 @@ test('an empty classic index tries the overview and valid empty pages get a shor
   assert.equal(calls.length, 4);
 });
 
+test('course status lookup falls back on partial matches and keeps verified entries', async () => {
+  const location = new URL(origin + '/course/view.php?id=42');
+  const link = id => origin + '/mod/assign/view.php?id=' + id;
+  const calls = [];
+  let fail;
+  function row(id, status) {
+    const cell = value => ({ textContent: value, getAttribute: () => null, querySelector: () => null });
+    const tr = { hasAttribute: () => false, querySelector: () => null, cells: [null, cell(''), cell(status)] };
+    return { textContent: 'Task', getAttribute: () => link(id), closest: key => key === 'tr' ? tr : { cellIndex: 0 } };
+  }
+  const doc = rows => ({ querySelector: () => null, querySelectorAll: () => rows });
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location, document: doc([]), AbortSignal,
+    DOMParser: class {
+      parseFromString(key) {
+        return doc(key === 'classic' ? [row(1, 'Submitted for grading'), row(2, ''), row(99, 'Reopened')]
+          : [row(1, 'No submission'), row(2, 'Draft (not submitted)'), row(3, 'No attempt')]);
+      }
+    },
+    async fetch(url) {
+      calls.push(url.pathname);
+      const classic = url.pathname.includes('/mod/assign/');
+      if (classic && fail) return { status: fail, ok: false, url: url.href };
+      return { ok: true, url: url.href, text: async () => classic ? 'classic' : 'modern' };
+    }
+  });
+  const lookup = urls => scan(origin, { id: '42', page: location.href, urls });
+  const rows = await lookup([link(1), link(2), link(3)]);
+  assert.deepEqual(Array.from(rows, r => [r.url, r.status]), [
+    [link(1), 'Submitted for grading'], [link(2), 'Draft (not submitted)'], [link(3), 'No attempt']
+  ]);
+  assert.deepEqual(calls, ['/mod/assign/index.php', '/course/overview.php']);
+  calls.length = 0;
+  assert.equal((await lookup([link(1)])).length, 1);
+  assert.deepEqual(calls, ['/mod/assign/index.php']);
+  for (fail of [401, 403, 429, 503]) {
+    calls.length = 0;
+    assert.equal((await lookup([link(2)])).length, 0);
+    assert.deepEqual(calls, ['/mod/assign/index.php']);
+  }
+});
+
 test('late course cards extend the wait, unrelated dashboard mutations do not', async () => {
   const links = [];
   const requests = [];

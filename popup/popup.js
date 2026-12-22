@@ -59,6 +59,14 @@ $('#reload-extension').onclick = () => chrome.runtime.reload();
 
 function running() { return job?.status === 'running'; }
 function thisCourse() { return job && course && job.courseKey === course.courseKey; }
+function videoOnly(items) {
+  return items.length > 0 && items.every(item => item.fileType === 'MP4' || item.fileType === 'VIDEO');
+}
+
+function bundleKey(items) {
+  return videoOnly(items) ? 'bundleVideos' : 'bundle';
+}
+
 function chosen() { return visible.filter(item => selected.has(item.id)); }
 
 function applyResolvedType(ids, format = 'MP4') {
@@ -438,7 +446,7 @@ function renderList() {
 function statusLabel(entry) {
   switch (entry?.status) {
     case 'queued': return 'Queued';
-    case 'resolving': return 'Checking link…';
+    case 'resolving': return entry.retried ? 'Retrying link…' : 'Checking link…';
     case 'downloading': return 'Downloading…';
     case 'packed': return 'Added to ZIP';
     case 'skipped': return 'Skipped · already saved';
@@ -456,6 +464,7 @@ function update() {
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
+  const zipSelection = count > 1 && course?.[bundleKey(selection)];
   const activeBatch = running() && thisCourse();
   const folders = new Set((activeBatch ? job.items : selection).map(i => i.courseFolder));
   const changeCount = visible.filter(changedFile).length;
@@ -477,15 +486,17 @@ function update() {
   $('#refresh').classList.toggle('scanning', scanning);
   if (course) {
     const target = activeBatch ? job : course;
-    const zipped = activeBatch ? !!job.archiveName : course.bundle && count > 1;
+    const zipped = activeBatch ? !!job.archiveName : zipSelection;
     const videos = selection.filter(i => i.fileType === 'MP4' || i.fileType === 'VIDEO').length;
     $('#save-mode').textContent = zipped ? 'One ZIP in Downloads' +
       (videos && !activeBatch ? ' · ' + videos + (videos === 1 ? ' video' : ' videos') : '') :
-      'Save to Downloads';
-    $('#folder-name').textContent = !course.courses ? target.folderName :
-      folders.size ? folders.size + ' course folder' + (folders.size === 1 ? '' : 's') : 'One folder per course';
-    $('#destination').title = course.courses ? 'Review course folders' :
-      'Downloads / ' + target.folderName;
+      videoOnly(activeBatch ? job.items : selection) ? 'Save to Videos in each course folder' : 'Save to Downloads';
+    const archive = zipped && (activeBatch ? job.archiveName :
+      CourseFolder.archiveLayout(selection, course.folderName).archiveName);
+    $('#folder-name').textContent = archive || (!course.courses ? target.folderName :
+      folders.size ? folders.size + ' course folder' + (folders.size === 1 ? '' : 's') : 'One folder per course');
+    $('#destination').title = archive ? 'Downloads / ' + archive :
+      course.courses ? 'Review course folders' : 'Downloads / ' + target.folderName;
   }
   const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
   for (const { item, input, result, fresh, badge } of openRows()) {
@@ -534,7 +545,7 @@ function update() {
     selection.filter(i => savedIds.has(i.id) && !redownload.has(i.id)).length : 0;
   $('#download span').textContent = skip ?
     (count === skip ? 'Recheck saved files' : 'Download ' + (count - skip) + ' · skip ' + skip + ' saved') :
-    course?.bundle && count > 1 ? 'Download ZIP · ' + count + ' files' + scope :
+    zipSelection ? 'Download ZIP · ' + count + ' files' + scope :
     count ? 'Download ' + count + ' ' + noun + (count > 1 ? scope : '') :
     visible.length && visible.every(item => savedIds.has(item.id)) ? 'All files saved' : 'Select files to download';
   updateProgress();
@@ -557,6 +568,10 @@ function updateProgress() {
   $('#reveal').hidden = !!error || !thisCourse() || (!!course.courses && !job.archiveName) || running() ||
     !job.items.some(item => item.status === 'done' && item.downloadId != null);
   $('#retry').disabled = pending;
+  if (!$('#retry').hidden) {
+    $('#retry').title = 'Retry only the ' + job.failed + ' failed ' + (job.failed === 1 ? 'file' : 'files') +
+      ' from the last attempt.';
+  }
   $('#status').classList.toggle('error', !!error || !!(show && !running() && job.failed));
   $('#progress').hidden = !running() || !!error;
   $('#percent').hidden = true;
@@ -576,7 +591,7 @@ function updateProgress() {
   $('#percent').hidden = !running() || (!done && !known);
   $('#percent').textContent = percent + '%';
   const other = thisCourse() ? '' : ' · another course';
-  const prefix = job.status === 'cancelled' ? 'Cancelled · ' : '';
+  const prefix = job.status === 'cancelled' ? 'Cancelled · ' : job.failed ? 'Last attempt · ' : '';
   const counts = Math.min(done + 1, job.total) + ' of ' + job.total;
   const activity = job.phase === 'saving' ? 'Saving ZIP…' :
     job.phase === 'finalizing' ? 'Finishing ZIP…' :
@@ -669,7 +684,7 @@ function setupTypes(preferred = 'PDF', fallback = 'all') {
 // Existing plain keys migrate when the course is next opened outside private mode.
 const privateFolders = new Map();
 async function scanPreferences(entries) {
-  const defaults = { renameMode: 'original', skipSaved: true, bundle: true };
+  const defaults = { renameMode: 'original', skipSaved: true, bundle: true, bundleVideos: false };
   if (!privateWindow && site?.origin !== MoodleSites.kolektif) defaults[coursePreloadKey(site.origin)] = true;
   if (privateWindow) {
     const prefs = await chrome.storage.local.get(defaults);
@@ -996,7 +1011,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
     const info = CourseFolder.parse(payload.courseName, site.origin === MoodleSites.primary);
     const knownFolders = new Set(course?.courseKey === payload.courseKey ? course.courses?.map(c => c.folderName) : []);
     course = { ...payload, origin: site.origin, preferenceKey: custom.key, defaultName: info.folder,
-      renameMode: prefs.renameMode, skipSaved: prefs.skipSaved, bundle: prefs.bundle,
+      renameMode: prefs.renameMode, skipSaved: prefs.skipSaved, bundle: prefs.bundle, bundleVideos: prefs.bundleVideos,
       folderName: custom.name || info.folder };
     for (const item of course.items) indexFile(item);
     if (course.courses) {
@@ -1102,23 +1117,23 @@ $('#expand').onclick = () => {
   update();
 };
 function previewPath() {
-  const sample = chosen()[0] || visible[0] || course.items[0];
-  const zipped = bundle.checked && chosen().length > 1;
-  $('.sample .caption').textContent = zipped ? 'Inside the ZIP' : 'Example destination';
-  const prefix = zipped ? '' : 'Downloads / ';
+  const selection = chosen();
+  const sample = selection[0] || visible[0] || course.items[0];
+  const name = CourseFolder.segment(folderInput.value, '');
+  const archive = bundle.checked && selection.length > 1 &&
+    CourseFolder.archiveLayout(selection, name || course.defaultName);
+  $('.sample .caption').textContent = archive ? 'Example inside the ZIP' : 'Example destination';
   const ext = ['FILE', 'VIDEO'].includes(sample.fileType) ? '' : '.' + sample.fileType.toLowerCase();
   const original = sample.filename || sample.title + ext;
   $('#sampleName').textContent = renameMode.value === 'original' && !sample.filename ?
     'Original file name' : CourseFolder.rename(
       { ...sample, courseName: sample.courseName || course.courseName }, original, renameMode.value);
-  if (course.courses) {
-    const folders = [...new Set(chosen().map(item => item.courseFolder))];
-    $('#path').textContent = folders.length ? folders.map(name => prefix + name).join('\n') : 'No files selected';
-    return;
-  }
-  const name = CourseFolder.segment(folderInput.value, '');
-  folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
-  $('#path').textContent = prefix + (name || course.defaultName);
+  if (!course.courses) folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
+  const folder = course.courses ? sample.courseFolder : name || course.defaultName;
+  const category = sample.fileType === 'FILE' ? 'By file type' : CourseFolder.category(sample.fileType);
+  const root = archive ? archive.archiveName : 'Downloads';
+  $('#path').textContent = selection.length ?
+    [root, !archive.singleCourse && folder, category].filter(Boolean).join(' / ') : 'No files selected';
 }
 
 function updateSkipHint() {
@@ -1153,7 +1168,9 @@ $('#destination').onclick = () => {
   $('#preloadSetting').hidden = $('#preloadHint').hidden = privateWindow || course.origin === MoodleSites.kolektif;
   settingsPreload.checked = preload.checked;
   folderInput.value = course.folderName;
-  bundle.checked = course.bundle;
+  const key = bundleKey(chosen());
+  $('#bundleLabel').textContent = key === 'bundleVideos' ? 'Save videos as one ZIP' : 'Save multiple files as one ZIP';
+  bundle.checked = course[key];
   renameMode.value = course.renameMode;
   skipSaved.checked = course.skipSaved && !!historyDays;
   updateSkipHint();
@@ -1172,7 +1189,8 @@ $('#folder-form').onsubmit = async event => {
   event.preventDefault();
   const name = CourseFolder.segment(folderInput.value, course.defaultName);
   try {
-    await chrome.storage.local.set({ renameMode: renameMode.value, bundle: bundle.checked,
+    const key = bundleKey(chosen());
+    await chrome.storage.local.set({ renameMode: renameMode.value, [key]: bundle.checked,
       ...($('#preloadSetting').hidden || settingsPreload.checked === preload.checked ? {} : { [coursePreloadKey(course.origin)]: settingsPreload.checked }),
       ...(historyDays ? { skipSaved: skipSaved.checked } : {}) });
     if (!$('#preloadSetting').hidden) preload.checked = settingsPreload.checked;
@@ -1187,7 +1205,7 @@ $('#folder-form').onsubmit = async event => {
     }
     course.folderName = name;
     course.renameMode = renameMode.value;
-    course.bundle = bundle.checked;
+    course[key] = bundle.checked;
     if (historyDays && course.skipSaved !== skipSaved.checked) {
       course.skipSaved = skipSaved.checked;
       for (const id of savedIds) {
@@ -1221,13 +1239,18 @@ $('#dismiss').onclick = () => {
   else command({ type: 'CLEAR_JOB_STATE' });
 };
 $('#cancel').onclick = () => command({ type: 'CANCEL_DOWNLOADS' });
-$('#download').onclick = () => command({
-  type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
-  folderName: course.folderName,
-  items: chosen().map(item => ({ ...item, redownload: redownload.has(item.id) })),
-  renameMode: course.renameMode, skipSaved: !!historyDays && course.skipSaved,
-  bundle: course.bundle, incognito: privateWindow
-});
+$('#download').onclick = () => {
+  const items = chosen().map(item => ({ ...item, redownload: redownload.has(item.id) }));
+  startDownloads(items, !!historyDays && course.skipSaved);
+};
+
+function startDownloads(items, skipSaved) {
+  command({
+    type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
+    folderName: course.folderName, items, renameMode: course.renameMode, skipSaved,
+    bundle: course[bundleKey(items)], incognito: privateWindow
+  });
+}
 $('#retry').onclick = () => {
   const failed = new Set(job.items.filter(i => i.status === 'error').map(i => i.id));
   const items = course.items.filter(i => failed.has(i.id));
@@ -1236,9 +1259,7 @@ $('#retry').onclick = () => {
     update();
     return;
   }
-  command({ type: 'START_DOWNLOADS', origin: course.origin, courseName: course.courseName, courseKey: course.courseKey,
-    folderName: course.folderName,
-    renameMode: course.renameMode, skipSaved: false, bundle: course.bundle, incognito: privateWindow, items });
+  startDownloads(items, false);
 };
 // Progress messages carry a full snapshot. Check row state without touching
 // the DOM, including transitions that leave the completed count unchanged.

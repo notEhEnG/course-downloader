@@ -104,11 +104,25 @@ test('dashboard groups pending work by time and keeps unconfirmed and submitted 
     'soon', 'soon', 'past', 'past', 'upcoming', 'undated', 'unknown', 'submitted'
   ]);
   assert.deepEqual(rows.map(row => row.timing), [
-    '30m left', '7h left', 'Past due', '3 days overdue', '8 days left', '', '', ''
+    '30m left', '7h left', 'Past due', '3 days overdue', '8 days left', '', 'Due in 6h', ''
   ]);
   assert.equal(task(48).group, 'soon');
   assert.equal(task(48.01).group, 'upcoming');
   assert.equal(task(0).group, 'past');
+});
+
+test('unconfirmed dates count down neutrally without creating alerts or pending totals', () => {
+  const course = {};
+  for (const [hours, expected] of [[0, ''], [-12, ''], [0.5, 'Due in 30m'], [48, 'Due in 48h'], [192, 'Due in 8 days']]) {
+    const row = describe({ course, due: at(hours) }, now);
+    assert.equal(row.group, 'unknown');
+    assert.equal(row.timing, expected);
+    assert.ok(!row.pending && !row.soon && !row.past && !row.near);
+    assert.equal(pendingHeading(groupRows([row])), '');
+    assert.equal(coursePriorities([row]).size, 0);
+  }
+  assert.equal(describe({ due: '10 Nov 2026' }, now).timing, '');
+  assert.equal(describe({ status: 'Submitted for grading', due: at(60) }, now).timing, '');
 });
 
 test('timed assignments show the weekday, including midnight', () => {

@@ -98,7 +98,7 @@ const ZipWriter = class {
     return bytes;
   }
 
-  async add(path, readable, { signal, onChunk } = {}) {
+  async add(path, readable, { signal, onChunk, expectedBytes } = {}) {
     this.#checkOpen();
     signal?.throwIfAborted();
     const { path: actual, name, folders } = this.#uniquePath(path);
@@ -134,9 +134,15 @@ const ZipWriter = class {
         await this.#write(value);
         if (onChunk) await onChunk(value.byteLength);
       }
+      // A stream can close cleanly before delivering the promised bytes.
+      // Check before committing its header so rollback also releases the name.
+      const size = this.#offset - start;
+      if (!size || (expectedBytes != null && size !== expectedBytes)) {
+        throw new Error('Incomplete or empty file. Try again or open it in the course.');
+      }
       const now = new Date();
       const entry = {
-        offset, name, size: this.#offset - start, crc: ~crc >>> 0,
+        offset, name, size, crc: ~crc >>> 0,
         date: (Math.max(0, Math.min(127, now.getFullYear() - 1980)) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(),
         time: (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)
       };

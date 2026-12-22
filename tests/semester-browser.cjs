@@ -85,8 +85,23 @@ async function checkSemester(tab, popup, worker) {
   assert.deepEqual(await popup.locator('.file .name').allTextContents(),
     ['Orientation.mp4', 'Tutorial', 'Demonstration']);
   assert.equal(await popup.locator('.file input:checked').count(), 3);
+  assert.equal(await popup.locator('#download').innerText(), 'Download 3 files');
+  await popup.locator('#destination').click();
+  const videoZip = popup.getByRole('switch', { name: 'Save videos as one ZIP' });
+  assert.equal(await videoZip.isChecked(), false);
+  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ Videos$/);
+  await videoZip.check();
+  assert.match(await popup.locator('#path').innerText(), /\.zip \/ Videos$/);
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await popup.locator('#settings').waitFor({ state: 'hidden' });
   assert.match(await popup.locator('#download').innerText(), /Download ZIP/);
-  console.log('PASS MP4 resource titles, details, direct links, all selected and ZIP + skip defaults');
+  await popup.locator('#destination').click();
+  await videoZip.uncheck();
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await popup.locator('#settings').waitFor({ state: 'hidden' });
+  await type.selectOption('all');
+  assert.match(await popup.locator('#download').innerText(), /Download ZIP/);
+  console.log('PASS MP4 detection, video folder, optional ZIP and independent mixed selection setting');
 
   await rescan(popup);
   assert.equal(await type.inputValue(), 'PDF', 'rescan resets a manual MP4 filter');
@@ -291,6 +306,8 @@ async function checkControls(tab, popup, worker) {
     };
     update();
   });
+  assert.match(await popup.locator('#status').innerText(), /Last attempt.*1 failed/);
+  assert.match(await popup.locator('#retry').getAttribute('title'), /only the 1 failed file/);
   await popup.locator('#retry').click();
   assert.deepEqual(await popup.evaluate(() => [attempt.folderName, attempt.renameMode]), ['New folder', 'smart']);
   await popup.evaluate(() => {
@@ -338,6 +355,17 @@ async function checkAssignments(tab, popup) {
       '<a href="https://example.invalid/mod/assign/view.php?id=3">Foreign</a>');
     if (url === index && mode === 'modern') return route.fulfill({ status: 303, headers: { location: overview } });
     if (url === index && mode === 'login') return html('<form><input type="password"></form>');
+    if (url === index && mode === 'mixed') {
+      return html('<table><tr><th><a href="./view.php?id=1">Homework 1</a></th>' +
+        '<td></td><td><span class="badge">Submitted for grading</span></td></tr>' +
+        '<tr><td><a href="./view.php?id=2">Homework Resubmission</a></td><td></td><td></td></tr></table>');
+    }
+    if (url === overview && mode === 'mixed') {
+      return html('<table>' + ['No submission', 'Reopened', 'Draft (not submitted)', 'Submitted for grading']
+        .map((status, i) => '<tr><td><a href="' + view + (i+1) + '">Exercise</a></td>' +
+          '<td data-mdl-overview-item="submissionstatus" data-mdl-overview-value="0">' +
+          '<span class="badge">' + status + '</span></td></tr>').join('') + '</table>');
+    }
     if (url === index || url === overview) {
       const statuses = ['partial', 'complete'].includes(mode) ? Array(4).fill('Submitted for grading') : mode === 'past' ? ['Submitted for grading', 'No submission', 'Submitted for grading'] :
         ['Submitted for grading', mode === 'done' ? 'Submitted for grading' : 'Reopened',
@@ -383,6 +411,8 @@ async function checkAssignments(tab, popup) {
   assert.equal(await popup.locator('.file').count(), 1);
   await open.click();
   assert.equal(await panel.locator('.soon strong').innerText(), titles[1]);
+  assert.equal(await panel.locator('.soon .assignment-code').innerText(), 'DEMO1210');
+  assert.equal(await panel.locator('.soon .assignment-name').innerText(), 'Circuit Design');
   assert.match(await panel.locator('a').filter({ hasText: titles[2] }).locator('small').innerText(), /^Due /);
   await panel.evaluate(el => el.removeAttribute('closedby'));
   await popup.mouse.click(2, 2);
@@ -440,6 +470,24 @@ async function checkAssignments(tab, popup) {
   await ready('Check status');
   assert.equal(await panel.locator('.soon').count(), 0);
   assert.match(await panel.textContent(), /10 Nov 2026/);
+  await open.click();
+  for (const title of titles.slice(1, 3)) {
+    const link = panel.locator('.unknown').filter({ hasText: title });
+    assert.match(await link.getAttribute('aria-label'), /Check in Moodle, Due in /);
+  }
+  assert.match(await panel.locator('.unknown .time-left').first().innerText(), /^Due in /);
+  assert.equal(await panel.locator('.past, .near, .soon').count(), 0);
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.equal(await panel.locator('#assignmentSummary').innerText(), '4 unconfirmed');
+  await popup.keyboard.press('Escape');
+  mode = 'mixed';
+  const beforeMixed = requests.length;
+  await rescan(popup);
+  await ready('1 due soon');
+  assert.deepEqual(requests.slice(beforeMixed), [index, overview]);
+  assert.equal(await panel.locator('.submitted').count(), 2, 'keep the first known submission');
+  assert.equal(await panel.locator('.soon .assignment-state').textContent(), 'Reopened');
+  assert.equal(await panel.locator('.upcoming .assignment-state').textContent(), 'Draft');
   mode = 'modern';
   await tab.goto(base + 'my/courses.php');
   await tab.bringToFront();
@@ -461,7 +509,8 @@ async function checkAssignments(tab, popup) {
   assert.ok(await popup.locator('#download').isHidden());
   assert.deepEqual(await board.locator('#assignmentList details').evaluateAll(nodes => nodes.map(el => el.dataset.group)),
     ['soon', 'upcoming', 'unknown', 'submitted']);
-  assert.equal(await board.locator('.unknown .time-left, .submitted .time-left').count(), 0);
+  assert.match(await board.locator('.unknown .time-left').innerText(), /^Due in /);
+  assert.equal(await board.locator('.submitted .time-left').count(), 0);
   assert.ok(await board.locator('.submitted').isHidden());
   assert.equal(await board.locator('.soon').getAttribute('href'), view + 2);
   const beforeSwitch = requests.length;

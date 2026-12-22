@@ -41,10 +41,32 @@ const CourseFolder = (() => {
     return { code, section, name, folder };
   }
 
+  // A single-course ZIP already supplies the folder name when extracted.
+  // Use the actual remaining files after saved items have been skipped.
+  function archiveLayout(items, folderName) {
+    const folder = items[0]?.courseFolder || folderName;
+    const singleCourse = items.every(item => (item.courseFolder || folderName) === folder);
+    return { singleCourse, archiveName: (singleCourse ? segment(folder, 'Course') : 'My courses') + '.zip' };
+  }
+
+  function category(type) {
+    switch (type?.toUpperCase()) {
+      case 'PDF': case 'PPT': case 'PPTX': case 'ODP': return 'Slides';
+      case 'MP4': case 'VIDEO': return 'Videos';
+      case 'XLS': case 'XLSX': case 'CSV': case 'ODS': return 'Spreadsheets';
+      case 'ZIP': case 'RAR': case '7Z': return 'Archives';
+      case 'DOC': case 'DOCX': case 'ODT': case 'TXT': return 'Documents';
+      default: return 'Other';
+    }
+  }
+
   function path(job, item) {
-    // Section names are for browsing and optional smart names only.
+    // Use the resolved extension, never a guess from the course page.
+    const filename = item.resolvedFilename;
+    const relative = category(filename.split('.').pop()) + '/' + filename;
+    if (job.singleCourse) return relative;
     const folder = segment(item.courseFolder || job.folderName, parse(job.courseName).folder);
-    return folder + '/' + item.resolvedFilename;
+    return folder + '/' + relative;
   }
 
   // Rename only the stem. The resolver determines the actual file type.
@@ -74,5 +96,5 @@ const CourseFolder = (() => {
     return segment(name, 'Document', 90) + suffix;
   }
 
-  return { parse, segment, path, rename, limit };
+  return { parse, segment, path, category, archiveLayout, rename, limit };
 })();

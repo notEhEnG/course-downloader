@@ -128,16 +128,22 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   function readIndex(doc, page) {
     const rows = [];
     const root = doc.querySelector('#region-main') || doc;
-    for (const link of root.querySelectorAll('tr a[href*="assign/view.php"],tr a[href^="view.php?"]')) {
+    for (const link of root.querySelectorAll('tr a[href*="view.php?"]')) {
       const url = assignmentUrl(link.getAttribute('href'), page);
       const row = link.closest('tr');
       if (!url) continue;
-      const index = link.closest('td')?.cellIndex;
-      const modern = row.hasAttribute('data-mdl-overview-cmid');
-      const due = modern ? row.querySelector('[data-mdl-overview-item="duedate"]') : row.cells[index + 1];
-      const cell = modern ? row.querySelector('[data-mdl-overview-item="submissionstatus"]') : row.cells[index + 2];
-      if (!cell || !due) continue;
-      const status = cell.getAttribute('data-mdl-overview-value') || text(cell);
+      const index = link.closest('td,th')?.cellIndex;
+      const statusCell = row.querySelector('[data-mdl-overview-item="submissionstatus"]');
+      const dueCell = row.querySelector('[data-mdl-overview-item="duedate"]');
+      const modern = statusCell || dueCell || row.hasAttribute('data-mdl-overview-cmid');
+      const due = modern ? dueCell : row.cells[index + 1];
+      const cell = modern ? statusCell : row.cells[index + 2];
+      if (!cell && !due) continue;
+      // Some themes wrap the status in a badge (usually excluded from file
+      // labels), or supply a numeric sort key instead of a submission state.
+      const value = cell?.getAttribute('data-mdl-overview-value')?.trim();
+      const status = value && !/^\d+$/.test(value) ? value :
+        text(cell) || text(cell?.querySelector('.badge'));
       rows.push({ url, title: text(link), due: dateValue(due), status });
     }
     return rows;
@@ -162,6 +168,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const classic = 'mod/assign/index.php?id=' + id;
     const modern = 'course/overview.php?id=' + id + '&expand[]=assign';
     const preferModern = job.modernRoot === root;
+    const expected = new Set(lookup?.urls || course?.assignments.map(item => item.url));
+    const matched = new Map();
     for (const suffix of preferModern ? [modern, classic] : [classic, modern]) {
       if (location.href !== current.href || job.controller?.signal.aborted || job.paused) break;
       try {
@@ -177,16 +185,28 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (isLogin(doc)) job.paused = 'login';
         if (job.paused || doc.querySelector('.errorcode, #notice .continuebutton')) break;
         const rows = readIndex(doc, url);
-        if (rows.length) {
-          job.modernRoot = suffix === modern ? root : null;
-          return rows;
+        // A populated index can still omit this course section's assignments.
+        // Preserve the first status and fill only gaps from the other list.
+        for (const row of rows) {
+          if (expected.size && !expected.has(row.url)) continue;
+          const previous = matched.get(row.url);
+          if (!previous) matched.set(row.url, row);
+          else if (!previous.status && row.status) {
+            row.due ||= previous.due;
+            matched.set(row.url, row);
+          }
         }
-        if (suffix === (preferModern ? classic : modern)) return [];
+        if (matched.size && (!expected.size || (matched.size === expected.size &&
+            [...matched.values()].every(row => row.status)))) {
+          job.modernRoot = suffix === modern ? root : null;
+          return [...matched.values()];
+        }
+        if (suffix === (preferModern ? classic : modern)) return [...matched.values()];
       } catch { break; }
     }
     if (course) course.statusFailure = job.paused || 'status';
     job.statusFailed = true;
-    return [];
+    return job.paused === 'login' ? [] : [...matched.values()];
   }
 
   // Single-course indexes and dashboards without an installed preload script.

@@ -150,6 +150,8 @@ async function run() {
     await pauseArchive(worker);
     await popup.locator('#download').click();
     await popup.waitForFunction(() => job?.archiveKey, null, { polling: 100 });
+    // Check the requested name before CDP can replace it with a blob ID.
+    assert.equal(await popup.evaluate(() => job.archiveName), 'TEST101 - Design.zip');
     await popup.close();
     const job = await serveArchive(cdp, worker, [direct, hosted], pdf);
     assert.equal(job.completed, 2);
@@ -158,7 +160,9 @@ async function run() {
     const file = join(directory, files[0]);
     const paths = execFileSync('python', ['-c',
       'import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps(sorted(z.namelist())))', file]);
-    assert.deepEqual(JSON.parse(paths), ['TEST101 - Design/Workbook.pdf', 'TEST101 - Design/notes.pdf']);
+    assert.match(files[0], /^(TEST101 - Design|[a-f0-9-]{36})\.zip$/i);
+    assert.equal(job.archiveName, files[0]);
+    assert.deepEqual(JSON.parse(paths), ['Slides/Workbook.pdf', 'Slides/notes.pdf']);
     assert.deepEqual(errors, []);
     console.log('PASS LearnWorlds hosted PDF preview, ZIP after popup close, filenames and independent extraction');
   } finally {

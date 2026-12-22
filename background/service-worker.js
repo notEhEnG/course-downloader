@@ -203,16 +203,30 @@ async function startItem(job, item) {
   await saveJob(job);
   const controller = new AbortController();
   probe = controller;
-  const timeout = setTimeout(() => controller.abort(), 18000);
+  // A fetch that takes 30 s to respond can end an MV3 worker. Give slow
+  // recordings more time while keeping each probe below that limit.
+  const video = item.fileType === 'MP4' || item.fileType === 'VIDEO';
+  const timeout = setTimeout(() => controller.abort(), video ? 25000 : 18000);
   resolveDownloadTarget(item, controller.signal, job.origin || MoodleSites.primary)
     .then(target => ({ target }), error => ({ error }))
     .then(({ target, error }) => {
       clearTimeout(timeout);
+      const timedOut = controller.signal.aborted && error?.name === 'AbortError';
       controller.abort(); // Chrome handles the actual binary download.
       enqueue(async () => {
         if (probe !== controller) return; // Cancelled or replaced while fetching.
         probe = null;
+        // Cancellation clears probe above. Only retry the opening timeout,
+        // never a rejected response or a handoff to Chrome. startItem saves
+        // the retry flag and resolveDownloadTarget rechecks site access.
+        if (timedOut && video && !item.retried) {
+          item.retried = true;
+          return startItem(job, item);
+        }
         try {
+          if (timedOut) throw new Error(video
+            ? 'Video link timed out twice. Refresh the course and try again.'
+            : 'Timed out opening resource.');
           if (error) throw error;
           if (/\.mp4$/i.test(target.fileName)) {
             item.fileType = 'MP4';
@@ -233,7 +247,7 @@ async function startItem(job, item) {
           item.bytesReceived = 0;
           item.totalBytes = null;
         } catch (err) {
-          await failItem(job, item, err.name === 'AbortError' ? 'Timed out opening resource.' : err);
+          await failItem(job, item, err.name === 'AbortError' ? 'Download interrupted. Check browser downloads.' : err);
           await advance(job);
           return;
         }

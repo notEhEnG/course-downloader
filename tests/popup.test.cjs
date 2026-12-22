@@ -136,12 +136,13 @@ test('a scan reads global settings and all folder keys together with defaults', 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].filter(key => key.startsWith('folder:v2:')).length, 2);
   assert.deepEqual([...calls[0].filter(key => !key.startsWith('folder:v2:'))].sort(),
-    ['bundle', 'folder:a', 'folder:b', 'preloadCourses', 'renameMode', 'skipSaved']);
+    ['bundle', 'bundleVideos', 'folder:a', 'folder:b', 'preloadCourses', 'renameMode', 'skipSaved']);
   assert.equal(folders[0].name, 'Lab');
   assert.equal(folders[1].name, undefined);
   assert.equal(prefs.preloadCourses, false);
   assert.equal(prefs.renameMode, 'smart');
   assert.equal(prefs.bundle, true);
+  assert.equal(prefs.bundleVideos, false);
   assert.equal(prefs.skipSaved, true);
 });
 

@@ -78,13 +78,13 @@ function extract(bytes, t) {
 }
 
 // Use the real streaming writer and archive event sequence, with no network.
-function archiveBatch(types, resolveDownloadTarget, onEvent = () => ({})) {
+function archiveBatch(types, resolveDownloadTarget, onEvent = () => ({}), clock = {}) {
   const events = [];
   const file = new MemoryFile();
   file.abort = async () => { file.aborted = true; };
   const handle = { createWritable: async () => file, getFile: async () => file.data };
   const env = {
-    AbortController, Blob, ZipWriter, performance, setTimeout, clearTimeout, resolveDownloadTarget,
+    AbortController, Blob, ZipWriter, performance, setTimeout, clearTimeout, ...clock, resolveDownloadTarget,
     CourseFolder: vm.runInNewContext(readFileSync(join(__dirname, '../course.js'), 'utf8') + '\nCourseFolder'),
     URL: { createObjectURL: () => 'blob:fixture' },
     navigator: { storage: { getDirectory: async () => ({ getFileHandle: async () => handle }) } },
@@ -99,7 +99,8 @@ function archiveBatch(types, resolveDownloadTarget, onEvent = () => ({})) {
   const build = vm.runInNewContext(readFileSync(join(__dirname, '../background/archive-page.js'), 'utf8') +
     '\nbuildArchive', env);
   const items = types.map((fileType, id) => ({ id, fileType, status: fileType ? 'queued' : 'skipped' }));
-  return { file, events, complete: build({ items, courseName: 'Course', folderName: 'Course' }, 'test.zip') };
+  const layout = env.CourseFolder.archiveLayout(items.filter(item => item.status === 'queued'), 'Course');
+  return { file, events, complete: build({ items, ...layout, courseName: 'Course', folderName: 'Course' }, 'test.zip') };
 }
 
 test('ZIP overlaps at most three document requests, skips saved items and writes in selection order', async t => {
@@ -128,8 +129,8 @@ test('ZIP overlaps at most three document requests, skips saved items and writes
   assert.equal(events.at(-1).event, 'ready');
   const entries = extract(file.data, t);
   if (entries) assert.deepEqual(entries, [
-    ['Course/Lecture.pdf', '30'], ['Course/Lecture (2).pdf', '32'], ['Course/Lecture (3).pdf', '34'],
-    ['Course/Lecture.mp4', '35'], ['Course/Lecture.file', '36'], ['Course/Lecture (4).pdf', '37']
+    ['Slides/Lecture.pdf', '30'], ['Slides/Lecture (2).pdf', '32'], ['Slides/Lecture (3).pdf', '34'],
+    ['Videos/Lecture.mp4', '35'], ['Other/Lecture.file', '36'], ['Slides/Lecture (4).pdf', '37']
   ]);
 });
 
@@ -162,7 +163,7 @@ test('ZIP rechecks permission and retries a dropped prefetch once before any pay
   assert.deepEqual(events.filter(e => e.index === 1).map(e => e.event), ['begin', 'progress', 'retry', 'progress', 'packed']);
   assert.equal(events.at(-1).event, 'ready');
   const entries = extract(file.data, t);
-  if (entries) assert.deepEqual(entries, [['Course/Lab.pdf', '30'], ['Course/Lab (2).pdf', '31'], ['Course/Lab (3).pdf', '32']]);
+  if (entries) assert.deepEqual(entries, [['Slides/Lab.pdf', '30'], ['Slides/Lab (2).pdf', '31'], ['Slides/Lab (3).pdf', '32']]);
 });
 
 test('ZIP retries are bounded and exclude rejected, cancelled, partial and non-prefetched transfers', async () => {
@@ -183,6 +184,46 @@ test('ZIP retries are bounded and exclude rejected, cancelled, partial and non-p
   assert.deepEqual(events.filter(e => e.event === 'failed').map(e => e.index), [0, 1, 2, 3, 4, 5, 6]);
   assert.match(events.find(e => e.index === 5 && e.event === 'failed').reason, /access removed/);
   assert.equal(events.at(-1).event, 'ready');
+});
+
+test('ZIP retries a video opening timeout once before transfer without doubling writes', async () => {
+  for (const mode of ['success', 'denied', 'timeout', 'ordinary']) {
+    const clock = {
+      setTimeout(fn, ms) { assert.equal(ms, 45000); clock.fire = fn; return fn; },
+      clearTimeout(fn) { if (clock.fire === fn) clock.fire = null; }
+    };
+    let reads = 0;
+    const resolve = async (_, signal) => {
+      reads++;
+      if (reads === 2 && mode === 'success') return { fileName: 'Lab.mp4', response: new Response('data') };
+      clock.fire();
+      signal.throwIfAborted();
+    };
+    const { events, complete } = archiveBatch([mode === 'ordinary' ? 'PDF' : 'MP4'], resolve,
+      ({ event }) => ({ granted: event !== 'retry' || mode !== 'denied' }), clock);
+    await complete;
+    const retries = events.filter(e => e.event === 'retry');
+    assert.equal(retries.length, mode === 'ordinary' ? 0 : 1);
+    assert.ok(retries.every(e => e.openingTimeout === true));
+    assert.equal(reads, mode === 'denied' || mode === 'ordinary' ? 1 : 2);
+    assert.equal(events.filter(e => e.event === 'packed').length, mode === 'success' ? 1 : 0);
+    assert.equal(events.at(-1).event, mode === 'success' ? 'ready' : 'abort');
+    assert.equal(clock.fire, null);
+  }
+});
+
+test('ZIP rolls back empty or mismatched responses and preserves earlier files', async t => {
+  const { file, events, complete } = archiveBatch(Array(5).fill('PDF'), async ({ id }) => {
+    const body = ['ok', '', 'a', 'long', 'valid'][id];
+    const headers = id === 1 ? {} : { 'content-length': '2' };
+    if (id === 4) headers['content-encoding'] = 'gzip'; // browser already decoded it
+    return { fileName: 'Notes.pdf', response: new Response(body, { headers }) };
+  });
+  await complete;
+  assert.deepEqual(events.filter(e => e.event === 'failed').map(e => e.index), [1, 2, 3]);
+  assert.equal(events.filter(e => e.event === 'retry').length, 0);
+  const entries = extract(file.data, t);
+  if (entries) assert.deepEqual(entries, [['Slides/Notes.pdf', '6f6b'], ['Slides/Notes (2).pdf', '76616c6964']]);
 });
 
 test('ZIP storage quota failure aborts without retrying', async () => {
@@ -211,7 +252,7 @@ test('ZIP dates clamp the DOS year in both local and central headers', async () 
   }
 });
 
-test('one flat folder per course preserves duplicate names across sections and ignores old grouping settings', async t => {
+test('a course category preserves duplicate names across sections and ignores old grouping settings', async t => {
   const folder = vm.runInNewContext(readFileSync(join(__dirname, '../course.js'), 'utf8') + '\nCourseFolder');
   const job = { folderName: 'My course', organizeByFolder: true };
   const file = new MemoryFile();
@@ -222,7 +263,7 @@ test('one flat folder per course preserves duplicate names across sections and i
   }
   await zip.finish();
   const entries = extract(file.data, t);
-  if (entries) assert.deepEqual(entries, [['My course/Notes.pdf', '61'], ['My course/Notes (2).pdf', '62'], ['Lab/Notes.pdf', '63']]);
+  if (entries) assert.deepEqual(entries, [['My course/Slides/Notes.pdf', '61'], ['My course/Slides/Notes (2).pdf', '62'], ['Lab/Slides/Notes.pdf', '63']]);
 });
 
 test('streams UTF-8 paths and case-insensitive duplicate names into an extractable ZIP', async t => {

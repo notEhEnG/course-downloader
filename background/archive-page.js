@@ -14,19 +14,22 @@ async function buildArchive(job, archiveFile) {
   // stream is consumed, preserving ZIP order, duplicate naming and progress.
   // Videos, archives and unknown formats run alone.
   const pending = [];
-  function prepare(index, item, event = 'begin') {
+  function prepare(index, item, event = 'begin', openingTimeout = false) {
     const controller = new AbortController();
     const { signal } = controller;
     const prefetched = event === 'begin' && pending.length > 0;
-    const ready = send(event, { index }).then(async ({ granted }) => {
+    const ready = send(event, { index, openingTimeout }).then(async ({ granted }) => {
       signal.throwIfAborted();
       if (!granted) return { error: new Error('Site access removed. Enable this portal and try again.') };
       const timer = setTimeout(() => controller.abort(), 45000);
       try {
         const target = await resolveDownloadTarget(item, signal, job.origin, false, () => granted);
+        signal.throwIfAborted();
         return { target };
       } catch (error) {
-        return { error };
+        const retryOpening = event === 'begin' && signal.aborted && error.name === 'AbortError' &&
+          (item.fileType === 'MP4' || item.fileType === 'VIDEO');
+        return { error, retryOpening };
       } finally {
         // Waiting for earlier entries is not a network stall.
         clearTimeout(timer);
@@ -54,8 +57,14 @@ async function buildArchive(job, archiveFile) {
         if (!documentFile) break;
       }
       const { index, item, controller, ready, prefetched } = pending[0];
-      const { target, error, fatal } = await ready;
+      const { target, error, fatal, retryOpening } = await ready;
       if (fatal) throw fatal;
+      // No ZIP entry or transfer has started. Ask the worker for fresh
+      // permission before reopening a timed-out video link once.
+      if (retryOpening) {
+        pending[0] = prepare(index, item, 'retry', true);
+        continue;
+      }
       let timer;
       let retry = false;
       const armTimeout = () => {
@@ -79,6 +88,7 @@ async function buildArchive(job, archiveFile) {
         let last = performance.now();
         const path = await zip.add(CourseFolder.path(job, named), response.body, {
           signal: controller.signal,
+          expectedBytes: total,
           async onChunk(bytes) {
             received += bytes;
             if (performance.now() - last < 600) return;

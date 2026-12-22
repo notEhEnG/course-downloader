@@ -80,13 +80,18 @@ const AssignmentStatus = (() => {
     const old = past && -remaining > 14 * 86400000;
     const near = group === 'upcoming' && remaining <= 7 * 86400000;
     const rank = ['soon', 'past', 'upcoming', 'undated', 'unknown', 'submitted'].indexOf(group);
+    // A precise future deadline is still useful when Moodle doesn't expose
+    // submission status. Keep it separate from pending counts and alerts.
+    const unconfirmed = group === 'unknown' && remaining > 0;
     let timing = '';
-    if (soon) {
+    if (soon || (unconfirmed && remaining <= 48 * 3600000)) {
       const minutes = Math.ceil(remaining / 60000);
       const hours = Math.floor(minutes / 60);
-      timing = [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ') + ' left';
-    } else if (group === 'upcoming') {
-      timing = Math.floor(remaining / 86400000) + ' days left';
+      const duration = [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ');
+      timing = unconfirmed ? 'Due in ' + duration : duration + ' left';
+    } else if (group === 'upcoming' || unconfirmed) {
+      const duration = Math.floor(remaining / 86400000) + ' days';
+      timing = unconfirmed ? 'Due in ' + duration : duration + ' left';
     } else if (past) {
       const days = Math.floor(-remaining / 86400000);
       timing = days ? days + (days === 1 ? ' day' : ' days') + ' overdue' : 'Past due';
@@ -413,7 +418,7 @@ function assignmentPanel() {
   function render(items, loading) {
     const now = Date.now();
     const rows = items.map(item => AssignmentStatus.describe(item, now));
-    const groups = AssignmentStatus.groupRows(rows, !!dashboard);
+    const groups = AssignmentStatus.groupRows(rows, true);
     const soon = groups.get('soon')?.length || 0;
     const past = groups.get('past')?.length || 0;
     const submitted = groups.get('submitted')?.length || 0;
@@ -444,7 +449,7 @@ function assignmentPanel() {
       soon && soon + ' due within 48 hours',
       past && past + ' past due',
       pending > soon + past && (pending - soon - past) + ' pending',
-      unknown && unknown + ' to check',
+      unknown && unknown + ' unconfirmed',
       submitted && submitted + ' submitted'
     ].filter(Boolean).join(' · ');
     sync();
@@ -501,13 +506,13 @@ function assignmentPanel() {
     }
   }
 
-  function collect(courses, site, overview) {
+  function collect(courses, site) {
     const items = new Map();
     for (const course of courses) {
       if (!course.assignments?.length) continue;
       const info = CourseFolder.parse(course.courseName, site.origin === MoodleSites.primary);
       const name = [info.code, info.name !== info.code && info.name].filter(Boolean).join(' · ');
-      const subject = overview ? { ...info, label: name, key: course.courseKey } : null;
+      const subject = course.courseName ? { ...info, label: name, key: course.courseKey } : null;
       for (const item of course.assignments) {
         const url = MoodleSites.detect(item.url);
         if (url?.origin !== site.origin || !/\/mod\/assign\/view\.php$/.test(url.pathname) ||
@@ -550,7 +555,7 @@ function assignmentPanel() {
       scanBar.hidden = false;
       if (course?.assignments?.length) {
         const now = Date.now();
-        const items = collect([course], site, true);
+        const items = collect([course], site);
         const first = !currentRows.length;
         for (const item of items.values()) currentRows.push(AssignmentStatus.describe(item, now));
         // Show the first result immediately. Coalesce subsequent responses.
@@ -570,7 +575,7 @@ function assignmentPanel() {
       startDashboard(payload);
     } else lastPage = null;
     const courses = payload.courses || [payload];
-    const items = collect(courses, site, !!dashboard);
+    const items = collect(courses, site);
     if (!items.size) {
       if (dashboard) {
         const partial = courses.some(c => c.unavailable);
