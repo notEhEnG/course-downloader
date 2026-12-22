@@ -2,8 +2,31 @@
 
 // Inject only into the current Kolektif page. Author-provided attachment links
 // and visible download controls are the boundary, never the underlying viewer.
-function scanLearnWorldsPage(expectedOrigin, locate = false) {
+function scanLearnWorldsPage(expectedOrigin, locate = false, prepare = false) {
   if (location.origin !== expectedOrigin || expectedOrigin !== 'https://kolektif.org') return null;
+  const selector = 'a[href],button,[role="button"],#unitAttachments [role="menuitem"]';
+  // Keep only candidate elements in this document. Never cache signed URLs,
+  // titles, or visibility decisions. A changed lesson uses a fresh query.
+  if (prepare) {
+    if (document.hidden || window !== window.top || chrome.extension.inIncognitoContext ||
+        !/^\/(?:path-player|course-player|course\/[^/]+)(?:\/|$)/i.test(location.pathname)) return;
+    const candidates = document.querySelectorAll(selector);
+    const observer = new MutationObserver(discard);
+    function discard() {
+      observer.disconnect();
+      window.removeEventListener('pagehide', discard);
+      delete globalThis.lessonCandidates;
+    }
+    observer.observe(document.documentElement, { subtree: true, childList: true,
+      attributes: true, attributeFilter: ['role', 'href', 'id'] });
+    window.addEventListener('pagehide', discard);
+    globalThis.lessonCandidates = () => {
+      const fresh = !observer.takeRecords().length;
+      discard();
+      return fresh ? candidates : null;
+    };
+    return;
+  }
   const page = new URL(location.href);
   const path = page.pathname;
   const player = document.querySelector('.slug-path-player, #unitAttachments, .unit-attachments-wrapper');
@@ -30,7 +53,7 @@ function scanLearnWorldsPage(expectedOrigin, locate = false) {
   const links = new Map();
   let native;
   const suffix = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i;
-  for (const node of document.querySelectorAll('a[href],button,[role="button"],#unitAttachments [role="menuitem"]')) {
+  for (const node of globalThis.lessonCandidates?.() || document.querySelectorAll(selector)) {
     const inMenu = node.closest(attachmentArea);
     if ((!inMenu && node.closest('nav,footer')) || node.closest('form,[contenteditable="true"]') || !visible(node)) continue;
     const label = text(node);
@@ -83,4 +106,9 @@ function scanLearnWorldsPage(expectedOrigin, locate = false) {
     return true;
   }
   return { courseName, courseKey, items: [...links.values()], paperclip: !!paperclip, native: !!native };
+}
+
+// Only a dynamically registered, granted lesson script prepares candidates.
+if (globalThis.location?.origin === 'https://kolektif.org' && globalThis.chrome?.runtime?.id) {
+  scanLearnWorldsPage(location.origin, false, true);
 }

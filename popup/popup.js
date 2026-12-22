@@ -669,7 +669,8 @@ function setupTypes(preferred = 'PDF', fallback = 'all') {
 // Existing plain keys migrate when the course is next opened outside private mode.
 const privateFolders = new Map();
 async function scanPreferences(entries) {
-  const defaults = { renameMode: 'original', skipSaved: true, bundle: true, preloadCourses: true };
+  const defaults = { renameMode: 'original', skipSaved: true, bundle: true };
+  if (!privateWindow && site?.origin !== MoodleSites.kolektif) defaults[coursePreloadKey(site.origin)] = true;
   if (privateWindow) {
     const prefs = await chrome.storage.local.get(defaults);
     return { prefs, folders: entries.map(entry => ({ name: privateFolders.get(entry.courseKey) })) };
@@ -811,7 +812,7 @@ const settingsPreload = $('#settingsPreload');
 preload.onchange = async () => {
   preload.disabled = true;
   try {
-    await chrome.storage.local.set({ preloadCourses: preload.checked });
+    await chrome.storage.local.set({ [coursePreloadKey(site.origin)]: preload.checked });
   } catch {
     preload.checked = !preload.checked;
     $('#boardTime').textContent = 'Could not save preference.';
@@ -832,12 +833,9 @@ async function scanTab(tab, url, learnWorlds, refresh, folderPage) {
         sender.frameId !== 0 || sender.url !== url.href) return;
     // Only the scanner knows if this is a dashboard. Module indexes never
     // enter the loading view, even when the script takes a while to start.
-    if (!started) {
-      started = true;
-      document.body.classList.add('checking-courses');
-      assignments.progress({}, url);
-    }
-    if (message.total) assignments.progress(message, url);
+    if (!started) document.body.classList.add('checking-courses');
+    assignments.progress(message, url, !started);
+    started = true;
   }
   chrome.runtime.onMessage.addListener(onProgress);
   try {
@@ -956,9 +954,9 @@ async function scan(refresh = false, folderPage = '', retry = false) {
     // Include dashboard preferences even when there are no downloadable files.
     const { prefs, folders } = payload.courses || payload.items.length
       ? await scanPreferences(payload.courses || [payload]) : {};
-    if (prefs && site.origin === MoodleSites.primary && !privateWindow) {
-      preload.checked = prefs.preloadCourses;
-      if (payload.checkedAt && /\/my\/courses\.php$/.test(site.pathname)) $('#preloadOption').hidden = false;
+    if (prefs && !learnWorlds && !privateWindow) {
+      preload.checked = prefs[coursePreloadKey(site.origin)];
+      if (payload.courses && /\/my\/courses\.php$/.test(site.pathname)) $('#preloadOption').hidden = false;
     }
     if (payload.courses) {
       overviewUrl = payload.overviewUrl;
@@ -1152,7 +1150,7 @@ $('#historyDialog').addEventListener('historychange', event => {
 });
 $('#destination').onclick = () => {
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;
-  $('#preloadSetting').hidden = $('#preloadHint').hidden = privateWindow || course.origin !== MoodleSites.primary;
+  $('#preloadSetting').hidden = $('#preloadHint').hidden = privateWindow || course.origin === MoodleSites.kolektif;
   settingsPreload.checked = preload.checked;
   folderInput.value = course.folderName;
   bundle.checked = course.bundle;
@@ -1175,7 +1173,7 @@ $('#folder-form').onsubmit = async event => {
   const name = CourseFolder.segment(folderInput.value, course.defaultName);
   try {
     await chrome.storage.local.set({ renameMode: renameMode.value, bundle: bundle.checked,
-      ...($('#preloadSetting').hidden || settingsPreload.checked === preload.checked ? {} : { preloadCourses: settingsPreload.checked }),
+      ...($('#preloadSetting').hidden || settingsPreload.checked === preload.checked ? {} : { [coursePreloadKey(course.origin)]: settingsPreload.checked }),
       ...(historyDays ? { skipSaved: skipSaved.checked } : {}) });
     if (!$('#preloadSetting').hidden) preload.checked = settingsPreload.checked;
     const custom = !course.courses && name !== course.defaultName;

@@ -532,6 +532,55 @@ async function checkAssignments(tab, popup) {
   console.log('PASS assignment lists, dashboard, current attempt, extension, unknown status and 48-hour reminders');
 }
 
+async function checkEarlyPreload(tab, popup) {
+  const base = 'https://elearning.utm.my/early/';
+  const reads = [];
+  let release;
+  const image = new Promise(resolve => { release = resolve; });
+  await tab.route(base + '**', route => {
+    const url = new URL(route.request().url());
+    const id = url.searchParams.get('id');
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url.pathname.endsWith('/banner.png')) return image.then(() => route.fulfill({ status: 204 }));
+    if (url.pathname.endsWith('/my/courses.php')) {
+      return html('<img src="' + base + 'banner.png"><div data-region="myoverview" aria-busy="true">' +
+        '<a href="' + base + 'course/view.php?id=99">Old filter</a></div>');
+    }
+    reads.push(url.href);
+    const assignment = '<a href="' + base + 'mod/assign/view.php?id=' + id + '">Practice ' + id + '</a>';
+    if (url.pathname.endsWith('/course/view.php')) return html('<h1>Unit ' + id + '</h1>' + assignment);
+    if (url.pathname.endsWith('/mod/assign/index.php')) {
+      return html('<table><tr><td>' + assignment + '</td><td>15 Jan 2027</td><td>No submission</td></tr></table>');
+    }
+    return route.abort();
+  });
+  try {
+    await tab.goto(base + 'my/courses.php', { waitUntil: 'domcontentloaded' });
+    await tab.bringToFront();
+    await tab.waitForTimeout(400);
+    assert.deepEqual(reads, [], 'a busy overview may still show links from the previous filter');
+    const checked = Promise.all([2, 3].map(id => tab.waitForResponse(base + 'mod/assign/index.php?id=' + id)));
+    await tab.locator('[data-region=myoverview]').evaluate((block, base) => {
+      block.replaceChildren(...[2, 3].map(id => {
+        const a = document.createElement('a');
+        a.href = base + 'course/view.php?id=' + id;
+        a.textContent = 'Unit ' + id;
+        return a;
+      }));
+      block.setAttribute('aria-busy', 'false');
+    }, base);
+    await checked;
+    assert.equal(await tab.evaluate(() => document.readyState), 'interactive', 'fetch before the slow banner loads');
+  } finally { release(); }
+  await tab.waitForLoadState('load');
+  await popup.reload();
+  await popup.locator('#refresh:enabled').waitFor();
+  assert.match(await popup.locator('#boardTime').innerText(), /^Cached /);
+  assert.equal(await popup.locator('#assignmentList a').count(), 2);
+  assert.equal(reads.length, 4, 'opening the popup reuses both course and status requests');
+  console.log('PASS stable UTM roster and pre-click assignment reads before window load');
+}
+
 async function checkCourseFilters(tab, popup) {
   const base = 'https://elearning.utm.my/filters/';
   const requests = [];
@@ -561,6 +610,16 @@ async function checkCourseFilters(tab, popup) {
     return route.abort();
   });
   await popup.clock.install({ time: new Date() });
+  await popup.addInitScript(() => {
+    if (location.protocol !== 'chrome-extension:' || window !== window.top) return;
+    new MutationObserver(changes => {
+      for (const change of changes) {
+        if ([...change.addedNodes].some(node => node.textContent?.includes('Finding assignments'))) {
+          window.showedLoader = true;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   // Observe an automatic status check before opening the popup. The last
   // course is held so the popup must join the in-flight queue.
   const preloaded = tab.waitForResponse(base + 'mod/assign/index.php?id=2');
@@ -572,6 +631,7 @@ async function checkCourseFilters(tab, popup) {
   // One pending course must not block verified results from the other five.
   try {
     await popup.getByText('5 of 6 checked', { exact: true }).waitFor();
+    assert.ok(!await popup.evaluate(() => window.showedLoader), 'show ready assignments immediately on join');
     await popup.locator('#assignmentBoard a').nth(4).waitFor();
     assert.equal(await popup.locator('#assignmentBoard a').count(), 5);
     assert.equal(await popup.locator('#assignmentList').getAttribute('aria-busy'), 'true');
@@ -602,16 +662,6 @@ async function checkCourseFilters(tab, popup) {
   assert.ok(await popup.locator('#preloadCourses').isChecked());
   const checkedAt = await popup.locator('#boardTime').innerText();
   assert.match(checkedAt, /^Checked /);
-  await popup.addInitScript(() => {
-    if (location.protocol !== 'chrome-extension:' || window !== window.top) return;
-    new MutationObserver(changes => {
-      for (const change of changes) {
-        if ([...change.addedNodes].some(node => node.textContent?.includes('Finding assignments'))) {
-          window.showedLoader = true;
-        }
-      }
-    }).observe(document, { childList: true, subtree: true });
-  });
   await tab.bringToFront();
   await popup.reload();
   await heading.waitFor();
@@ -1047,6 +1097,61 @@ async function checkManualDashboard(tab) {
   console.log('PASS manual portal cache, early status checks and reuse of the working overview endpoint');
 }
 
+async function checkOptionalPreload(tab, worker) {
+  // Chrome registration runs in the extension. Simulate previously granted
+  // hosts and inject the registered files on fixture pages only.
+  const scripts = await worker.evaluate(async () => {
+    const original = chrome.permissions.getAll;
+    const list = () => chrome.scripting.getRegisteredContentScripts();
+    const before = await list();
+    if (before.length) throw new Error('Unexpected optional scripts in new profile');
+    try {
+      chrome.permissions.getAll = async () => ({ origins: chrome.runtime.getManifest().optional_host_permissions });
+      await syncPortalScripts();
+      return await list();
+    } finally {
+      chrome.permissions.getAll = original;
+      await syncPortalScripts();
+    }
+  });
+  assert.equal(scripts.length, 11);
+  assert.equal((await worker.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length, 0);
+  const script = scripts.find(item => item.id === 'course-preload-newelearn.mahsa.edu.my');
+  const base = 'https://newelearn.mahsa.edu.my/moodle/';
+  const reads = [];
+  await tab.route(base + '**', route => {
+    const url = new URL(route.request().url());
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url.pathname.endsWith('/my/courses.php')) return html('<a href="' + base + 'course/view.php?id=2">Unit</a>');
+    reads.push(url.href);
+    const link = '<a href="' + base + 'mod/assign/view.php?id=23">Lab</a>';
+    return html(url.pathname.endsWith('/course/view.php') ? link :
+      '<table><tr><td>' + link + '</td><td>15 Jan 2027</td><td>No submission</td></tr></table>');
+  });
+  await tab.goto(base + 'my/courses.php');
+  await tab.bringToFront();
+  await tab.evaluate(() => {
+    chrome.extension = { inIncognitoContext: false };
+    chrome.runtime = { id: 'fixture', sendMessage: async message => message.type === 'ALLOW_COURSE_PRELOAD' };
+    chrome.storage = { local: {
+      get: async defaults => ({ ...defaults, preloadCourses: false }),
+      onChanged: { addListener(callback) { window.onSetting = callback; } }
+    } };
+  });
+  const status = tab.waitForResponse(base + 'mod/assign/index.php?id=2');
+  for (const file of script.js) await tab.addScriptTag({ path: path.join(extension, file) });
+  await status;
+  await tab.waitForFunction(() => !!window.onSetting);
+  const result = await tab.evaluate(async () => {
+    const scan = () => scanMoodlePageInTab(location.origin, null, null, { manualCache: true });
+    await scan();
+    return (await scan()).cached;
+  });
+  assert.equal(result, true);
+  assert.deepEqual(reads, [base + 'course/view.php?id=2', base + 'mod/assign/index.php?id=2']);
+  console.log('PASS dynamic registration, removal and pre-click MAHSA checks with simulated grants');
+}
+
 async function checkPortals(tab, popup) {
   // Fixture-only pages, with no portal permissions or live network requests.
   for (const base of ['https://spectrum.um.edu.my', 'https://newelearn.mahsa.edu.my/moodle']) {
@@ -1120,10 +1225,12 @@ async function run() {
     await checkControls(tab, popup, worker);
     await checkAssignments(tab, popup);
     await checkResourceDiscovery(tab, popup);
+    await checkEarlyPreload(tab, popup);
     await checkCourseFilters(tab, popup);
     await checkFolderAndTypeEdges(tab, popup);
     await checkDashboardRecovery(tab, popup);
     await checkManualDashboard(tab);
+    await checkOptionalPreload(tab, worker);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.
     await popup.addInitScript(() => {

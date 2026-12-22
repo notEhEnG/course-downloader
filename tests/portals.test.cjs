@@ -205,6 +205,45 @@ test('the picker only lists declared portals and never a storage provider', () =
   assert.equal(restricted.PortalPicker.sites().length, 1);
 });
 
+test('existing and changed portal grants reconcile only supported dashboard and lesson scripts', async () => {
+  const grants = [...manifest.optional_host_permissions];
+  const { env, MoodleSites } = extension(grants);
+  const scripts = new Map([['other-script', { id: 'other-script' }]]);
+  let registrations = 0;
+  env.chrome.scripting = {
+    async getRegisteredContentScripts() { return [...scripts.values()]; },
+    async registerContentScripts(list) {
+      registrations++;
+      for (const script of list) {
+        assert.ok(!scripts.has(script.id));
+        scripts.set(script.id, script);
+      }
+    },
+    async unregisterContentScripts({ ids }) { for (const id of ids) scripts.delete(id); }
+  };
+  await env.syncPortalScripts();
+  await env.syncPortalScripts();
+  assert.equal(registrations, 1);
+  assert.equal(scripts.size, 12);
+  for (const origin of MoodleSites.optional) {
+    const script = scripts.get('course-preload-' + new URL(origin).hostname);
+    assert.equal(script.runAt, 'document_end');
+    assert.ok(script.matches.every(pattern => pattern.startsWith(origin + '/')));
+    if (origin === kolektif) {
+      assert.deepEqual([...script.js], ['popup/learnworlds.js']);
+    } else {
+      assert.deepEqual([...script.matches], [origin + '/my/courses.php*', origin + '/*/my/courses.php*']);
+      assert.deepEqual([...script.js], ['popup/scanner.js', 'popup/preload.js']);
+    }
+  }
+  grants.splice(0, grants.length, qmul + '/*', files + '/*');
+  await env.syncPortalScripts();
+  assert.deepEqual([...scripts.keys()], ['other-script'], 'partial QMplus grants and storage hosts are insufficient');
+  grants.push(bucket + '/*');
+  await env.syncPortalScripts();
+  assert.ok(scripts.has('course-preload-qmplus.qmul.ac.uk'));
+});
+
 test('UTM is the only default, portals are exact HTTPS hosts', async () => {
   const { MoodleSites: sites } = extension([mmu + '/*']);
   assert.deepEqual(manifest.host_permissions, [utm + '/*']);

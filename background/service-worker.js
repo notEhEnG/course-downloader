@@ -2,6 +2,44 @@
 
 importScripts('../course.js', '../sites.js', 'history.js', 'resources.js', 'archive.js');
 
+// Chrome injects these scripts only on granted sites. Reconcile existing
+// grants after updates too. File hosts never get their own content script.
+async function syncPortalScripts() {
+  if (!chrome.scripting?.getRegisteredContentScripts) return;
+  const { origins = [] } = await chrome.permissions.getAll();
+  const registered = await chrome.scripting.getRegisteredContentScripts();
+  const prefix = 'course-preload-';
+  const wanted = new Map();
+  for (const origin of MoodleSites.optional) {
+    if (!MoodleSites.permissions(origin).origins.every(pattern => origins.includes(pattern))) continue;
+    const lesson = origin === MoodleSites.kolektif;
+    const paths = lesson ? ['/path-player*', '/course-player*', '/course/*'] :
+      ['/my/courses.php*', '/*/my/courses.php*'];
+    const id = prefix + new URL(origin).hostname;
+    wanted.set(id, { id, matches: paths.map(path => origin + path), runAt: 'document_end',
+      js: lesson ? ['popup/learnworlds.js'] : ['popup/scanner.js', 'popup/preload.js'] });
+  }
+  const remove = [];
+  for (const script of registered) {
+    if (!script.id.startsWith(prefix)) continue;
+    const next = wanted.get(script.id);
+    if (next && next.runAt === script.runAt && next.js.join() === script.js?.join() &&
+        next.matches.every(pattern => script.matches.includes(pattern)) && next.matches.length === script.matches.length) {
+      wanted.delete(script.id);
+    } else remove.push(script.id);
+  }
+  if (remove.length) await chrome.scripting.unregisterContentScripts({ ids: remove });
+  if (wanted.size) await chrome.scripting.registerContentScripts([...wanted.values()]);
+}
+
+function refreshPortalScripts() {
+  return enqueue(syncPortalScripts);
+}
+chrome.permissions.onAdded?.addListener(refreshPortalScripts);
+chrome.permissions.onRemoved?.addListener(refreshPortalScripts);
+chrome.runtime.onInstalled?.addListener(refreshPortalScripts);
+chrome.runtime.onStartup?.addListener(refreshPortalScripts);
+
 const JOB_KEY = 'downloadJob';
 const RECOVERY_ALARM = 'course-download-recovery';
 
@@ -369,6 +407,16 @@ function trustedSender(type, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Scripts already running in a tab can outlive a permission removal.
+  // Derive the portal from Chrome's sender, never from message data.
+  if (message?.type === 'ALLOW_COURSE_PRELOAD') {
+    const url = MoodleSites.detect(sender?.url);
+    if (!url || sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.tab ||
+        sender.tab.incognito || !MoodleSites.optional.includes(url.origin) ||
+        url.origin === MoodleSites.kolektif || !/\/my\/courses\.php$/.test(url.pathname)) return false;
+    MoodleSites.granted(url.origin).then(sendResponse, () => sendResponse(false));
+    return true;
+  }
   if (!messageTypes.has(message?.type) || !trustedSender(message.type, sender)) return false;
   const reply = message.type === 'CHECK_FILE_TYPE'
     ? handleMessage(message)

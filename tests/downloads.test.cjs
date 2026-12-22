@@ -377,6 +377,27 @@ test('scans bound discovery records to 1000 and prioritize new observations', as
   assert.deepEqual((await w.send('MATCH_HISTORY', { items: items.slice(999), track: true })).newIds, [999]);
 });
 
+test('preload authorization depends on the actual sender and its current grant', async () => {
+  const w = worker();
+  const sender = { id: w.chrome.runtime.id, frameId: 0, tab: { id: 2 }, url: mmu + '/my/courses.php' };
+  const ask = patch => new Promise(resolve => {
+    const accepted = w.chrome.runtime.onMessage.emit(
+      { type: 'ALLOW_COURSE_PRELOAD', origin: mmu }, { ...sender, ...patch }, resolve);
+    if (!accepted.includes(true)) resolve(false);
+  });
+  assert.ok(await ask({}));
+  for (const patch of [{ frameId: 1 }, { id: 'another' }, { tab: { incognito: true } },
+    { url: mmu + '/course/view.php?id=55' }, { url: 'https://kolektif.org/my/courses.php' },
+    { url: 'https://spectrum.um.edu.my/my/courses.php' }, { url: 'https://unknown.example/my/courses.php' }]) {
+    assert.equal(await ask(patch), false);
+  }
+  w.chrome.permissions.getAll = async () => ({ origins: [] });
+  assert.equal(await ask({}), false);
+  w.chrome.permissions.getAll = async () => { throw new Error(); };
+  assert.equal(await ask({}), false);
+  assert.deepEqual(w.requests, []);
+});
+
 test('history hashes each normalized revision once per scan or save batch', async () => {
   const w = worker();
   const history = vm.runInContext('DownloadHistory', w.env);

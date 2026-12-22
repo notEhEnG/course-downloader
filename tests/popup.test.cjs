@@ -10,7 +10,7 @@ function controls() {
   const nodes = new Map();
   const timers = new Map();
   const env = {
-    TextEncoder, crypto: require('node:crypto').webcrypto,
+    TextEncoder, crypto: require('node:crypto').webcrypto, URL, MoodleSites: { kolektif: 'https://kolektif.org' },
     CourseFolder: {}, assignmentPanel: () => ({}), PortalPicker: { mount() {} },
     document: {
       addEventListener() {},
@@ -25,7 +25,9 @@ function controls() {
     clearTimeout(timer) { timers.delete(timer); }
   };
   const src = readFileSync(join(__dirname, '../popup/popup.js'), 'utf8');
-  return runInNewContext(src.slice(0, src.lastIndexOf("command({ type: 'GET_JOB_STATE'")) +
+  const scanner = readFileSync(join(__dirname, '../popup/scanner.js'), 'utf8');
+  return runInNewContext(scanner + '\n' + src.slice(0, src.lastIndexOf("command({ type: 'GET_JOB_STATE'")) +
+    '\nsite = new URL("https://elearning.utm.my");' +
     '\nlet renders = 0; renderList = () => { cancelSearch(); renders++; }; setupTypes = () => {};' +
     '\n({ folderFilter, folderHint, activeFileLabel, search, list, applyResolvedType, bytesOnly, indexFile, matchesTerms,' +
     ' scanPreferences, chrome, get renders() {return renders;},' +

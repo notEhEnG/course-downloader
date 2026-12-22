@@ -1,6 +1,6 @@
 # LearnWorlds on Kolektif
 
-**v1.12.0 · 22 December 2026 · Experimental**
+**v1.13.0 · 22 December 2026 · Experimental**
 
 This first LearnWorlds integration is limited to **kolektif.org**. It helps you save direct attachments offered by the open lesson. The authenticated player has not been independently tested with an enrolled MAHSA or UKM student account.
 
@@ -14,6 +14,8 @@ This first LearnWorlds integration is limited to **kolektif.org**. It helps you 
 <img src="docs/images/learnworlds-picker.png" width="440" alt="Searching MAHSA shows its Moodle site and the separate Kolektif option">
 
 ## Try one lesson
+
+After you allow Kolektif, supported lesson pages can prepare attachment controls locally before you click the extension. The popup checks current visibility and links. Preparation never opens menus, requests files or visits other lessons.
 
 1. Sign in at your institution as usual. On Kolektif, choose the programme, enter an enrolled course and open a learning activity.
 2. Look for the paperclip near the lesson title. Expand the attachment list first. Open the extension, confirm **kolektif.org** and choose **Allow site**. Reopen the popup if the permission prompt closed it.

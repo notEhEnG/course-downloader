@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.13.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.0) — 22 Dec 2026
+
+- **Preload courses** now defaults to on for each Moodle portal you allow, including previously granted sites. Your UTM setting is preserved. Each site may log automatic visits. Switch this off per site in **Assignments** or **Edit**.
+- My courses starts checking after the visible course cards settle, even while other page assets load. Opening the popup joins the scan and shows available assignments immediately.
+- Granted Kolektif lessons can prepare attachment controls locally without opening menus or fetching files.
+- No new permissions or hostnames. Private windows skip preparation and preloading.
+
 ## [v1.12.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.12.0) — 22 Dec 2026
 
 - **My courses** explains incomplete scans. **Retry** keeps your selections and rechecks missing courses or assignment lists while earlier results are fresh. **Refresh** checks everything again.

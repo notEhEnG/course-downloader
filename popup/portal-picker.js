@@ -153,7 +153,7 @@ const PortalPicker = (() => {
       action.textContent = allowed ? 'Open ' + entry.portal : 'Allow site';
       if (entry.origin === MoodleSites.kolektif) {
         note.textContent = allowed ? 'Open a lesson and expand its paperclip menu.' :
-          'Read visible attachments on Kolektif. Access to its shared file host is separate.';
+          'Prepare visible lesson attachments locally. File host access is separate.';
       } else if (entry.code === 'UPM') {
         note.textContent = 'Only learninghub.upm.edu.my is supported.';
       } else if (allowed) {
@@ -162,6 +162,9 @@ const PortalPicker = (() => {
         note.textContent = 'QMplus also needs access to ' + new URL(storage).hostname + ' for course files.';
       } else {
         note.textContent = 'Allow course access and file downloads on this site.';
+      }
+      if (!allowed && entry.origin !== MoodleSites.kolektif) {
+        note.textContent += ' My courses preloads by default. This site may log visits. Turn it off in Assignments.';
       }
       if (focus) choice.focus({ preventScroll: true });
     }

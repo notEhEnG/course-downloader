@@ -522,8 +522,8 @@ function assignmentPanel() {
 
   // A partial scan never declares all work submitted. The final result
   // rebuilds the filters in portal order, even if progress messages were lost.
-  function progress({ checked, total: courseCount, course, retrying }, site) {
-    if (!courseCount) {
+  function progress({ checked, total: courseCount, course, retrying }, site, firstMessage) {
+    if (firstMessage) {
       document.querySelector('#course-name').title = '';
       nav.hidden = board.hidden = false;
       document.querySelector('#courseWarning').hidden = true;
@@ -538,9 +538,11 @@ function assignmentPanel() {
       tasks.removeAttribute('aria-label');
       tasks.removeAttribute('title');
       delete tasks.dataset.priority;
-      message('Finding assignments', 'Deadlines will appear as courses are checked.');
+      // Joining a preload can deliver usable rows in the first message.
+      if (!course?.assignments?.length) message('Finding assignments', 'Deadlines will appear as courses are checked.');
       sync();
-    } else {
+    }
+    if (courseCount) {
       document.querySelector('#section').textContent = checked + ' of ' + courseCount + ' checked';
       if (retrying) document.querySelector('#course-name').textContent = 'Retrying missing courses';
       scanBar.max = courseCount;

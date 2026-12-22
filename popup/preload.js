@@ -3,21 +3,26 @@
 // The popup's executeScript call shares this extension's isolated world in
 // this document. Never put these results in page DOM, storage or the worker.
 (() => {
-  const origin = 'https://elearning.utm.my';
-  if (location.origin !== origin || !/\/my\/courses\.php$/.test(location.pathname) ||
+  const origin = location.origin;
+  if (location.protocol !== 'https:' || !/\/my\/courses\.php$/.test(location.pathname) ||
       chrome.extension.inIncognitoContext || window !== window.top) return;
+  const preference = coursePreloadKey(origin);
 
   const lifetime = 5 * 60_000;
   const incompleteLifetime = 30_000;
   let enabled;
   let slot;
-  let delay;
-  let idle;
+  let waiting;
+  let suspended = false;
   let started = false;
 
+  function stopWaiting() {
+    waiting?.abort();
+    waiting = null;
+  }
+
   function discard() {
-    clearTimeout(delay);
-    cancelIdleCallback(idle);
+    stopWaiting();
     if (!slot) return;
     clearTimeout(slot.expiry);
     slot.controller.abort();
@@ -25,25 +30,27 @@
   }
 
   function schedule() {
-    clearTimeout(delay);
-    cancelIdleCallback(idle);
     if (slot && performance.now() >= slot.until) discard();
-    if (!enabled || started || document.hidden || navigator.connection?.saveData || slot) return;
-    // Ignore quick visits. Never poll while a tab is sitting open.
-    delay = setTimeout(() => {
-      idle = requestIdleCallback(() => {
-        if (started || document.hidden || !enabled || slot || !chrome.runtime?.id) return;
+    if (!enabled || started || waiting || suspended || document.hidden ||
+        navigator.connection?.saveData || slot || !chrome.runtime?.id) return;
+    // Start observing at DOM ready. The scanner waits for stable course cards
+    // before sending any requests, independently of images or idle callbacks.
+    const attempt = new AbortController();
+    waiting = attempt;
+    scanMoodlePageInTab(origin, null, null, { preload: true, signal: attempt.signal })
+      .catch(() => {}).finally(() => {
+        if (waiting !== attempt) return;
+        waiting = null;
         started = true;
-        scanMoodlePageInTab(origin, null, null, { preload: true }).catch(() => {});
       });
-    }, 350);
   }
 
   async function run(key, scanId, options, start) {
     const auto = options.preload;
     // The preference gates speculative reads only. Explicit scans still
     // need an abortable, document-local slot for joins and partial retries.
-    if (auto && (!enabled || document.hidden || navigator.connection?.saveData)) return null;
+    if (auto && (!enabled || suspended || options.signal?.aborted || document.hidden ||
+        navigator.connection?.saveData || !chrome.runtime?.id)) return null;
     let reuse;
     if (slot && slot.key === key && !options.refresh && performance.now() < slot.until) {
       if (slot.partial) reuse = slot.partial;
@@ -57,6 +64,20 @@
     if (auto && slot) return null;
     discard();
     const job = { key, scanId, auto, reuse, controller: new AbortController(), until: Infinity };
+    if (auto && origin !== 'https://elearning.utm.my') {
+      // Registration prevents future injection after revocation. Recheck
+      // before each queued read as well, including the overview fallback.
+      job.authorize = async () => {
+        let granted = false;
+        try {
+          granted = await chrome.runtime.sendMessage({ type: 'ALLOW_COURSE_PRELOAD' }) === true;
+        } catch { /* The extension may have been reloaded. */ }
+        if (slot !== job) return false;
+        if (granted && (!job.auto || (enabled && !document.hidden && !navigator.connection?.saveData))) return true;
+        discard();
+        return false;
+      };
+    }
     slot = job;
     started = true;
     job.promise = start(job);
@@ -86,22 +107,23 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) schedule();
     else if (slot?.auto && slot.until === Infinity) discard();
+    else stopWaiting();
   });
-  window.addEventListener('pagehide', discard);
-  window.addEventListener('pageshow', schedule);
+  window.addEventListener('pagehide', () => { suspended = true; discard(); });
+  window.addEventListener('pageshow', () => { suspended = false; schedule(); });
   function configure(value) {
     enabled = value !== false;
     if (enabled) schedule();
   }
   chrome.storage.local.onChanged.addListener(changes => {
-    if (!changes.preloadCourses) return;
-    configure(changes.preloadCourses.newValue);
+    if (!changes[preference]) return;
+    configure(changes[preference].newValue);
     // Opt-out clears the previous snapshot and cancels speculative work.
     // Let an in-flight popup request finish, including a joined preload.
     if (!enabled && (!slot || slot.auto || slot.until !== Infinity)) discard();
   });
-  chrome.storage.local.get({ preloadCourses: true }).then(prefs => {
+  chrome.storage.local.get({ [preference]: true }).then(prefs => {
     // An explicit scan or a newer setting change may have arrived first.
-    if (enabled === undefined) configure(prefs.preloadCourses);
+    if (enabled === undefined) configure(prefs[preference]);
   }).catch(() => {});
 })();

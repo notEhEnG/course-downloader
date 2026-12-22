@@ -10,26 +10,31 @@ const origin = 'https://elearning.utm.my';
 
 const preloadSource = readFileSync(join(__dirname, '../popup/preload.js'), 'utf8');
 
-async function preloadTab({ privateTab = false, enabled = true, saveData = false } = {}) {
+async function preloadTab({ privateTab = false, enabled = true, saveData = false,
+  portal = origin, authorize = async () => false } = {}) {
   const events = {}, timers = new Map(), calls = [];
   const window = { addEventListener(name, fn) { events[name] = fn; } };
   window.top = window;
   let now = 0;
   const env = {
-    location: new URL(origin + '/26271/my/courses.php'), window,
+    location: new URL(portal + '/26271/my/courses.php'), window,
+    coursePreloadKey: runInNewContext(source + '\ncoursePreloadKey', { URL }),
     document: { hidden: false, addEventListener: window.addEventListener },
     performance: { now: () => now }, Date: { now: () => 10000 + now }, navigator: { connection: { saveData } },
-    requestIdleCallback(fn) { fn(); }, cancelIdleCallback() {},
     AbortController, chrome: {
-      extension: { inIncognitoContext: privateTab }, runtime: { id: 'test' },
+      extension: { inIncognitoContext: privateTab }, runtime: { id: 'test', sendMessage: authorize },
       storage: { local: {
-        async get() { return { preloadCourses: enabled }; },
+        async get(defaults) { return { [Object.keys(defaults)[0]]: enabled }; },
         onChanged: { addListener(fn) { events.setting = fn; } }
       } }
     },
     setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
-    async scanMoodlePageInTab(...args) { calls.push(args); }
+    async scanMoodlePageInTab(...args) {
+      calls.push(args);
+      // Model pending observation until cancellation or a manual takeover.
+      await new Promise(resolve => args[3].signal.addEventListener('abort', resolve, { once: true }));
+    }
   };
   runInNewContext(preloadSource, env);
   await new Promise(resolve => setImmediate(resolve));
@@ -47,21 +52,63 @@ test('preload skips private windows, data saver, opt-out, hidden and short visit
     assert.equal(tab.calls.length, 0);
   }
   const tab = await preloadTab();
+  assert.equal(tab.calls.length, 1, 'observe at DOM ready, without waiting for an idle callback');
+  const first = tab.calls[0][3];
   tab.advance(150);
   tab.document.hidden = true;
   tab.events.visibilitychange();
   tab.advance(1000);
-  assert.equal(tab.calls.length, 0);
+  assert.ok(first.signal.aborted, 'a short visit stops observation before any fetch');
   tab.document.hidden = false;
   tab.events.visibilitychange();
   tab.advance(500);
   tab.advance(120000);
-  assert.equal(tab.calls.length, 1);
-  assert.equal(tab.calls[0][3].preload, true);
+  assert.equal(tab.calls.length, 2);
+  assert.equal(tab.calls[1][3].preload, true);
   tab.events.visibilitychange();
   tab.events.pageshow({ persisted: true });
   tab.advance(600000);
-  assert.equal(tab.calls.length, 1, 'no automatic rescans after cache expiry or tab switches');
+  assert.equal(tab.calls.length, 2, 'no automatic rescans after cache expiry or tab switches');
+});
+
+test('pagehide, opt-out and an early click cancel pending card observation', async () => {
+  for (const event of ['pagehide', 'off', 'click']) {
+    const tab = await preloadTab();
+    const options = tab.calls[0][3];
+    if (event === 'pagehide') tab.events.pagehide();
+    if (event === 'off') tab.events.setting({ preloadCourses: { newValue: false } });
+    if (event === 'click') await tab.cache.run('A', 'popup', {}, async () => ({ courses: [] }));
+    assert.ok(options.signal.aborted, event);
+    assert.equal(await tab.cache.run('A', null, options, assert.fail), null);
+    tab.events.visibilitychange();
+    assert.equal(tab.calls.length, 1);
+  }
+});
+
+test('optional preload rechecks access, honors its own switch and fails closed on disconnection', async () => {
+  const portal = 'https://ebwise.mmu.edu.my';
+  const key = 'preloadCourses:ebwise.mmu.edu.my';
+  const tab = await preloadTab({ portal, enabled: false });
+  tab.events.setting({ preloadCourses: { newValue: true } });
+  assert.equal(tab.calls.length, 0);
+  tab.events.setting({ [key]: { newValue: true } });
+  assert.equal(tab.calls.length, 1);
+  tab.events.setting({ [key]: { newValue: false } });
+  assert.ok(tab.calls[0][3].signal.aborted);
+  for (const revoked of [async () => false, async () => { throw new Error(); }]) {
+    let count = 0;
+    const page = await preloadTab({ portal, authorize: async message => {
+      assert.equal(message.type, 'ALLOW_COURSE_PRELOAD');
+      return ++count === 1 ? true : revoked();
+    } });
+    const data = await page.cache.run('A', null, { preload: true }, async job => {
+      assert.ok(await job.authorize());
+      assert.ok(!await job.authorize());
+      assert.ok(job.controller.signal.aborted);
+      return { courses: [] };
+    });
+    assert.equal(data, null);
+  }
 });
 
 test('dashboard memory expires and invalidates on failure, roster changes, refresh, pagehide and opt-out', async () => {
@@ -527,6 +574,58 @@ function recoveryPage(count, respond) {
   return { calls, env, get peak() { return peak; }, advance(ms) { now += ms; },
     open: (refresh = false) => scan(origin, null, 'popup', { manualCache: true, refresh }) };
 }
+
+test('preload waits for a stable roster and skips unstable, cancelled or oversized lists', async () => {
+  for (const mode of ['ready', 'timeout', 'aborted', 'oversized', 'login']) {
+    const page = recoveryPage(mode === 'oversized' ? 13 : 2, () => ({}));
+    const tab = await preloadTab();
+    const controller = new AbortController();
+    const timers = new Map();
+    let change, disconnected = false, busy = true, login = false;
+    Object.assign(page.env, {
+      courseDashboard: tab.cache,
+      MutationObserver: class {
+        constructor(callback) { change = callback; }
+        observe() {}
+        disconnect() { disconnected = true; }
+      },
+      setTimeout(fn, delay) { timers.set(delay, fn); return delay; },
+      clearTimeout(delay) { timers.delete(delay); }
+    });
+    const { document } = page.env;
+    document.closest = () => busy;
+    document.querySelector = selector => login && selector.includes('page-login-index') ? {} : null;
+    document.addEventListener = document.removeEventListener = () => {};
+    const scan = runInNewContext(source + '\nscanMoodlePageInTab', page.env);
+    const pending = scan(origin, null, null, { preload: true, signal: controller.signal });
+    assert.deepEqual([...timers.keys()], [15000]);
+    busy = false;
+    change();
+    const settle = timers.get(200);
+    change();
+    assert.equal(timers.get(200), settle, 'unrelated mutations leave the quiet interval intact');
+    busy = true;
+    change();
+    assert.ok(!timers.has(200));
+    assert.deepEqual(page.calls, []);
+    if (mode === 'timeout') timers.get(15000)();
+    else if (mode === 'aborted') controller.abort();
+    else {
+      busy = false;
+      change();
+      login = mode === 'login';
+      timers.get(200)();
+    }
+    await pending;
+    assert.equal(timers.size, 0);
+    assert.ok(disconnected);
+    assert.deepEqual(page.calls, mode === 'ready' ? [2, 3] : []);
+    if (mode === 'ready') {
+      assert.ok((await page.open()).cached);
+      assert.deepEqual(page.calls, [2, 3]);
+    }
+  }
+});
 
 test('UTM with preload off reuses successful pages until the original deadline and aborts on pagehide', async () => {
   const tab = await preloadTab({ enabled: false });

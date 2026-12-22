@@ -85,6 +85,18 @@ async function run() {
     await popup.goto('chrome-extension://' + id + '/popup/popup.html');
     await popup.getByText('Open a Kolektif lesson', { exact: true }).waitFor();
     await tab.goto(lesson);
+    await tab.bringToFront();
+    // Simulate the granted content script in this fixture. Menu visibility
+    // is always evaluated again, even if the candidate list is still fresh.
+    await tab.evaluate(() => {
+      window.chrome.runtime = { id: 'fixture' };
+      window.chrome.extension = { inIncognitoContext: false };
+    });
+    await tab.addScriptTag({ path: join(extension, 'popup/learnworlds.js') });
+    assert.equal(await tab.evaluate(() => typeof window.lessonCandidates), 'function');
+    assert.equal(await tab.evaluate(() => scanLearnWorldsPage(location.origin).items.length), 0);
+    assert.equal(await tab.evaluate(() => typeof window.lessonCandidates), 'undefined');
+    await tab.evaluate(() => scanLearnWorldsPage(location.origin, false, true));
     const rescan = async () => {
       await popup.locator('#refresh').click();
       await popup.locator('#refresh:enabled').waitFor();
@@ -99,6 +111,7 @@ async function run() {
       control.onclick = () => { window.clicked = true; };
       el.before(control);
     });
+    assert.equal(await tab.evaluate(() => typeof window.lessonCandidates), 'undefined');
     await rescan();
     await popup.getByText('Download in Kolektif', { exact: true }).waitFor();
     await tab.emulateMedia({ reducedMotion: 'reduce' });

@@ -1,5 +1,10 @@
 'use strict';
 
+// Keep the existing UTM preference and isolate every other portal's switch.
+function coursePreloadKey(origin) {
+  return origin === 'https://elearning.utm.my' ? 'preloadCourses' : 'preloadCourses:' + new URL(origin).hostname;
+}
+
 // Called only after an explicit file check. Chrome isolates these hints
 // from the page and from other tabs. Never write them to browser storage.
 function rememberCheckedType(page, courseKey, id, revision, format) {
@@ -161,6 +166,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       if (location.href !== current.href || job.controller?.signal.aborted || job.paused) break;
       try {
         const url = new URL(current.origin + root + suffix);
+        if (job.authorize && (!await job.authorize() || job.paused || location.href !== current.href)) break;
         const response = await fetch(url, { ...requestOptions(job, 5000), redirect: 'manual' });
         if (response.type === 'opaqueredirect') continue;
         if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) job.paused = 'busy';
@@ -183,7 +189,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     return [];
   }
 
-  // Optional portals and single-course indexes are read only on demand.
+  // Single-course indexes and dashboards without an installed preload script.
   // One isolated entry per document. No storage, cross-tab reuse or polling.
   async function manualRead(key, read, incomplete) {
     const job = { scanId };
@@ -493,37 +499,59 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       !link.closest('nav, [hidden], [aria-hidden="true"].dropdown-menu, .d-none'));
   }
   const initial = overviewScope();
-  if (options.preload && document.hidden) return null;
-  if (initial && !courseLinks(initial).length && !emptyOverview(initial) && typeof MutationObserver !== 'undefined') {
+  const signal = options.signal;
+  if (options.preload && (document.hidden || signal?.aborted)) return null;
+  // At document_end even a nonempty overview may still be filling in. Give
+  // the visible roster one quiet interval, without waiting for window.load.
+  function loading(scope, links) {
+    return scope?.closest?.('[aria-busy="true"]') || links.some(link => link.closest('[aria-busy="true"]'));
+  }
+  const initialLinks = courseLinks(initial);
+  if (initial && (options.preload || !initialLinks.length || loading(initial, initialLinks)) &&
+      !emptyOverview(initial) && typeof MutationObserver !== 'undefined') {
     if (scanId) chrome.runtime.sendMessage({ type: 'COURSE_PROGRESS', scanId }).catch(() => {});
-    await new Promise(resolve => {
+    const ready = await new Promise(resolve => {
       let settle;
-      function onVisibility() { if (document.hidden) finish(); }
       let previousLinks = [];
-      function finish() {
+      function cancel() { finish(false); }
+      function onVisibility() { if (document.hidden) cancel(); }
+      function finish(ok) {
         observer.disconnect();
+        signal?.removeEventListener('abort', cancel);
         if (options.preload) document.removeEventListener('visibilitychange', onVisibility);
         clearTimeout(limit);
         clearTimeout(settle);
-        resolve();
+        resolve(ok);
       }
-      const observer = new MutationObserver(() => {
-        // Page animations must not keep restarting the wait for course cards.
-        const scope = overviewScope();
-        const hrefs = courseLinks(scope).map(link => link.href);
-        if (!hrefs.length && emptyOverview(scope)) return finish();
+      function check(scope, links) {
+        if (!links.length && emptyOverview(scope)) return finish(true);
+        // Animations do not restart the wait. A busy list may still show
+        // the old courses, so it cannot satisfy the stability check.
+        const hrefs = loading(scope, links) ? [] : links.map(link => link.href);
         if (hrefs.length === previousLinks.length && hrefs.every((href, i) => href === previousLinks[i])) return;
         previousLinks = hrefs;
         clearTimeout(settle);
-        if (!hrefs.length) return;
-        settle = setTimeout(finish, 250);
+        if (hrefs.length) settle = setTimeout(() => finish(true), options.preload ? 200 : 250);
+      }
+      const observer = new MutationObserver(() => {
+        const scope = overviewScope();
+        check(scope, courseLinks(scope));
       });
-      const limit = setTimeout(finish, 5000);
+      // Slow dashboards can keep preparing in the background. Never start
+      // speculative reads of a still-changing list when the deadline expires.
+      const limit = setTimeout(() => finish(!options.preload), options.preload ? 15000 : 5000);
+      signal?.addEventListener('abort', cancel, { once: true });
       if (options.preload) document.addEventListener('visibilitychange', onVisibility);
       observer.observe(document.documentElement, {
         childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'href', 'aria-busy']
       });
+      if (options.preload) check(initial, initialLinks);
     });
+    if (!ready || signal?.aborted) return null;
+    if (isLogin(document)) {
+      globalThis.courseDashboard?.discard();
+      return { login: true };
+    }
   }
   if (location.href !== current.href || (options.preload && document.hidden)) return null;
   const myCourses = document.querySelector('a[href*="/my/courses.php"]');
@@ -603,6 +631,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       if (job.paused) return job.paused;
       let html;
       try {
+        if (job.authorize && (!await job.authorize() || job.paused || !active())) return job.paused || 'cancelled';
         const response = await fetch(url, requestOptions(job, timeout));
         if (response.status === 401) return (job.paused = 'login');
         if (response.status === 403) return 'access';
