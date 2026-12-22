@@ -29,10 +29,10 @@
 
 **[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.13.0/course-downloader-1.13.0.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
 
-<table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Turn on the switch at the top right of the Extensions page.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
-<td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Find it at the top left of the Extensions page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
-<tr><td width="50%" valign="top"><strong>3. Select the extracted folder</strong><br>Choose the folder containing <code>manifest.json</code>. Your version number may differ from the example.<br><img src="docs/images/chrome-select-folder.png" width="380" alt="Choose the extracted folder and click Select Folder"></td>
-<td width="50%" valign="top"><strong>4. Pin to the toolbar</strong><br>Click Chrome’s puzzle piece, then the pin beside <strong>Course Downloader for Moodle</strong>.<br><img src="docs/images/chrome-pin-extension.png" width="380" alt="Pin icon beside Course Downloader"></td></tr></table>
+<table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
+<td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
+<tr><td width="50%" valign="top"><strong>3. Select the extracted folder</strong><br>Find <code>manifest.json</code> inside. The folder name varies by version.<br><img src="docs/images/chrome-select-folder.png" width="380" alt="Choose the extracted folder and click Select Folder"></td>
+<td width="50%" valign="top"><strong>4. Pin to the toolbar</strong><br>Click the puzzle piece, then the pin beside <strong>Course Downloader for Moodle</strong>.<br><img src="docs/images/chrome-pin-extension.png" width="380" alt="Pin icon beside Course Downloader"></td></tr></table>
 
 <details><summary><strong>Updating an existing install</strong></summary>
 
@@ -89,15 +89,15 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 
 ## Universities
 
-Simulations use fictional courses. Live checks and community reports cover only the results shown.
+Tests use fictional courses. The last column lists live checks and community reports.
 
-| Portal | Simulation | Live check or report |
+| Portal | Test | Live check or report |
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Folder + batch | Dashboard scan · PDF saved on v1.2.0 |
-| [MMU eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | Downloads reported by an MMU user |
+| [MMU eBwise](https://ebwise.mmu.edu.my/) | Folder + batch | User report · files saved |
 | [UM SPeCTRUM](https://spectrum.um.edu.my/) | Folder | Moodle homepage verified |
 | [MAHSA e-Learning](https://newelearn.mahsa.edu.my/moodle/) | Folder + PDF link | Public PDF headers only |
-| [MAHSA / UKM Kolektif](https://kolektif.org/) | Attachments, preview + ZIP | Public pages only |
+| [MAHSA / UKM Kolektif](https://kolektif.org/) | Files, PDF preview + ZIP | Public pages only |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Folder | Public homepage |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Folder | Public pages on this host only |
 | [UKM UKMFolio](https://ukmfoliov2.ukm.my/) | Folder | Public homepage |
