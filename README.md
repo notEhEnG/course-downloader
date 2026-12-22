@@ -3,7 +3,7 @@
 <p align="center">Check Moodle deadlines, save course files in one ZIP and download supported Kolektif attachments.</p>
 
 <p align="center">
-  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.11.0/course-downloader-1.11.0.zip"><strong>⬇️ Download v1.11.0</strong></a>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.12.0/course-downloader-1.12.0.zip"><strong>⬇️ Download v1.12.0</strong></a>
   &nbsp; · &nbsp; <a href="#features">Features</a>
   &nbsp; · &nbsp; <a href="#install">Install</a>
   &nbsp; · &nbsp; <a href="LEARNWORLDS.md">LearnWorlds</a>
@@ -45,13 +45,15 @@ Choose [**Course files**](docs/images/my-courses.png) during a scan to open the 
 
 **UTM only** — **Preload courses** is on by default. It can scan once per My courses page load. Returning to the tab won’t trigger another automatic scan. UTM may log these visits. Turn it off at the bottom of **Assignments** or in **Edit → Preload UTM My courses**.
 
-**Cached** shows when Moodle was last checked. Enabled Moodle sites can reuse dashboard results and course assignment lists in the same tab for up to five minutes. After submitting work, click **Refresh** to check immediately.
+**Partial results?** Expand the notice to see which courses failed and why. **Retry** reuses available results while they’re fresh and checks missing courses or assignment lists. **Oldest check** shows the time of the earliest reused results. **Refresh** starts a full scan.
+
+**Cached** shows when Moodle was last checked. Turning off preloading still lets you reuse manual scans. Enabled Moodle sites can reuse dashboard results and course assignment lists in the same tab for up to five minutes. After submitting work, click **Refresh** to check immediately.
 
 Preloading skips private windows, data saver and pages with more than 12 courses. You can still scan those pages manually. [Privacy details](PRIVACY.md)
 
 ## Install
 
-[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.11.0/course-downloader-1.11.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
+[**Download the ZIP**](https://github.com/notEhEnG/course-downloader/releases/download/v1.12.0/course-downloader-1.12.0.zip) and extract it to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**.
 
 **Already installed?** Finish any downloads, copy the extracted files into your existing extension folder, then click **Reload** on the extension card in your browser’s extension manager. Refresh any open **My courses** tab once.
 
@@ -89,7 +91,7 @@ Open your browser’s extensions page, then follow the same steps. In Edge, look
 
 </details>
 
-v1.11.0 was tested in Chrome on Windows with fictional courses. Edge was checked on earlier versions. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
+v1.12.0 was tested in Chrome on Windows with fictional courses. Edge was checked on earlier versions. Other browsers listed above are unverified. Firefox, Safari and mobile are unsupported.
 
 ## LearnWorlds on Kolektif
 
@@ -114,7 +116,7 @@ v1.11.0 was tested in Chrome on Windows with fictional courses. Edge was checked
 
 ### Choosing and saving files
 
-**Shift-click** a second checkbox to select or clear a range of visible files. Press **/** or **Ctrl+F** to search and **Esc** to clear the query.
+**Shift-click** a second checkbox to select or clear a range of visible files. Press **/** or **Ctrl+F** to search and **Esc** to clear the query. Combine words in any order, such as `week 3 ppt` under **All files**. On **My courses**, you can also include the course code or folder name.
 
 **New & updated** counts changes within the current filter. In **My courses → Course files**, select **All files** to see the formats in each collapsed course.
 
@@ -155,7 +157,7 @@ UTM is enabled by default. Other portals require permission. **Simulations use s
 <details>
 <summary><strong>Chrome still shows “Temporary ZIP cleanup” after an update</strong></summary>
 
-Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.11.0 points to line 26.
+Chrome can keep an old error while showing the new code. After upgrading from v1.5.1 to v1.5.2, `background/archive.js:19` points to the old report. A new cleanup error in v1.5.2 through v1.12.0 points to line 26.
 
 1. Open `chrome://extensions` → **Course Downloader** → **Errors**. Click the trash icon beside **Temporary ZIP cleanup NoModificationAllowedError**. This clears only that report.
 2. Download two small files as one ZIP. Wait for the download to finish, then open the ZIP and check both files.
@@ -167,7 +169,7 @@ Chrome can keep an old error while showing the new code. After upgrading from v1
 <summary><strong>Install, update or fix a scan</strong></summary>
 
 - **Missing manifest?** Extract the ZIP and select the inner folder containing `manifest.json`.
-- **Still seeing the old popup?** Check for version 1.11.0 in your extension manager and follow the [update steps](#install). Refresh the Moodle tab afterward.
+- **Still seeing the old popup?** Check for version 1.12.0 in your extension manager and follow the [update steps](#install). Refresh the Moodle tab afterward.
 - **Missing files?** Choose **All files** and clear the search. Check site access, use **Scan folders** on the course page or open a separately loaded section.
 - **Download failed?** Sign in again, refresh the course and choose **Retry failed**.
 - **Removing the extension?** Choose **Remove** in the extension manager. Your downloaded files stay on your device.

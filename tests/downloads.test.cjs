@@ -377,6 +377,93 @@ test('scans bound discovery records to 1000 and prioritize new observations', as
   assert.deepEqual((await w.send('MATCH_HISTORY', { items: items.slice(999), track: true })).newIds, [999]);
 });
 
+test('history hashes each normalized revision once per scan or save batch', async () => {
+  const w = worker();
+  const history = vm.runInContext('DownloadHistory', w.env);
+  const digests = [];
+  w.env.crypto = { subtle: { digest(algorithm, data) {
+    digests.push(new TextDecoder().decode(data));
+    return webcrypto.subtle.digest(algorithm, data);
+  } } };
+  const items = Array.from({ length: 80 }, (_, id) => ({
+    id, url: origin + '/mod/resource/view.php?id=' + id, downloadId: 78,
+    revision: id % 2 ? 12345 : ' 12345 '
+  }));
+  await w.send('MATCH_HISTORY', { items, track: true });
+  assert.equal(digests.filter(value => value === '12345').length, 1);
+  await history.recordBatch({}, items);
+  assert.equal(digests.filter(value => value === '12345').length, 2);
+  assert.equal(w.local.downloadHistory.seen.length, 0);
+  assert.equal(w.local.downloadHistory.entries.length, items.length);
+  assert.doesNotMatch(JSON.stringify(w.local), /"12345"|https:/);
+});
+
+test('scans and saves visit unrelated history keys only a bounded number of times', async () => {
+  const w = worker();
+  const history = vm.runInContext('DownloadHistory', w.env);
+  const items = Array.from({ length: 40 }, (_, id) => ({
+    id, url: origin + '/mod/resource/view.php?id=' + id, downloadId: 55
+  }));
+  const unrelated = Array.from({ length: 100 }, (_, id) => ({
+    key: 'other-' + id, status: 'saved', time: 100 * day, downloadId: id
+  }));
+  w.local.downloadHistory = { days: 7, entries: unrelated, seen: structuredClone(unrelated) };
+  const { get } = w.chrome.storage.local;
+  let visits = 0;
+  w.chrome.storage.local.get = async key => {
+    const data = await get(key);
+    for (const record of [...data[key].entries, ...data[key].seen]) {
+      const value = record.key;
+      Object.defineProperty(record, 'key', { get() { visits++; return value; } });
+    }
+    return data;
+  };
+  await history.matches(items, false);
+  assert.ok(visits <= unrelated.length * 8, 'scan should index unrelated records once');
+  assert.deepEqual(w.lookups, []);
+  visits = 0;
+  await history.recordBatch({}, items);
+  assert.ok(visits <= unrelated.length * 12, 'saving should not rescan all entries per item');
+  assert.equal(w.local.downloadHistory.entries.length, unrelated.length + items.length);
+});
+
+test('a baseline evicted earlier in the same batch cannot supply a stale revision', async () => {
+  const w = worker();
+  const history = vm.runInContext('DownloadHistory', w.env);
+  await history.recordBatch({}, [{ ...item, revision: 'first', downloadId: 1 }]);
+  const entries = w.local.downloadHistory.entries;
+  entries.unshift(...Array.from({ length: 999 }, () => ({ time: 100 * day, status: 'failed' })));
+  await history.recordBatch({}, [{ ...item, url: pdf, downloadId: 2 }, { ...item, downloadId: 3 }]);
+  const saved = w.local.downloadHistory.entries;
+  assert.equal(saved.length, 1000);
+  assert.equal(saved[0].revision, null);
+  assert.deepEqual(saved.slice(0, 2).map(entry => entry.downloadId), [3, 2]);
+});
+
+test('indexed verification falls back by key, respects revision changes and checks Chrome afresh', async () => {
+  const w = worker();
+  const history = vm.runInContext('DownloadHistory', w.env);
+  const first = { ...item, revision: 'one', downloadId: 41, filename: 'old.mp4' };
+  const second = { ...first, downloadId: 42, filename: 'new.pdf' };
+  const unrelated = { ...first, url: pdf, downloadId: 43 };
+  const record = id => ({ id, exists: true, state: 'complete' });
+  await history.recordBatch({}, [first, second, unrelated]);
+  w.records.set(41, record(41));
+  const scan = () => w.send('MATCH_HISTORY', { items: [first], track: false });
+  assert.deepEqual((await scan()).mp4Ids, [first.id]);
+  assert.deepEqual(w.lookups, [42, 41]);
+  w.records.set(42, record(42));
+  assert.deepEqual((await scan()).downloadIds, [42]);
+  assert.deepEqual(w.lookups, [42, 41, 42]);
+
+  await history.recordBatch({}, [{ ...second, revision: 'two' }, { ...second, revision: null }]);
+  const { entries } = w.local.downloadHistory;
+  assert.deepEqual(entries.map(e => e.downloadId), [42, 43, 41]);
+  assert.equal(entries[2].key, null);
+  assert.deepEqual((await scan()).updatedIds, [first.id]);
+  assert.deepEqual(w.lookups, [42, 41, 42]);
+});
+
 test('archive outcomes share one write and one targeted Chrome lookup per scan without losing siblings', async () => {
   const w = worker();
   const history = vm.runInContext('DownloadHistory', w.env);

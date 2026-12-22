@@ -9,7 +9,7 @@
 
   const lifetime = 5 * 60_000;
   const incompleteLifetime = 30_000;
-  let enabled = false;
+  let enabled;
   let slot;
   let delay;
   let idle;
@@ -41,34 +41,37 @@
 
   async function run(key, scanId, options, start) {
     const auto = options.preload;
-    if (!enabled || (auto && (document.hidden || navigator.connection?.saveData))) {
-      if (auto) return null;
-      const data = await start({ scanId });
-      return data && { ...data, checkedAt: Date.now() };
-    }
+    // The preference gates speculative reads only. Explicit scans still
+    // need an abortable, document-local slot for joins and partial retries.
+    if (auto && (!enabled || document.hidden || navigator.connection?.saveData)) return null;
+    let reuse;
     if (slot && slot.key === key && !options.refresh && performance.now() < slot.until) {
-      if (slot.until !== Infinity) return { ...await slot.promise, cached: true };
-      if (scanId) slot.join?.(scanId);
-      return slot.promise;
+      if (slot.partial) reuse = slot.partial;
+      else {
+        if (slot.until !== Infinity) return { ...await slot.promise, cached: true };
+        if (!auto) slot.auto = false;
+        if (scanId) slot.join?.(scanId);
+        return slot.promise;
+      }
     }
     if (auto && slot) return null;
     discard();
-    const job = { key, scanId, controller: new AbortController(), until: Infinity };
+    const job = { key, scanId, auto, reuse, controller: new AbortController(), until: Infinity };
     slot = job;
     started = true;
     job.promise = start(job);
     try {
       const data = await job.promise;
       if (slot !== job) return null;
-      if (data) data.checkedAt = Date.now();
-      // Retry network, permission and sign-in failures on the next open.
-      if (!data || job.statusFailed || data.courses.some(c => c.unavailable)) {
+      if (data) data.checkedAt ??= Date.now();
+      job.join = null;
+      slot.partial = job.partial;
+      if (!data || (!slot.partial && (job.statusFailed || data.courses.some(c => c.unavailable)))) {
         slot = null;
       } else {
         // Moodle may omit a submission row even on a valid index page.
-        const incomplete = data.courses.some(c => c.assignments.some(a => !a.status));
-        const ttl = incomplete ? incompleteLifetime : lifetime;
-        job.join = null;
+        const incomplete = data.courses.some(c => c.assignments?.some(a => !a.status));
+        const ttl = job.reuseTTL ?? (incomplete ? incompleteLifetime : lifetime);
         job.until = performance.now() + ttl;
         job.expiry = setTimeout(discard, ttl);
       }
@@ -82,17 +85,23 @@
   globalThis.courseDashboard = { run, discard };
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) schedule();
-    else if (slot && !slot.scanId && slot.until === Infinity) discard();
+    else if (slot?.auto && slot.until === Infinity) discard();
   });
   window.addEventListener('pagehide', discard);
   window.addEventListener('pageshow', schedule);
   function configure(value) {
     enabled = value !== false;
     if (enabled) schedule();
-    else discard();
   }
   chrome.storage.local.onChanged.addListener(changes => {
-    if (changes.preloadCourses) configure(changes.preloadCourses.newValue);
+    if (!changes.preloadCourses) return;
+    configure(changes.preloadCourses.newValue);
+    // Opt-out clears the previous snapshot and cancels speculative work.
+    // Let an in-flight popup request finish, including a joined preload.
+    if (!enabled && (!slot || slot.auto || slot.until !== Infinity)) discard();
   });
-  chrome.storage.local.get({ preloadCourses: true }).then(prefs => configure(prefs.preloadCourses)).catch(() => {});
+  chrome.storage.local.get({ preloadCourses: true }).then(prefs => {
+    // An explicit scan or a newer setting change may have arrived first.
+    if (enabled === undefined) configure(prefs.preloadCourses);
+  }).catch(() => {});
 })();

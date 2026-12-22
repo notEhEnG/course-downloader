@@ -10,6 +10,7 @@ function controls() {
   const nodes = new Map();
   const timers = new Map();
   const env = {
+    TextEncoder, crypto: require('node:crypto').webcrypto,
     CourseFolder: {}, assignmentPanel: () => ({}), PortalPicker: { mount() {} },
     document: {
       addEventListener() {},
@@ -26,8 +27,9 @@ function controls() {
   const src = readFileSync(join(__dirname, '../popup/popup.js'), 'utf8');
   return runInNewContext(src.slice(0, src.lastIndexOf("command({ type: 'GET_JOB_STATE'")) +
     '\nlet renders = 0; renderList = () => { cancelSearch(); renders++; }; setupTypes = () => {};' +
-    '\n({ folderFilter, folderHint, activeFileLabel, search, list, applyResolvedType, get renders() {return renders;},' +
-    ' setFiles(items, hidden) { course = { items }; filesUnseen = hidden; }, timers })', { ...env, timers });
+    '\n({ folderFilter, folderHint, activeFileLabel, search, list, applyResolvedType, bytesOnly, indexFile, matchesTerms,' +
+    ' scanPreferences, chrome, get renders() {return renders;},' +
+    ' setFiles(items, hidden, courseName) { course = { items, courseName }; filesUnseen = hidden; }, timers })', { ...env, timers });
 }
 
 test('folder filter uses only appended files and keeps a matching choice', () => {
@@ -69,6 +71,76 @@ test('type resolution updates the data but does not render unseen dashboard file
     assert.equal(item.isPdf, true);
     assert.equal(ui.renders, hidden ? 0 : 1);
   }
+});
+
+test('file search uses indexed fields, excludes URLs and reindexes a resolved format', () => {
+  const ui = controls();
+  let reads = 0;
+  const file = { id: 'one', courseName: 'SKEM', section: 'Week 3', fileType: 'FILE',
+    get title() { reads++; return 'Lab notes'; }, filename: 'intro', url: 'https://example.org/private' };
+  ui.setFiles([file], true);
+  ui.indexFile(file);
+  assert.ok(ui.matchesTerms(file, ['lab', 'skem', 'week', '3', 'intro']));
+  assert.ok(!ui.matchesTerms(file, ['lab', 'private']));
+  assert.ok(!ui.matchesTerms(file, ['ppt']));
+  assert.equal(reads, 1);
+  ui.applyResolvedType(new Set(['one']), 'PPTX');
+  assert.ok(ui.matchesTerms(file, ['week', '3', 'ppt']));
+  assert.ok(!ui.matchesTerms(file, ['file']));
+  assert.equal(reads, 2);
+});
+
+test('single-course search ignores the page title but dashboard search includes each course', () => {
+  const ui = controls();
+  const file = { title: 'Syllabus', filename: 'intro.pdf', section: 'Week 1', fileType: 'PDF' };
+  ui.setFiles([file], false, 'SKEM1001 Circuit Design');
+  ui.indexFile(file);
+  assert.ok(!ui.matchesTerms(file, ['design']));
+  assert.ok(ui.matchesTerms(file, ['week', 'intro']));
+  const overview = { ...file, courseName: 'SKEM1001 Circuit Design', courseFolder: 'Circuits' };
+  ui.indexFile(overview);
+  assert.ok(ui.matchesTerms(overview, ['design', 'intro']));
+});
+
+test('only byte ticks within an unchanged running batch can skip row updates', () => {
+  const { bytesOnly } = controls();
+  const job = { courseKey: 'course', startedAt: 1, status: 'running', items: [
+    { id: 'a', status: 'downloading', bytesReceived: 5 }, { id: 'b', status: 'queued' }
+  ] };
+  const next = structuredClone(job);
+  assert.ok(!bytesOnly(null, next));
+  next.items[0].totalBytes = 30;
+  assert.ok(bytesOnly(job, next));
+  next.items[0].bytesReceived = 20;
+  assert.ok(bytesOnly(job, next));
+  for (const change of [{ courseKey: 'other' }, { startedAt: 2 }, { status: 'done' },
+    { phase: 'saving' }, { items: next.items.slice(1) }]) {
+    assert.ok(!bytesOnly(job, { ...next, ...change }));
+  }
+  for (const change of [{ id: 'c' }, { status: 'resolving' }, { fileType: 'MP4' },
+    { resolvedFilename: 'notes' }, { error: 'failed' }]) {
+    assert.ok(!bytesOnly(job, { ...next, items: [next.items[0], { ...next.items[1], ...change }] }));
+  }
+});
+
+test('a scan reads global settings and all folder keys together with defaults', async () => {
+  const ui = controls();
+  const calls = [];
+  ui.chrome.storage = { local: { async get(keys) {
+    calls.push(keys);
+    return { preloadCourses: false, renameMode: 'smart', [keys.find(k => k.startsWith('folder:v2:'))]: { name: 'Lab' } };
+  } } };
+  const { prefs, folders } = await ui.scanPreferences([{ courseKey: 'a' }, { courseKey: 'b' }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].filter(key => key.startsWith('folder:v2:')).length, 2);
+  assert.deepEqual([...calls[0].filter(key => !key.startsWith('folder:v2:'))].sort(),
+    ['bundle', 'folder:a', 'folder:b', 'preloadCourses', 'renameMode', 'skipSaved']);
+  assert.equal(folders[0].name, 'Lab');
+  assert.equal(folders[1].name, undefined);
+  assert.equal(prefs.preloadCourses, false);
+  assert.equal(prefs.renameMode, 'smart');
+  assert.equal(prefs.bundle, true);
+  assert.equal(prefs.skipSaved, true);
 });
 
 test('active file label is short, whitespace-normalized and safe for Unicode', () => {

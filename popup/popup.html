@@ -55,7 +55,13 @@
     Your file list will open when the scan finishes.
   </div>
   <section id="assignmentBoard" aria-label="Assignments across courses" hidden>
-    <p id="courseWarning" hidden></p>
+    <div id="courseWarning" hidden>
+      <details>
+        <summary></summary>
+        <ul aria-label="Courses with missing results"></ul>
+      </details>
+      <button type="button" id="retryCourses" aria-label="Retry incomplete course scan">Retry</button>
+    </div>
     <div id="courseFilters" role="group" aria-label="Filter assignments by course" hidden></div>
     <div id="boardNote" class="assignment-note">
       <span id="boardTime">Device time · Select an assignment to open Moodle.</span>

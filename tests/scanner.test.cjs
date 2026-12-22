@@ -18,7 +18,7 @@ async function preloadTab({ privateTab = false, enabled = true, saveData = false
   const env = {
     location: new URL(origin + '/26271/my/courses.php'), window,
     document: { hidden: false, addEventListener: window.addEventListener },
-    performance: { now: () => now }, navigator: { connection: { saveData } },
+    performance: { now: () => now }, Date: { now: () => 10000 + now }, navigator: { connection: { saveData } },
     requestIdleCallback(fn) { fn(); }, cancelIdleCallback() {},
     AbortController, chrome: {
       extension: { inIncognitoContext: privateTab }, runtime: { id: 'test' },
@@ -64,7 +64,7 @@ test('preload skips private windows, data saver, opt-out, hidden and short visit
   assert.equal(tab.calls.length, 1, 'no automatic rescans after cache expiry or tab switches');
 });
 
-test('dashboard memory expires and never reuses failed, changed, refreshed or disabled scans', async () => {
+test('dashboard memory expires and invalidates on failure, roster changes, refresh, pagehide and opt-out', async () => {
   const { cache, advance, events } = await preloadTab();
   let reads = 0;
   const scan = (key, options = {}, failed = false) => cache.run(key, 'popup', options, async job => {
@@ -87,7 +87,7 @@ test('dashboard memory expires and never reuses failed, changed, refreshed or di
   assert.equal((await scan('B')).serial, 6);
   events.setting({ preloadCourses: { newValue: false } });
   assert.equal((await scan('B')).serial, 7);
-  assert.equal((await scan('B')).serial, 8);
+  assert.equal((await scan('B')).serial, 7, 'manual scans after opt-out remain reusable');
 });
 
 test('a missing row is cached briefly but an inaccessible course is retried', async () => {
@@ -112,6 +112,30 @@ test('hiding the dashboard cancels speculative work and never serves an aborted 
   tab.document.hidden = true;
   tab.events.visibilitychange();
   assert.equal(await pending, null);
+});
+
+test('opt-out cancels only speculative work while a popup scan is in flight', async () => {
+  for (const mode of ['preload', 'manual', 'join']) {
+    const tab = await preloadTab();
+    let signal, finish;
+    const start = job => new Promise(resolve => {
+      signal = job.controller.signal;
+      finish = () => resolve({ courses: [] });
+    });
+    const pending = mode === 'manual'
+      ? tab.cache.run('A', 'popup', {}, start)
+      : tab.cache.run('A', null, { preload: true }, start);
+    const joined = mode === 'join' && tab.cache.run('A', 'popup', {}, assert.fail);
+    tab.events.setting({ preloadCourses: { newValue: false } });
+    assert.equal(signal.aborted, mode === 'preload');
+    finish();
+    const data = await pending;
+    if (mode === 'preload') assert.equal(data, null);
+    else {
+      if (joined) assert.equal(await joined, data);
+      assert.equal((await tab.cache.run('A', 'popup', {}, assert.fail)).cached, true);
+    }
+  }
 });
 
 test('dashboard routes exclude Moodle modules and support one installation prefix', async () => {
@@ -313,6 +337,49 @@ test('Moodle keeps mixed-case resource URLs intact and strips bidi controls from
   assert.equal((await scan(origin)).items[0].title, 'Lab one');
 });
 
+test('one course link sweep excludes the index and prefers activity icons before fallback images', async () => {
+  let sweeps = 0, checks = 0, fallbacks = 0;
+  const image = src => ({ getAttribute: name => name === 'src' ? src : null });
+  function link(path, indexed = false, icon = null) {
+    return {
+      textContent: 'Lab',
+      getAttribute: name => name === 'href' ? path : null,
+      closest(selector) {
+        if (!selector.includes('#courseindex')) return null;
+        checks++;
+        return indexed && selector.includes('#courseindex-content') ? {} : null;
+      },
+      querySelector: selector => selector.includes('img.activityicon') && selector.includes('img.iconlarge') ? icon : null,
+      querySelectorAll() { fallbacks++; return [image('/f/presentation-24')]; }
+    };
+  }
+  const links = [
+    link('/mod/resource/view.php?id=1', false, image('/f/pdf-24')),
+    link('/mod/resource/view.php?id=2', false, image('/unknown')),
+    link('/mod/assign/view.php?id=3&extra=ignored'), link('/mod/folder/view.php?id=4'),
+    link('/pluginfile.php/5/notes.pdf', true), link('/mod/assign/view.php?id=6', true),
+    link('/mod/folder/view.php?id=7', true)
+  ];
+  const document = {
+    querySelector: () => null,
+    querySelectorAll(selector) {
+      if (!selector.includes('a[href')) return [];
+      sweeps++;
+      return links;
+    }
+  };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location: new URL(origin + '/course/view.php?id=42'), document
+  });
+  const data = await scan(origin);
+  assert.equal(sweeps, 1);
+  assert.equal(checks, links.length);
+  assert.equal(fallbacks, 1);
+  assert.deepEqual(Array.from(data.items, item => item.fileType), ['PDF', 'PPT']);
+  assert.deepEqual(Array.from(data.assignments, item => item.url), [origin + '/mod/assign/view.php?id=3']);
+  assert.equal(data.folderCount, 1);
+});
+
 test('wrapped Moodle time takes precedence over localized text', async () => {
   const time = { dateTime: '2026-11-29T06:30:00+08:00' };
   const label = { textContent: 'Due:', nextSibling: { querySelector: () => time, textContent: 'Esok' } };
@@ -382,7 +449,7 @@ test('a manual dashboard join is fresh and monotonic expiry ignores wall clock c
     URL, location, document: doc, AbortSignal, AbortController,
     chrome: { extension: { inIncognitoContext: false } }, window: { addEventListener() {}, removeEventListener() {} },
     Date: { now: () => wall }, performance: { now: () => now }, setTimeout() {}, clearTimeout() {},
-    async fetch(url) { count++; await waiting; return { url: url.href, ok: true, text: async () => '' }; },
+    async fetch(url) { count++; await waiting; return { url: url.href, ok: true, text: async () => '<main></main>' }; },
     DOMParser: class { parseFromString() { return { querySelector: () => null, querySelectorAll: () => [] }; } }
   });
   const open = () => scan(origin, null, null, { manualCache: true });
@@ -424,4 +491,152 @@ test('file hints respect course, revision, private context and page lifetime', a
   chrome.extension.inIncognitoContext = true;
   save(initial.courseKey, '');
   assert.equal(await type(), 'FILE');
+});
+
+function recoveryPage(count, respond) {
+  const location = new URL(origin + '/26271/my/courses.php');
+  const links = Array.from({ length: count }, (_, index) => ({
+    href: origin + '/26271/course/view.php?id=' + (index + 2), title: 'Course ' + index, closest: () => null
+  }));
+  const calls = [];
+  let now = 0, active = 0, peak = 0;
+  const env = {
+    URL, location, AbortSignal, AbortController,
+    document: { hidden: false, querySelector: () => null, querySelectorAll: () => links },
+    chrome: { extension: { inIncognitoContext: false }, runtime: { async sendMessage() {} } },
+    window: { addEventListener() {}, removeEventListener() {} },
+    performance: { now: () => now }, Date: { now: () => 10000 + now },
+    setTimeout(fn, delay) { if (delay <= 250) { now += delay; fn(); } }, clearTimeout() {},
+    DOMParser: class {
+      parseFromString(body) {
+        return { querySelector: q => body === 'login' && q.includes('#page-login') ? {} : null,
+          querySelectorAll: () => [] };
+      }
+    },
+    async fetch(url, options) {
+      const id = Number(url.searchParams.get('id'));
+      calls.push(id);
+      peak = Math.max(peak, ++active);
+      try {
+        const reply = await respond(id, calls.filter(x => x === id).length, options);
+        return { ok: true, url: url.href, text: async () => '<main></main>', ...reply };
+      } finally { active--; }
+    }
+  };
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', env);
+  return { calls, env, get peak() { return peak; }, advance(ms) { now += ms; },
+    open: (refresh = false) => scan(origin, null, 'popup', { manualCache: true, refresh }) };
+}
+
+test('UTM with preload off reuses successful pages until the original deadline and aborts on pagehide', async () => {
+  const tab = await preloadTab({ enabled: false });
+  let pending;
+  const page = recoveryPage(2, (id, attempt, options) => {
+    if (id === 3 && attempt === 1) return { ok: false, status: 403 };
+    if (id === 2 && attempt === 3) {
+      pending = options.signal;
+      return new Promise(resolve => pending.addEventListener('abort', () => resolve({})));
+    }
+    return {};
+  });
+  page.env.courseDashboard = tab.cache;
+  const advance = ms => { tab.advance(ms); page.advance(ms); };
+  const first = await page.open();
+  assert.equal(first.courses[1].failure, 'access');
+  advance(10_000);
+  const retry = await page.open();
+  assert.equal(retry.reused, 1);
+  assert.equal(retry.checkedAt, first.checkedAt);
+  advance(289_999);
+  assert.equal((await page.open()).cached, true);
+  assert.deepEqual(page.calls, [2, 3, 3]);
+  advance(1);
+  assert.ok(!(await page.open()).cached);
+  assert.deepEqual(page.calls, [2, 3, 3, 2, 3]);
+  const refresh = page.open(true);
+  assert.equal(pending.aborted, false);
+  tab.events.pagehide();
+  assert.equal(pending.aborted, true);
+  assert.equal(await refresh, null);
+  assert.ok(!(await page.open()).cached);
+  assert.deepEqual(tab.calls, [], 'no background reads');
+});
+
+test('private UTM dashboards never install a preloader or reuse a manual scan', async () => {
+  const tab = await preloadTab({ privateTab: true });
+  assert.equal(tab.cache, undefined);
+  const page = recoveryPage(1, () => ({}));
+  page.env.chrome.extension.inIncognitoContext = true;
+  await page.open();
+  await page.open();
+  assert.deepEqual(page.calls, [2, 2]);
+  assert.equal(page.env.courseManualScan, undefined);
+});
+
+test('dashboard retries transient reads only once without increasing concurrency', async () => {
+  const page = recoveryPage(6, async (id, attempt) => {
+    if (id === 2 || attempt > 1 && id !== 7) return {};
+    if (id === 3) throw new TypeError('network');
+    return { ok: false, status: 503 };
+  });
+  const data = await page.open();
+  assert.equal(page.peak, 4);
+  assert.equal(data.courses.filter(c => !c.unavailable).length, 5);
+  assert.equal(data.courses[5].failure, 'server');
+  assert.equal(page.calls.filter(id => id === 2).length, 1);
+  assert.equal(page.calls.length, 11);
+});
+
+test('only missing pages are rechecked and recovery does not extend the original cache lifetime', async () => {
+  const page = recoveryPage(3, (id, attempt) =>
+    id === 3 && attempt === 1 ? { ok: false, status: 403 } : {});
+  const first = await page.open();
+  assert.equal(first.courses[1].failure, 'access');
+  page.advance(30_000);
+  const recovered = await page.open();
+  assert.deepEqual(page.calls, [2, 3, 4, 3]);
+  assert.equal(recovered.reused, 2);
+  assert.equal(recovered.checkedAt, first.checkedAt);
+  assert.ok((await page.open()).cached);
+  page.advance(270_000);
+  assert.ok(!(await page.open()).cached);
+  assert.equal(page.calls.length, 7);
+  await page.open(true);
+  assert.equal(page.calls.length, 10);
+});
+
+test('login, throttle, redirect, timeout and parse errors never trigger automatic course retries', async () => {
+  for (const [reason, respond] of [
+    ['login', () => ({ ok: false, status: 401 })],
+    ['login', () => ({ text: async () => 'login' })],
+    ['login', () => ({ url: origin + '/26271/login/index.php' })],
+    ['busy', () => ({ ok: false, status: 429 })],
+    ['busy', () => ({ ok: false, status: 503, headers: { get: () => '120' } })],
+    ['redirect', () => ({ url: 'https://example.invalid/26271/course/view.php?id=2' })],
+    ['redirect', () => ({ url: origin + '/26271/course/view.php?id=4' })],
+    ['timeout', () => { throw Object.assign(new Error(), { name: 'TimeoutError' }); }],
+    ['unavailable', () => ({ text: async () => '' })],
+    ['unavailable', () => ({ ok: false, status: 404 })]
+  ]) {
+    const page = recoveryPage(1, respond);
+    assert.equal((await page.open()).courses[0].failure, reason);
+    assert.equal(page.calls.length, 1);
+  }
+  for (const status of [401, 429]) {
+    const page = recoveryPage(8, () => ({ ok: false, status }));
+    assert.ok((await page.open()).courses.every(c => c.unavailable));
+    assert.equal(page.calls.length, 4, 'stop scheduling after the first four in-flight responses');
+  }
+});
+
+test('passive dashboard reads do not schedule retry traffic and sign-in invalidates partial reuse', async () => {
+  let login = false;
+  const page = recoveryPage(2, id => id === 2 ? {} : { ok: false, status: login ? 401 : 503 });
+  page.env.document.hidden = true;
+  await page.open();
+  assert.deepEqual(page.calls, [2, 3]);
+  login = true;
+  await page.open();
+  await page.open();
+  assert.deepEqual(page.calls, [2, 3, 3, 2, 3]);
 });

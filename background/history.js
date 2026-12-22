@@ -106,29 +106,59 @@ const DownloadHistory = (() => {
     return hash(identity);
   }
 
+  let encoder;
   async function hash(value) {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    encoder ??= new TextEncoder();
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  // The worker can check several queued files against one read. Keep the
+  // index private to that snapshot and never cache Chrome's existence check.
+  const indexes = new WeakMap();
+  function indexHistory(history) {
+    if (indexes.has(history)) return indexes.get(history);
+    const seenByKey = new Map();
+    const savedByKey = new Map();
+    for (const record of history.seen) {
+      if (!seenByKey.has(record.key)) seenByKey.set(record.key, record);
+    }
+    // Keep all saved copies newest first, in case Chrome removed the latest.
+    for (const entry of history.entries) {
+      if (!entry.key || entry.status !== 'saved') continue;
+      if (!savedByKey.has(entry.key)) savedByKey.set(entry.key, []);
+      savedByKey.get(entry.key).push(entry);
+    }
+    const index = { seenByKey, savedByKey };
+    indexes.set(history, index);
+    return index;
+  }
+
+  async function identify(item, revisions) {
+    const key = await resourceKey(item.url);
+    if (!key) return null;
+    const marker = typeof item.revision === 'string' || Number.isFinite(item.revision)
+      ? String(item.revision).trim() : '';
+    if (!/^[\w.:+ -]{1,100}$/.test(marker)) return { key, revision: null };
+    // Store the promise before awaiting it so concurrent items share one digest.
+    if (!revisions.has(marker)) revisions.set(marker, hash(marker));
+    return { key, revision: await revisions.get(marker) };
   }
 
   // Missing metadata is not evidence of change. A pending update remains
   // actionable even on pages where Moodle omits the revision marker.
-  async function inspect(item, history) {
-    const key = await resourceKey(item.url);
-    if (!key) return null;
-    const seen = history.seen.find(record => record.key === key);
-    const saved = history.entries.find(entry => entry.key === key && entry.status === 'saved');
-    const previous = seen || saved;
-    const marker = typeof item.revision === 'string' || Number.isFinite(item.revision)
-      ? String(item.revision).trim() : '';
-    const revision = /^[\w.:+ -]{1,100}$/.test(marker) ? await hash(marker) : null;
+  function inspect(identity, index) {
+    if (!identity) return null;
+    const { key, revision } = identity;
+    const seen = index.seenByKey.get(key);
+    const saved = index.savedByKey.get(key) || [];
+    const previous = seen || saved[0];
     const changed = Boolean(revision && previous?.revision && revision !== previous.revision);
     return { key, revision, previous, saved, updated: Boolean(seen?.updated || changed) };
   }
 
-  async function addOutcome(history, job, item, status) {
+  function addOutcome(outcomes, index, job, item, status, match) {
     const downloadId = item.downloadId ?? null;
-    const match = status === 'saved' ? await inspect(item, history) : null;
     const archiveName = status === 'saved' ? fileLabel(job.archiveName) : '';
     const entry = {
       key: match?.key || null,
@@ -140,36 +170,54 @@ const DownloadHistory = (() => {
       time: Date.now(),
       downloadId
     };
-    // ZIP members share a Chrome download ID. Only replaying the same
-    // resource in that download should replace an existing outcome.
-    const previous = history.entries.filter(saved =>
-      !entry.key || downloadId === null || saved.downloadId !== downloadId || saved.key !== entry.key);
     if (match) {
+      // ZIP members share one ID. A replay replaces only this resource.
+      const previous = match.saved.filter(saved => {
+        if (downloadId === null || saved.downloadId !== downloadId) return true;
+        outcomes.delete(saved);
+        return false;
+      });
       // A saved outcome is itself a baseline. Don't fall back to an older
       // version if the new file later disappears from Chrome Downloads.
       entry.revision = match.revision || match.previous?.revision || null;
       if (match.updated) {
-        for (const saved of previous) {
-          if (saved.key === match.key) saved.key = null;
-        }
+        for (const saved of previous) saved.key = null;
+        previous.length = 0;
       }
       // Don't let an in-flight download acknowledge a newer scan's revision.
-      const newer = history.seen.find(record => record.key === match.key && record.time > job.startedAt);
-      if (newer && newer.revision !== match.revision && match.updated) {
-        newer.updated = true;
+      const seen = index.seenByKey.get(match.key);
+      if (seen && seen.time > job.startedAt && seen.revision !== match.revision && match.updated) {
+        seen.updated = true;
         entry.key = null;
       } else {
-        history.seen = history.seen.filter(record => record.key !== match.key);
+        index.seenByKey.delete(match.key);
+        previous.unshift(entry);
       }
+      index.savedByKey.set(match.key, previous);
     }
-    history.entries = [entry, ...previous].slice(0, maxEntries);
+    outcomes.add(entry);
+    if (outcomes.size > maxEntries) {
+      const oldest = outcomes.values().next().value;
+      outcomes.delete(oldest);
+      if (oldest.key && oldest.status === 'saved') index.savedByKey.get(oldest.key).pop();
+    }
   }
 
   async function recordBatch(job, items, status = 'saved') {
     if (job.incognito || !items.length) return;
     const history = await read(false);
     if (!history.days) return;
-    for (const item of items) await addOutcome(history, job, item, status);
+    const index = indexHistory(history);
+    const revisions = new Map();
+    const identities = status === 'saved' ? await Promise.all(items.map(item => identify(item, revisions))) : [];
+    // Hash concurrently, then apply outcomes in order so later members see
+    // earlier revisions. A Set avoids copying the whole history per member.
+    const outcomes = new Set(history.entries.reverse());
+    for (const [i, item] of items.entries()) {
+      addOutcome(outcomes, index, job, item, status, inspect(identities[i], index));
+    }
+    history.entries = [...outcomes].reverse();
+    history.seen = history.seen.filter(record => index.seenByKey.has(record.key));
     await persist(history);
   }
 
@@ -190,11 +238,11 @@ const DownloadHistory = (() => {
     return null;
   }
 
-  async function verify(match, entries, lookups = new Map()) {
-    if (!match?.saved || match.updated) return null;
-    for (const entry of entries) {
+  async function verify(match, lookups = new Map()) {
+    if (!match || match.updated) return null;
+    for (const entry of match.saved) {
       const id = entry.downloadId;
-      if (entry.key !== match.key || entry.status !== 'saved' || !Number.isInteger(id) || id < 0) continue;
+      if (!Number.isInteger(id) || id < 0) continue;
       if (!lookups.has(id)) lookups.set(id, checkDownload(id));
       const file = await lookups.get(id);
       if (file) return { file, entry };
@@ -203,7 +251,8 @@ const DownloadHistory = (() => {
   }
 
   async function verifiedDownload(item, history) {
-    const verified = await verify(await inspect(item, history), history.entries);
+    const identity = await identify(item, new Map());
+    const verified = await verify(inspect(identity, indexHistory(history)));
     if (verified?.entry.archiveName) return { ...verified.file, filename: verified.entry.filename };
     return verified?.file || null;
   }
@@ -213,11 +262,13 @@ const DownloadHistory = (() => {
     const { entries, days } = history;
     if (!days || !Array.isArray(items)) return { ids: [], days };
     // Share in-flight lookups for one scan, then verify afresh on the next.
+    const index = indexHistory(history);
+    const revisions = new Map();
     const lookups = new Map();
     const results = await Promise.all(items.map(async item => {
       if (item?.id == null) return null;
-      const match = await inspect(item, history);
-      return match && { ...match, id: item.id, verified: await verify(match, entries, lookups) };
+      const match = inspect(await identify(item, revisions), index);
+      return match && { ...match, id: item.id, verified: await verify(match, lookups) };
     }));
     const ids = [], newIds = [], updatedIds = [], mp4Ids = [];
     const downloadIds = new Set();

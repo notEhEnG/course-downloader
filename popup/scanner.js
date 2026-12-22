@@ -152,21 +152,24 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
 
   // Remember the working endpoint only for this scan and Moodle root.
   // Never follow a portal-supplied redirect or try another path on sign-in.
-  async function readStatus(page, id, job) {
+  async function readStatus(page, id, job, course) {
     const root = page.pathname.slice(0, page.pathname.lastIndexOf('/course/') + 1);
     const classic = 'mod/assign/index.php?id=' + id;
     const modern = 'course/overview.php?id=' + id + '&expand[]=assign';
     const preferModern = job.modernRoot === root;
     for (const suffix of preferModern ? [modern, classic] : [classic, modern]) {
-      if (location.href !== current.href || job.controller?.signal.aborted) break;
+      if (location.href !== current.href || job.controller?.signal.aborted || job.paused) break;
       try {
         const url = new URL(current.origin + root + suffix);
         const response = await fetch(url, { ...requestOptions(job, 5000), redirect: 'manual' });
         if (response.type === 'opaqueredirect') continue;
+        if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) job.paused = 'busy';
+        if (response.status === 401) job.paused = 'login';
         if (response.status === 404 && suffix === modern && preferModern) continue;
         if (!response.ok || response.url !== url.href) break;
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) break;
+        if (isLogin(doc)) job.paused = 'login';
+        if (job.paused || doc.querySelector('.errorcode, #notice .continuebutton')) break;
         const rows = readIndex(doc, url);
         if (rows.length) {
           job.modernRoot = suffix === modern ? root : null;
@@ -175,6 +178,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (suffix === (preferModern ? classic : modern)) return [];
       } catch { break; }
     }
+    if (course) course.statusFailure = job.paused || 'status';
     job.statusFailed = true;
     return [];
   }
@@ -186,10 +190,14 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     if (!options.manualCache || chrome.extension.inIncognitoContext) return read(job);
     const previous = globalThis.courseManualScan;
     if (!options.refresh && previous?.key === key && performance.now() < previous.until) {
-      const cached = previous.until !== Infinity;
-      if (!cached && scanId) previous.job.join?.(scanId);
-      const value = await previous.promise;
-      return cached && value?.courses ? { ...value, cached: true } : value;
+      if (previous.partial) {
+        job.reuse = previous.partial;
+      } else {
+        const cached = previous.until !== Infinity;
+        if (!cached && scanId) previous.job.join?.(scanId);
+        const value = await previous.promise;
+        return cached && value?.courses ? { ...value, cached: true } : value;
+      }
     }
     previous?.discard();
     const slot = { key, job, until: Infinity, discard };
@@ -206,11 +214,12 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     try {
       const data = await slot.promise;
       job.join = null;
-      if (!data || job.statusFailed || job.controller.signal.aborted || data.courses?.some(c => c.unavailable)) {
+      slot.partial = job.partial;
+      if (!data || job.controller.signal.aborted || (!slot.partial && (job.statusFailed || data.courses?.some(c => c.unavailable)))) {
         discard();
       } else {
-        const ttl = incomplete(data) ? 30_000 : 300_000;
-        if (data.courses) data.checkedAt = Date.now();
+        const ttl = job.reuseTTL ?? (incomplete(data) ? 30_000 : 300_000);
+        if (data.courses) data.checkedAt ??= Date.now();
         slot.until = performance.now() + ttl;
         slot.timer = setTimeout(discard, ttl);
       }
@@ -279,7 +288,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       const explicit = hints.match(/\b(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)\b/i);
       if (explicit) return explicit[1].toUpperCase();
       let video = /\b(video|mpeg|webm|mov|m4v|mkv|avi|ogv|quicktime)\b/i.test(hints);
-      for (const image of content.querySelectorAll('img.activityicon,img.iconlarge,img')) {
+      function imageType(image) {
         const hint = [image.getAttribute('src'), image.alt, mediaHint(image)].join(' ');
         if (/\bmp4\b|\/f\/mp4_/i.test(hint)) return 'MP4';
         if (/\b(video|mpeg|quicktime)\b|\/f\/(?:video|mpeg|quicktime)_/i.test(hint)) video = true;
@@ -288,6 +297,14 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (/word|\/f\/document/i.test(hint)) return 'DOC';
         if (/spreadsheet|excel/i.test(hint)) return 'XLS';
         if (/archive|zip/i.test(hint)) return 'ZIP';
+      }
+      const primary = content.querySelector('img.activityicon,img.iconlarge');
+      const format = primary && imageType(primary);
+      if (format) return format;
+      for (const image of content.querySelectorAll('img')) {
+        if (image === primary) continue;
+        const fallback = imageType(image);
+        if (fallback) return fallback;
       }
       return video ? 'VIDEO' : 'FILE';
     }
@@ -353,12 +370,46 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       }
     }
 
-    // Hidden sections are still in the DOM. Avoid duplicates from Moodle's course index.
+    const onCourse = /\/course\/(?:view|section)\.php$/.test(page.pathname);
+    const assignments = new Map();
+    const folderLinks = new Map();
+    const folderPath = page.pathname.replace(/course\/(?:view|section)\.php$/, 'mod/folder/view.php');
+
+    // Count only non-inline folders in this installation. Keep only the id.
+    function addFolder(link, raw) {
+      if (link.closest('nav,.activity-description')) return;
+      let url;
+      try { url = new URL(raw, page); } catch { return; }
+      const id = url.searchParams.get('id');
+      if (url.origin !== current.origin || url.username || url.password || url.pathname !== folderPath ||
+          !/^[1-9]\d*$/.test(id)) return;
+      const activity = link.closest('li.activity, .activity, .activity-item, [data-for="cmitem"], .modtype_folder');
+      if (activity?.querySelector(
+        '.foldertree a[href*="pluginfile.php" i], .fp-filename-icon a[href*="pluginfile.php" i], ' +
+        'a.fp-filename-icon[href*="pluginfile.php" i], a[href*="pluginfile.php" i] .fp-filename-icon'
+      )) return;
+      const href = current.origin + folderPath + '?id=' + id;
+      const title = text(link.querySelector('.instancename')) || text(link);
+      folderLinks.set(href, { href, title: title.replace(/\s+Folder$/i, '') || 'Folder' });
+    }
+
+    // Hidden sections are still in the DOM. Filter the course index once per anchor.
     const root = doc.querySelector('#region-main') || doc.querySelector('main,[role="main"]') || doc;
-    const links = root.querySelectorAll('a[href*="resource/view.php"],a[href*="pluginfile.php" i]');
-    for (const link of links) {
+    const selector = 'a[href*="resource/view.php"],a[href*="pluginfile.php" i]' +
+      (onCourse ? ',a[href*="assign/view.php"],a[href*="mod/folder/view.php"]' : '');
+    for (const link of root.querySelectorAll(selector)) {
       if (link.closest('#courseindex, #courseindex-content, [data-region="courseindex"]')) continue;
-      add(link, link.getAttribute('href'));
+      const raw = link.getAttribute('href');
+      if (raw.includes('resource/view.php') || /pluginfile\.php/i.test(raw)) add(link, raw);
+      if (!onCourse) continue;
+      if (raw.includes('mod/folder/view.php')) addFolder(link, raw);
+      if (raw.includes('assign/view.php')) {
+        const url = assignmentUrl(raw, page);
+        if (!url || link.closest('nav,.description,.activity-description')) continue;
+        const activity = link.closest('li.activity,[data-for="cmitem"],.activity,.activity-item');
+        const title = text(link.querySelector('.instancename')) || text(link);
+        if ((activity && title) || !assignments.has(url)) assignments.set(url, { url, title, due: activityDue(activity) });
+      }
     }
     for (const node of root.querySelectorAll('video[src],video source[src]')) {
       add(node, node.getAttribute('src'), true);
@@ -368,46 +419,14 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         add(node, node.getAttribute('data') || node.getAttribute('src'), true);
       }
     }
-    const assignments = new Map();
     let assignmentCourseId = '';
-    if (/\/course\/(?:view|section)\.php$/.test(page.pathname)) {
-      folders.push(...courseFolders(root, page));
+    if (onCourse) {
+      folders.push(...folderLinks.values());
       const id = page.pathname.endsWith('/view.php') ? page.searchParams.get('id') :
         doc.body?.className.match(/\bcourse-(\d+)\b/)?.[1];
       if (/^[1-9]\d*$/.test(id)) assignmentCourseId = id;
-      for (const link of root.querySelectorAll('a[href*="assign/view.php"]')) {
-        const url = assignmentUrl(link.getAttribute('href'), page);
-        if (!url || link.closest('nav,#courseindex,[data-region="courseindex"],.description,.activity-description')) continue;
-        const activity = link.closest('li.activity,[data-for="cmitem"],.activity,.activity-item');
-        const title = text(link.querySelector('.instancename')) || text(link);
-        if ((activity && title) || !assignments.has(url)) assignments.set(url, { url, title, due: activityDue(activity) });
-      }
     }
     return { courseKey, courseName, items: [...seen.values()], assignments: [...assignments.values()], assignmentCourseId, folderCount: folders.length };
-  }
-
-  // Count folders locally even on detached pages. Canonicalize links
-  // to the current Moodle installation and drop every parameter except id.
-  function courseFolders(root, page) {
-    const folders = new Map();
-    const path = page.pathname.replace(/course\/(?:view|section)\.php$/, 'mod/folder/view.php');
-    for (const link of root.querySelectorAll('a[href*="mod/folder/view.php"]')) {
-      if (link.closest('nav, #courseindex, [data-region="courseindex"], .activity-description')) continue;
-      let url;
-      const activity = link.closest('li.activity, .activity, .activity-item, [data-for="cmitem"], .modtype_folder');
-      if (activity?.querySelector(
-        '.foldertree a[href*="pluginfile.php" i], .fp-filename-icon a[href*="pluginfile.php" i], ' +
-        'a.fp-filename-icon[href*="pluginfile.php" i], a[href*="pluginfile.php" i] .fp-filename-icon'
-      )) continue;
-      try { url = new URL(link.getAttribute('href'), page); } catch { continue; }
-      const id = url.searchParams.get('id');
-      if (url.origin !== current.origin || url.username || url.password || url.pathname !== path ||
-          !/^[1-9]\d*$/.test(id)) continue;
-      const href = current.origin + path + '?id=' + id;
-      const title = text(link.querySelector('.instancename')) || text(link);
-      folders.set(href, { href, title: title.replace(/\s+Folder$/i, '') || 'Folder' });
-    }
-    return [...folders.values()];
   }
 
   async function scanFolders(folders, payload) {
@@ -537,73 +556,146 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   cache?.discard();
   if (!results.length) globalThis.courseManualScan?.discard();
   if (results.length && !options.preload) {
-    return withTypes(await manualRead(key, scanCourses, data => data.courses.some(c => c.assignments.some(a => !a.status))));
+    return withTypes(await manualRead(key, scanCourses, data => data.courses.some(c => c.assignments?.some(a => !a.status))));
   }
   return scanCourses({ scanId });
 
   async function scanCourses(job) {
     let next = 0;
     const ready = [];
+    const pending = [];
     const deferred = [];
+    const retries = [];
+    // Reuse only same-document, same-roster successes. Never extend their
+    // original deadline. A full refresh bypasses this path.
+    const reuse = job.reuse;
+    delete job.reuse;
+    for (const course of results) {
+      const old = reuse?.courses.get(course.courseKey);
+      if (!old) pending.push(course);
+      else {
+        Object.assign(course, old);
+        if (course.statusFailure) {
+          delete course.statusFailure;
+          course.assignments = old.assignments.map(item => ({ ...item }));
+          deferred.push(course);
+        } else ready.push(course);
+      }
+    }
     let checkingStatus = false;
     const limit = options.preload ? 2 : 4;
     const active = () => current.href === location.href && !job.controller?.signal.aborted;
+    let retrying = false;
+    let retryReaders = 0;
     function progress(course, checked = ready.length) {
       if (!job.scanId || !active() || checked === results.length) return;
       // Only stream assignment metadata. Return the complete file list once.
       const partial = course && { courseName: course.courseName, assignments: course.assignments };
       chrome.runtime.sendMessage({ type: 'COURSE_PROGRESS', scanId: job.scanId, course: partial,
-        checked, total: results.length }).catch(() => {});
+        checked, total: results.length, retrying }).catch(() => {});
     }
-    progress();
+    if (ready.length) ready.forEach((course, i) => progress(course, i + 1));
+    else progress();
 
-    async function readPage(course, url) {
+    // Distinguish a failed GET from a login, an access restriction or a
+    // parser error. Never include a private URL or server text in the popup.
+    async function readPage(course, url, timeout = 15000) {
+      if (job.paused) return job.paused;
+      let html;
       try {
-        const response = await fetch(url, requestOptions(job, 15000));
-        if (!response.ok || new URL(response.url).pathname !== url.pathname ||
-            new URL(response.url).searchParams.get('id') !== url.searchParams.get('id')) {
-          throw new Error('Course unavailable');
+        const response = await fetch(url, requestOptions(job, timeout));
+        if (response.status === 401) return (job.paused = 'login');
+        if (response.status === 403) return 'access';
+        if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) {
+          return (job.paused = 'busy');
         }
-        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) {
-          throw new Error('Course unavailable');
+        if ([408, 500, 502, 503, 504].includes(response.status)) return 'server';
+        if (!response.ok) return 'unavailable';
+        const final = new URL(response.url);
+        if (final.origin !== url.origin) return 'redirect';
+        if (/\/login(?:\/|$)/i.test(final.pathname)) return (job.paused = 'login');
+        if (final.pathname !== url.pathname || final.searchParams.get('id') !== url.searchParams.get('id')) {
+          return 'redirect';
         }
-        Object.assign(course, readCourse(doc, url));
-      } catch {
-        course.unavailable = true;
-        course.items = [];
+        html = await response.text();
+      } catch (err) {
+        return err.name === 'TimeoutError' || err.name === 'AbortError' ? 'timeout' : 'network';
       }
+      if (!active()) return 'cancelled';
+      try {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        if (isLogin(doc)) return (job.paused = 'login');
+        if (!html.trim() || doc.querySelector('.errorcode, #notice .continuebutton')) return 'unavailable';
+        Object.assign(course, readCourse(doc, url));
+        return null;
+      } catch { return 'format'; }
+    }
+
+    async function complete(course, url) {
+      if (!active()) return;
+      if (course.assignmentCourseId && course.assignments.length) {
+        const rows = await readStatus(url, course.assignmentCourseId, job, course);
+        const byUrl = new Map(rows.map(row => [row.url, row]));
+        for (const item of course.assignments) {
+          const row = byUrl.get(item.url);
+          if (row) {
+            item.status = row.status;
+            item.indexDue = row.due;
+          }
+        }
+      }
+      ready.push(course);
+      progress(course);
     }
 
     async function readNext() {
-      while ((next < results.length || deferred.length) && active()) {
-        const needsPage = next < results.length;
-        const course = needsPage ? results[next++] : deferred.shift();
+      while ((next < pending.length || deferred.length) && active()) {
+        const needsPage = next < pending.length;
+        const course = needsPage ? pending[next++] : deferred.shift();
         const url = new URL(course.courseKey, current);
-        if (needsPage) await readPage(course, url);
-        if (!active()) return;
+        if (needsPage) {
+          const failure = await readPage(course, url);
+          if (!active()) return;
+          if (failure) {
+            // Give the rest of the dashboard the first pass. Speculative
+            // scans never add retries. A timeout has already waited 15s.
+            if (job.scanId && !document.hidden && ['network', 'server'].includes(failure)) {
+              retries.push({ course, failure, after: performance.now() + 250 });
+              continue;
+            }
+            Object.assign(course, { unavailable: true, failure, items: [] });
+          }
+        }
         if (course.assignmentCourseId && course.assignments.length) {
-          // Start status checks early, but overlap the last few course pages
-          // with other checks so the final worker isn't left doing both.
-          const remaining = results.length - next;
+          const remaining = pending.length - next;
           if (checkingStatus && remaining > 0 && remaining < limit) {
             deferred.push(course);
             continue;
           }
           checkingStatus = true;
-          const rows = await readStatus(url, course.assignmentCourseId, job);
-          const byUrl = new Map(rows.map(row => [row.url, row]));
-          for (const item of course.assignments) {
-            const row = byUrl.get(item.url);
-            if (row) {
-              item.status = row.status;
-              item.indexDue = row.due;
-            }
-          }
         }
-        ready.push(course);
-        progress(course);
+        await complete(course, url);
       }
+      // Start recovery as readers become idle. Do not wait for an unrelated
+      // slow course, open extra slots, or retry a retry.
+      if (!retries.length || retryReaders >= 2) return;
+      retryReaders++;
+      try {
+        while (retries.length && active()) {
+          const { course, failure, after } = retries.shift();
+          const url = new URL(course.courseKey, current);
+          if (!retrying && !job.paused) {
+            retrying = true;
+            progress();
+          }
+          const wait = after - performance.now();
+          if (wait > 0 && !job.paused) await new Promise(resolve => setTimeout(resolve, wait));
+          if (!active()) return;
+          const issue = job.paused || (document.hidden ? failure : await readPage(course, url, 5000));
+          if (issue) Object.assign(course, { unavailable: true, failure: issue, items: [] });
+          await complete(course, url);
+        }
+      } finally { retryReaders--; }
     }
     // Two low-priority readers while idle. Opening the popup joins the same
     // queue, replays completed courses and raises the cap to four readers.
@@ -617,7 +709,22 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     await Promise.all(Array.from({ length: Math.min(results.length, limit) }, readNext));
     if (extra) await extra;
     if (!active()) return null;
+    const checkedAt = reuse?.checkedAt ?? Date.now();
+    // Keep good rows only within the original tab cache window. Retry
+    // partial scans on open and never prolong freshness through retries.
+    if (job.controller && !job.paused) {
+      const usable = results.filter(c => !c.unavailable);
+      const unknown = usable.some(c => c.assignments.some(a => !a.status));
+      const now = performance.now();
+      const until = Math.min(reuse?.until ?? Infinity, now + (unknown ? 30_000 : 300_000));
+      if (reuse) job.reuseTTL = Math.max(0, until - now);
+      if (usable.length && until > now && (usable.length < results.length || job.statusFailed)) {
+        job.partial = { courses: new Map(usable.map(c => [c.courseKey, c])), checkedAt, until };
+        job.reuseTTL = until - now;
+      }
+    }
     return {
+      ...(reuse ? { checkedAt, reused: reuse.courses.size } : {}),
       courseKey: prefix + current.pathname, courseName: 'My courses', overviewUrl,
       courses: results, items: []
     };

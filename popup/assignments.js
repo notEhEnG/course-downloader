@@ -229,17 +229,49 @@ function assignmentPanel() {
     lastPage = site.href;
   }
 
+  function showIssues(courses) {
+    const warning = document.querySelector('#courseWarning');
+    const problems = courses.filter(c => c.unavailable || c.statusFailure);
+    warning.hidden = !problems.length;
+    const details = warning.querySelector('details');
+    details.open = false;
+    const list = warning.querySelector('ul');
+    list.replaceChildren();
+    if (!problems.length) return;
+
+    const labels = {
+      access: 'Access denied', login: 'Sign in again', busy: 'Server busy. Wait before retrying',
+      server: 'Server error', timeout: 'Timed out', network: 'Connection interrupted',
+      redirect: 'Course redirected', format: 'Unreadable page', status: 'Status unavailable',
+      unavailable: 'Course unavailable'
+    };
+    const reasons = new Set();
+    for (const course of problems) {
+      const code = course.failure || course.statusFailure;
+      const reason = Object.hasOwn(labels, code) ? code : 'unavailable';
+      reasons.add(reason);
+      const entry = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = course.courseName;
+      name.title = course.courseName;
+      entry.append(name, labels[reason]);
+      list.append(entry);
+    }
+    const count = problems.length;
+    const what = problems.every(c => c.unavailable) ? ' unavailable' : ' incomplete';
+    const common = reasons.has('login') ? 'login' : reasons.has('busy') ? 'busy' :
+      reasons.size === 1 ? [...reasons][0] : null;
+    warning.querySelector('summary').textContent = count + (count === 1 ? ' course' : ' courses') +
+      what + (common && common !== 'unavailable' ? ' · ' + labels[common] : '');
+  }
+
   function startDashboard(payload) {
     dashboard = payload;
     cancelAnimationFrame(pendingPaint);
     list.removeAttribute('aria-busy');
     scanBar.hidden = true;
     setTotal(0, 0, 0);
-    const failed = payload.courses.filter(course => course.unavailable).length;
-    const warning = document.querySelector('#courseWarning');
-    warning.hidden = !failed;
-    warning.textContent = failed + (failed === 1 ? ' course unavailable.' : ' courses unavailable.') +
-      ' Check your sign-in and rescan.';
+    showIssues(payload.courses);
     nav.hidden = false;
     document.querySelector('#boardNote').before(list);
     heading = 'Checking assignments…';
@@ -490,7 +522,7 @@ function assignmentPanel() {
 
   // A partial scan never declares all work submitted. The final result
   // rebuilds the filters in portal order, even if progress messages were lost.
-  function progress({ checked, total: courseCount, course }, site) {
+  function progress({ checked, total: courseCount, course, retrying }, site) {
     if (!courseCount) {
       document.querySelector('#course-name').title = '';
       nav.hidden = board.hidden = false;
@@ -510,6 +542,7 @@ function assignmentPanel() {
       sync();
     } else {
       document.querySelector('#section').textContent = checked + ' of ' + courseCount + ' checked';
+      if (retrying) document.querySelector('#course-name').textContent = 'Retrying missing courses';
       scanBar.max = courseCount;
       scanBar.value = checked;
       scanBar.hidden = false;
@@ -541,7 +574,7 @@ function assignmentPanel() {
         const partial = courses.some(c => c.unavailable);
         heading = partial ? 'Partial results' : 'Assignment overview';
         message(partial ? 'Some courses could not be checked' : courses.length ? 'No assignments on this page' : 'No courses on this page',
-          partial ? 'Rescan to try again.' : courses.length ? 'Open Course files to browse your materials.' :
+          partial ? 'Expand the notice above for details.' : courses.length ? 'Open Course files to browse your materials.' :
             'Change your Moodle filters or wait for course cards, then rescan.');
         sync();
       }

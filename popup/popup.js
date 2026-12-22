@@ -15,7 +15,20 @@ let rangeAnchor = null;
 const collapsed = new Set();
 let course = null;
 let visible = [];
-let rows = [];
+let rowBlocks = [];
+const searchText = new WeakMap();
+
+function indexFile(item) {
+  // Keep derived text out of download messages and session storage.
+  searchText.set(item, [item.title, item.filename, item.section, item.fileType,
+    item.courseFolder, item.courseName].join(' ').toLowerCase());
+}
+
+function matchesTerms(item, terms) {
+  const text = searchText.get(item);
+  for (const term of terms) if (!text.includes(term)) return false;
+  return true;
+}
 let groups = [];
 let job = null;
 let error = '';
@@ -54,6 +67,7 @@ function applyResolvedType(ids, format = 'MP4') {
     if (!ids.has(item.id) || !['FILE', 'VIDEO'].includes(item.fileType)) continue;
     item.fileType = format;
     item.isPdf = format === 'PDF';
+    indexFile(item);
     changed = true;
   }
   // Keep the type menu current without building a hidden file list.
@@ -210,10 +224,24 @@ function changeSelection(items, checked, individual = false) {
   update();
 }
 
-function setExpanded(group, expanded) {
-  automaticFolds.delete(group.section);
-  if (expanded) collapsed.delete(group.section);
-  else collapsed.add(group.section);
+// Keep blocks in display order even when courses are opened out of order.
+function* openRows() {
+  for (const block of rowBlocks) {
+    if (!block.children?.hidden) yield* block.rows;
+  }
+}
+
+function setExpanded(group, expanded, remember = true) {
+  if (remember) {
+    automaticFolds.delete(group.section);
+    if (expanded) collapsed.delete(group.section);
+    else collapsed.add(group.section);
+  }
+  if (expanded && !group.rows.length) {
+    const fragment = document.createDocumentFragment();
+    for (const item of group.items) fragment.append(makeFile(item, group.rows));
+    group.children.append(fragment);
+  }
   group.button.setAttribute('aria-expanded', String(expanded));
   group.children.hidden = !expanded;
 }
@@ -228,8 +256,9 @@ function makeGroup(section, items, folderCount) {
   const button = el.querySelector('button');
   const children = el.querySelector('.children');
   const count = el.querySelector('.count');
-  const group = { section, items, input, button, children, count, changes: el.querySelector('.changes') };
+  const group = { section, items, input, button, children, count, rows: [], changes: el.querySelector('.changes') };
   groups.push(group);
+  rowBlocks.push(group);
   el.querySelector('.name').textContent = section;
   const summary = el.querySelector('.formats');
   if (course.courses && type.value === 'all') {
@@ -254,14 +283,11 @@ function makeGroup(section, items, folderCount) {
     setExpanded(group, children.hidden);
     update();
   };
-  const automatic = automaticFolds.has(section);
-  setExpanded(group, !collapsed.has(section) || !!search.value.trim());
-  if (automatic) automaticFolds.add(section);
-  for (const item of items) children.append(makeFile(item));
+  setExpanded(group, !collapsed.has(section) || !!search.value.trim(), false);
   return el;
 }
 
-function makeFile(item) {
+function makeFile(item, rows) {
   const el = $('#file').content.firstElementChild.cloneNode(true);
   const input = el.querySelector('input');
   const badge = el.querySelector('.badge');
@@ -278,7 +304,7 @@ function makeFile(item) {
     let items = [item];
     if (event.shiftKey && rangeAnchor) {
       // DOM order can differ from scan order. Leave collapsed sections alone.
-      const open = rows.filter(row => !row.input.closest('[hidden]'));
+      const open = [...openRows()];
       const from = open.findIndex(row => row.item === rangeAnchor);
       const to = open.findIndex(row => row.item === item);
       if (from >= 0 && to >= 0) {
@@ -353,24 +379,31 @@ function renderList() {
   cancelSearch();
   rangeAnchor = null;
   const query = search.value.trim().toLowerCase();
-  const matching = course.items.filter(item =>
-    (type.value === 'all' || type.value === item.fileType) &&
-    [item.title, item.filename, item.section, item.fileType, item.courseFolder || '', item.courseName || '']
-      .some(s => s.toLowerCase().includes(query))
+  const terms = query ? query.split(/\s+/) : [];
+  const format = type.value;
+  const changes = changesOnly.ariaPressed === 'true';
+  visible = course.items.filter(item =>
+    (format === 'all' || format === item.fileType) &&
+    (!changes || changedFile(item)) && (!terms.length || matchesTerms(item, terms))
   );
-  visible = changesOnly.ariaPressed === 'true' ? matching.filter(changedFile) : matching;
   const sections = new Map();
   for (const item of visible) {
     const group = item.courseFolder || item.section;
     if (!sections.has(group)) sections.set(group, []);
     sections.get(group).push(item);
   }
-  rows = [];
+  rowBlocks = [];
   groups = [];
   const fragment = document.createDocumentFragment();
   const folderCounts = new Map(course.courses?.map(c => [c.folderName, c.folderCount]));
   for (const [section, items] of sections) {
-    fragment.append(!course.courses && items.length === 1 ? makeFile(items[0]) : makeGroup(section, items, folderCounts.get(section)));
+    if (!course.courses && items.length === 1) {
+      const rows = [];
+      rowBlocks.push({ rows });
+      fragment.append(makeFile(items[0], rows));
+    } else {
+      fragment.append(makeGroup(section, items, folderCounts.get(section)));
+    }
   }
   list.classList.toggle('overview', !!course.courses);
   if (course.courses && !query) {
@@ -378,8 +411,10 @@ function renderList() {
       if (sections.has(entry.folderName)) continue;
       const note = document.createElement('p');
       note.className = 'skipped';
-      const reason = entry.unavailable ? 'Unavailable' : entry.folderCount ? folderHint(entry.folderCount) :
-        entry.items.length ? 'No matching files' : 'No files found';
+      const reason = entry.unavailable ? 'Unavailable' : [
+        entry.items.length && 'No matching files',
+        entry.folderCount && folderHint(entry.folderCount)
+      ].filter(Boolean).join(' · ') || 'No files found';
       note.textContent = entry.folderName + ' · ' + reason;
       fragment.append(note);
     }
@@ -417,6 +452,7 @@ function statusLabel(entry) {
 function update() {
   const busy = running() || pending || scanning || !!searchTimer;
   $('#scan-folders').disabled = busy;
+  $('#retryCourses').disabled = busy;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
@@ -452,7 +488,7 @@ function update() {
       'Downloads / ' + target.folderName;
   }
   const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
-  for (const { item, input, result, fresh, badge } of rows) {
+  for (const { item, input, result, fresh, badge } of openRows()) {
     input.checked = selected.has(item.id);
     input.disabled = busy;
     if (badge.matches('.check-type')) badge.disabled = busy || badge.hasAttribute('aria-busy');
@@ -473,14 +509,17 @@ function update() {
   }
   for (const group of groups) {
     const total = group.items.length;
-    const checked = group.items.filter(item => selected.has(item.id)).length;
+    let checked = 0, added = 0, revised = 0, saved = true;
+    for (const item of group.items) {
+      if (selected.has(item.id)) checked++;
+      if (newIds.has(item.id)) added++;
+      if (updatedIds.has(item.id)) revised++;
+      if (!savedIds.has(item.id)) saved = false;
+    }
     group.input.disabled = busy;
     group.input.checked = checked === total;
     group.input.indeterminate = checked > 0 && checked < total;
     group.count.textContent = checked + ' / ' + total;
-    const added = group.items.filter(item => newIds.has(item.id)).length;
-    const revised = group.items.filter(item => updatedIds.has(item.id)).length;
-    const saved = group.items.every(item => savedIds.has(item.id));
     group.changes.hidden = (!added && !revised && !saved) || !group.children.hidden;
     group.changes.textContent = saved ? 'Saved' : revised && added ? (revised + added) + ' changes' :
       revised ? revised + ' updated' : added + ' new';
@@ -573,7 +612,7 @@ async function command(message) {
 function showEmpty(title, detail) {
   course = null;
   visible = [];
-  rows = [];
+  rowBlocks = [];
   groups = [];
   $('main').hidden = true;
   $('#empty').hidden = false;
@@ -629,15 +668,20 @@ function setupTypes(preferred = 'PDF', fallback = 'all') {
 // Only a deliberately customized folder needs a cross-session identifier.
 // Existing plain keys migrate when the course is next opened outside private mode.
 const privateFolders = new Map();
-async function folderPreferences(entries) {
-  if (privateWindow) return entries.map(entry => ({ name: privateFolders.get(entry.courseKey) }));
+async function scanPreferences(entries) {
+  const defaults = { renameMode: 'original', skipSaved: true, bundle: true, preloadCourses: true };
+  if (privateWindow) {
+    const prefs = await chrome.storage.local.get(defaults);
+    return { prefs, folders: entries.map(entry => ({ name: privateFolders.get(entry.courseKey) })) };
+  }
+  const encoder = new TextEncoder();
   const keys = await Promise.all(entries.map(async entry => {
-    const bytes = new TextEncoder().encode(entry.courseKey);
+    const bytes = encoder.encode(entry.courseKey);
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return 'folder:v2:' + Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
   }));
   const legacy = entries.map(entry => 'folder:' + entry.courseKey);
-  const prefs = await chrome.storage.local.get([...keys, ...legacy]);
+  const prefs = { ...defaults, ...await chrome.storage.local.get([...Object.keys(defaults), ...keys, ...legacy]) };
   const migrate = {};
   const results = keys.map((key, index) => {
     const name = prefs[key]?.name || prefs[legacy[index]]?.name;
@@ -651,11 +695,10 @@ async function folderPreferences(entries) {
       await chrome.storage.local.remove(obsolete);
     } catch { /* Keep using the existing setting if storage is full. */ }
   }
-  return results;
+  return { prefs, folders: results };
 }
 
-async function prepareOverview(payload) {
-  const prefs = await folderPreferences(payload.courses);
+function prepareOverview(payload, prefs) {
   const used = new Set();
   for (const [index, entry] of payload.courses.entries()) {
     const info = CourseFolder.parse(entry.courseName, site.origin === MoodleSites.primary);
@@ -726,6 +769,19 @@ allowFiles.onclick = async () => {
 
 let scanning = false;
 let filesUnseen = false;
+let retainedPicks;
+
+function restorePicks() {
+  if (!retainedPicks) return;
+  for (const item of course.items) {
+    if (retainedPicks.get(item.id) === false) selected.delete(item.id);
+    if (retainedPicks.get(item.id) && savedIds.has(item.id)) {
+      selected.add(item.id);
+      redownload.add(item.id);
+    }
+  }
+  retainedPicks = null;
+}
 
 // Looking at deadlines alone shouldn't consume the 'Newly added' indicators.
 $('#viewFiles').addEventListener('click', async () => {
@@ -738,6 +794,7 @@ $('#viewFiles').addEventListener('click', async () => {
     try {
       renderList();
       await matchSaved(true);
+      restorePicks();
     } finally { scanning = false; update(); }
   }
   if (!folder || !document.querySelector('#assignmentBoard').hidden) return;
@@ -804,9 +861,11 @@ const folderStatus = $('#folder-status');
 const scanFolders = $('#scan-folders');
 scanFolders.onclick = () => scan(false, site.href);
 
-async function scan(refresh = false, folderPage = '') {
+async function scan(refresh = false, folderPage = '', retry = false) {
   cancelSearch();
-  const keep = folderPage && course ? new Map(course.items.map(item => [item.id, selected.has(item.id)])) : null;
+  const keep = (folderPage || retry) && course;
+  retainedPicks = keep && !filesUnseen ? new Map(course.items.map(item => [item.id, selected.has(item.id)])) :
+    retry ? retainedPicks : null;
   scanning = true;
   folderNotice.hidden = !folderPage;
   if (folderPage) folderStatus.textContent = 'Checking folders…';
@@ -867,12 +926,9 @@ async function scan(refresh = false, folderPage = '') {
     }
     if (payload?.checkedAt && !privateWindow) {
       const time = new Date(payload.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      $('#boardTime').textContent = (payload.cached ? 'Cached ' : 'Checked ') + time + ' · Local time';
-      if (payload.cached) $('#boardTime').title = 'Last checked at ' + time + '. Refresh to check Moodle now.';
-      if (site.origin === MoodleSites.primary && /\/my\/courses\.php$/.test(site.pathname)) {
-        preload.checked = (await chrome.storage.local.get({ preloadCourses: true })).preloadCourses;
-        $('#preloadOption').hidden = false;
-      }
+      $('#boardTime').textContent = (payload.reused ? 'Oldest check ' : payload.cached ? 'Cached ' : 'Checked ') + time + ' · Local time';
+      if (payload.reused) $('#boardTime').title = 'Reusing earlier results from ' + time + '. Refresh to check Moodle now.';
+      else if (payload.cached) $('#boardTime').title = 'Last checked at ' + time + '. Refresh to check Moodle now.';
     }
     if (!payload) {
       showEmpty('Page changed', 'Open the downloader again on the course page you want to scan.');
@@ -897,15 +953,22 @@ async function scan(refresh = false, folderPage = '') {
       void assignments.show(payload, tab, site, refresh === true).catch(() => assignments.clear());
       if (payload.assignmentPage) return;
     }
-    if (payload?.courses) {
+    // Include dashboard preferences even when there are no downloadable files.
+    const { prefs, folders } = payload.courses || payload.items.length
+      ? await scanPreferences(payload.courses || [payload]) : {};
+    if (prefs && site.origin === MoodleSites.primary && !privateWindow) {
+      preload.checked = prefs.preloadCourses;
+      if (payload.checkedAt && /\/my\/courses\.php$/.test(site.pathname)) $('#preloadOption').hidden = false;
+    }
+    if (payload.courses) {
       overviewUrl = payload.overviewUrl;
-      await prepareOverview(payload);
+      prepareOverview(payload, folders);
       if (!payload.items.length) {
         const failed = payload.courses.filter(c => c.unavailable).length;
         const folders = payload.courses.filter(c => c.folderCount);
         showEmpty(failed ? 'Could not read all courses' : folders.length ? 'Files may be inside folders' : payload.courses.length
           ? 'No downloadable files found in these courses' : 'No courses on this page',
-          failed ? failed + ' unavailable. Check your login and rescan.' : payload.courses.length
+          failed ? failed + ' unavailable. See Assignments for details and retry.' : payload.courses.length
             ? 'Open an individual course to check for folders or additional sections.'
             : 'Check your Moodle filters or wait for the course cards, then rescan.');
         for (const entry of folders) {
@@ -925,11 +988,9 @@ async function scan(refresh = false, folderPage = '') {
       showEmpty('No course files found', 'Check that you’re signed in. If this course loads one chapter at a time, open it and rescan.');
       return;
     }
-    const custom = payload.courses ? {} : (await folderPreferences([payload]))[0];
-    const prefs = await chrome.storage.local.get({ renameMode: 'original',
-      skipSaved: true, bundle: true, preloadCourses: true });
-    if (site.origin === MoodleSites.primary && !privateWindow) preload.checked = prefs.preloadCourses;
+    const custom = payload.courses ? {} : folders[0];
     if (course?.courseKey !== payload.courseKey) {
+      retainedPicks = null;
       collapsed.clear();
       automaticFolds.clear();
       search.value = '';
@@ -939,6 +1000,7 @@ async function scan(refresh = false, folderPage = '') {
     course = { ...payload, origin: site.origin, preferenceKey: custom.key, defaultName: info.folder,
       renameMode: prefs.renameMode, skipSaved: prefs.skipSaved, bundle: prefs.bundle,
       folderName: custom.name || info.folder };
+    for (const item of course.items) indexFile(item);
     if (course.courses) {
       for (const entry of course.courses) if (!knownFolders.has(entry.folderName)) collapsed.add(entry.folderName);
     }
@@ -967,7 +1029,7 @@ async function scan(refresh = false, folderPage = '') {
     updatedIds.clear();
     filesUnseen = !!course.courses && document.body.classList.contains('assignment-view');
     if (filesUnseen) {
-      rows = [];
+      rowBlocks = [];
       groups = [];
       visible = [];
       list.replaceChildren();
@@ -975,15 +1037,7 @@ async function scan(refresh = false, folderPage = '') {
     }
     renderList();
     await matchSaved(true);
-    if (keep) {
-      for (const item of course.items) {
-        if (keep.get(item.id) === false) selected.delete(item.id);
-        if (keep.get(item.id) && savedIds.has(item.id)) {
-          selected.add(item.id);
-          redownload.add(item.id);
-        }
-      }
-    }
+    restorePicks();
   } catch (err) {
     folderNotice.hidden = true;
     assignments.clear();
@@ -1161,6 +1215,7 @@ $('#reveal').onclick = async () => {
   }
 };
 $('#refresh').onclick = () => scan(true);
+$('#retryCourses').onclick = () => scan(false, '', true);
 $('#open-utm').onclick = () => chrome.tabs.create({ url: overviewUrl || 'https://elearning.utm.my/' });
 $('#downloads').onclick = () => chrome.tabs.create({ url: 'chrome://downloads/' });
 $('#dismiss').onclick = () => {
@@ -1187,9 +1242,28 @@ $('#retry').onclick = () => {
     folderName: course.folderName,
     renameMode: course.renameMode, skipSaved: false, bundle: course.bundle, incognito: privateWindow, items });
 };
+// Progress messages carry a full snapshot. Check row state without touching
+// the DOM, including transitions that leave the completed count unchanged.
+function bytesOnly(previous, next) {
+  if (previous?.status !== 'running' || next?.status !== 'running' ||
+      previous.startedAt !== next.startedAt || previous.courseKey !== next.courseKey ||
+      previous.phase !== next.phase || previous.archiveName !== next.archiveName ||
+      previous.folderName !== next.folderName || previous.items.length !== next.items.length) return false;
+  let changed = false;
+  for (let i = 0; i < next.items.length; i++) {
+    const a = previous.items[i], b = next.items[i];
+    if (a.id !== b.id || a.status !== b.status || a.fileType !== b.fileType ||
+        a.resolvedFilename !== b.resolvedFilename || a.error !== b.error) return false;
+    if (a.bytesReceived !== b.bytesReceived || a.totalBytes !== b.totalBytes) changed = true;
+  }
+  return changed;
+}
+
 chrome.runtime.onMessage.addListener(message => {
   if (message?.type === 'JOB_PROGRESS') {
+    const progressOnly = bytesOnly(job, message.job);
     job = message.job;
+    if (progressOnly) return updateProgress();
     update();
     if (!running()) {
       if (thisCourse()) {

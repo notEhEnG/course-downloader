@@ -157,8 +157,8 @@ const DownloadHistory = (() => {
     const visible = entries.filter(entry => {
       if (filter !== 'all' && entry.status !== filter) return false;
       if (!terms.length) return true;
-      const text = [entry.courseName, entry.title, entry.filename, entry.archiveName].join(' ').toLowerCase();
-      return terms.every(term => text.includes(term));
+      for (const term of terms) if (!entry.searchText.includes(term)) return false;
+      return true;
     });
     get('historyCount').hidden = !terms.length && filter === 'all';
     get('historyCount').textContent = visible.length + (visible.length === 1 ? ' result' : ' results');
@@ -197,7 +197,10 @@ const DownloadHistory = (() => {
       if (ticket !== revision) return;
       if (!Array.isArray(result?.entries)) throw new Error();
       period = result.days;
-      entries = result.entries;
+      entries = result.entries.map(entry => ({
+        ...entry,
+        searchText: [entry.courseName, entry.title, entry.filename, entry.archiveName].join(' ').toLowerCase()
+      }));
       trackedCount = result.trackedCount || 0;
       if (!entries.length) {
         filter = 'all';

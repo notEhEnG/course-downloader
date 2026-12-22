@@ -64,8 +64,7 @@ async function checkSemester(tab, popup, worker) {
   assert.ok(await popup.evaluate(() => {
     const item = { ...course.items[0], fileType: 'TXT', isPdf: false };
     return ['https://example.invalid/doc.txt', 'https://ebwise.mmu.edu.my/doc.txt'].every(url => {
-      const row = makeFile({ ...item, url });
-      rows.pop();
+      const row = makeFile({ ...item, url }, []);
       return !row.querySelector('a').hasAttribute('href');
     });
   }));
@@ -92,6 +91,8 @@ async function checkSemester(tab, popup, worker) {
   await rescan(popup);
   assert.equal(await type.inputValue(), 'PDF', 'rescan resets a manual MP4 filter');
   assert.equal(await popup.locator('#download').innerText(), 'Download 1 PDF');
+  await popup.locator('#search').fill('semester');
+  assert.equal(await popup.locator('#list .file').count(), 0, 'the course title must not match every file');
   await popup.locator('#search').fill('missing file');
   await popup.getByRole('button', { name: 'Clear search', exact: true }).click();
   assert.equal(await type.inputValue(), 'PDF', 'clearing search must preserve the selected format');
@@ -131,6 +132,14 @@ async function checkSemester(tab, popup, worker) {
   console.log('PASS saved PDF, manual recheck and revised resource at the same link');
 
   await openHistory(popup, 180);
+  const query = popup.locator('#historySearch');
+  await query.fill('GUIDE   fictional  lab');
+  assert.equal(await popup.locator('#historyList li').count(), 1);
+  await query.fill('fictional unknown');
+  assert.equal(await popup.locator('#historyList li').count(), 0);
+  await query.fill('semester guide');
+  assert.equal(await popup.locator('#historyList li').count(), 1);
+  assert.ok(!(await history()).entries.some(entry => 'searchText' in entry));
   await popup.locator('#historyClear').click();
   await popup.locator('#historyDelete').click();
   await popup.locator('#historyClose').click();
@@ -167,7 +176,7 @@ async function checkSemester(tab, popup, worker) {
   console.log('PASS PDF-only default, manual formats, rescan and explicit access to video-only courses');
 }
 
-async function checkControls(tab, popup) {
+async function checkControls(tab, popup, worker) {
   await tab.goto(courseUrl);
   await tab.locator('main').evaluate(main => main.insertAdjacentHTML('beforeend',
     '<a href="/mod/resource/view.php?id=992015">Other resource</a>'));
@@ -252,6 +261,22 @@ async function checkControls(tab, popup) {
   const activeLabel = await popup.locator('#status').getAttribute('title');
   assert.ok(activeLabel.includes(await popup.evaluate(() => job.items[0].title)));
   assert.match(activeLabel, /4\.2 \/ 18 MB/);
+  const snapshot = await popup.evaluate(() => {
+    window.rowWrites = 0;
+    const observer = new MutationObserver(records => { window.rowWrites += records.length; });
+    observer.observe(list, { attributes: true, childList: true, subtree: true });
+    return job;
+  });
+  const tick = () => worker.evaluate(job =>
+    chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job }).catch(() => {}), snapshot);
+  snapshot.items[0].bytesReceived = 9_000_000;
+  await tick();
+  await popup.getByText('50%', { exact: true }).waitFor();
+  assert.equal(await popup.evaluate(() => window.rowWrites), 0);
+  snapshot.items[0].status = 'resolving';
+  await tick();
+  await popup.locator('.file .result').filter({ hasText: 'Checking link' }).waitFor();
+  assert.ok(await popup.evaluate(() => window.rowWrites > 0));
   await popup.evaluate(() => {
     job.status = 'done_with_errors';
     job.failed = 1;
@@ -434,7 +459,7 @@ async function checkAssignments(tab, popup) {
   assert.match(await popup.locator('#viewAssignments').getAttribute('aria-label'), /2 pending, 4 total, 1 due soon/);
   assert.ok(await open.isHidden());
   assert.ok(await popup.locator('#download').isHidden());
-  assert.deepEqual(await board.locator('details').evaluateAll(nodes => nodes.map(el => el.dataset.group)),
+  assert.deepEqual(await board.locator('#assignmentList details').evaluateAll(nodes => nodes.map(el => el.dataset.group)),
     ['soon', 'upcoming', 'unknown', 'submitted']);
   assert.equal(await board.locator('.unknown .time-left, .submitted .time-left').count(), 0);
   assert.ok(await board.locator('.submitted').isHidden());
@@ -473,7 +498,7 @@ async function checkAssignments(tab, popup) {
   assert.ok(await popup.locator('#download').isHidden());
   assert.ok(await popup.locator('#empty').isVisible());
   await popup.locator('#viewAssignments').click();
-  await board.locator('summary').click();
+  await board.locator('#assignmentList summary').click();
   assert.ok(await board.locator('.submitted').first().isVisible());
   mode = 'complete';
   await tab.reload();
@@ -596,7 +621,7 @@ async function checkCourseFilters(tab, popup) {
   const filters = popup.locator('#courseFilters');
   const buttons = filters.locator('button');
   const board = popup.locator('#assignmentBoard');
-  const order = () => board.locator('details').evaluateAll(nodes => nodes.map(el => el.dataset.group));
+  const order = () => board.locator('#assignmentList details').evaluateAll(nodes => nodes.map(el => el.dataset.group));
   assert.deepEqual(await order(), ['upcoming', 'past']);
   assert.equal(await buttons.count(), 7);
   assert.equal(await buttons.first().textContent(), 'All (6)');
@@ -660,6 +685,10 @@ async function checkResourceDiscovery(tab, popup) {
     const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
     if (url === base + 'course/view.php?id=55') {
       return html('<h1>DEMO1100 Design</h1><a href="/pluginfile.php/1/notes.pdf">Notes</a>' +
+        '<div id="courseindex-content"><a href="/pluginfile.php/9/index.pdf">Index</a>' +
+        '<a href="' + folder + '9">Index</a><a href="' + base + 'mod/assign/view.php?id=9">Index</a></div>' +
+        '<div class="activity"><img alt="PDF"><img class="activityicon" alt="PowerPoint">' +
+        '<a href="' + base + 'mod/resource/view.php?id=12">Deck</a></div>' +
         '<a href="' + folder + '1&extra=ignored">Tutorials</a><a href="' + folder + '1">Tutorials</a>' +
         '<a href="' + folder + '2">Locked</a><a href="' + folder + '3">Slides</a>' +
         '<a href="https://example.org/mod/folder/view.php?id=44">Foreign</a>' +
@@ -683,6 +712,8 @@ async function checkResourceDiscovery(tab, popup) {
   await open('course/view.php?id=55');
   await popup.getByText('3 folders found').waitFor();
   assert.equal(requests.length, 1, 'folder discovery is local');
+  assert.deepEqual(await popup.evaluate(() => course.items.map(item => item.fileType)), ['PDF', 'PPT']);
+  assert.equal(await popup.evaluate(() => course.assignments.length), 0);
   await popup.locator('#clear').click();
   await popup.locator('#scan-folders').click();
   await popup.getByText('2 files added · 1 folder unavailable').waitFor();
@@ -705,6 +736,7 @@ async function checkFolderAndTypeEdges(tab, popup) {
   const inline = '<div class="activity">' + folder(1) + '<div class="foldertree">' + pdf + '</div></div>' +
     '<div class="activity">' + folder(2) + '<span class="fp-filename-icon">' + pdf + '</span></div>';
   const fetched = [];
+  let includeSlides = true;
   const near = new Date(Date.now() + 3600_000).toISOString();
   await tab.route(base + '**', route => {
     const url = new URL(route.request().url());
@@ -723,7 +755,8 @@ async function checkFolderAndTypeEdges(tab, popup) {
     if (url.pathname.endsWith('/course/view.php')) {
       if (id === 5) return html(Array.from({length: 100}, (_, i) =>
         '<a href="/pluginfile.php/5/week' + i + '.pdf">Sheet ' + i + '</a>').join(''));
-      const files = id === 2 ? folder(3) + folder(4) : id === 3 ? pdf + resource : inline;
+      const slides = includeSlides ? '<a href="/pluginfile.php/8/lab.pptx">Slides</a>' : '';
+      const files = id === 2 ? folder(3) + folder(4) + slides : id === 3 ? pdf + resource : inline;
       return html('<h1>DEMO100' + id + ' Test</h1>' + files +
         '<a href="' + base + 'mod/assign/view.php?id=' + id + '">Tugasan</a>');
     }
@@ -784,7 +817,17 @@ async function checkFolderAndTypeEdges(tab, popup) {
   assert.equal(await popup.locator('#list .file').count(), 0);
   await popup.locator('#viewFiles').click();
   await popup.locator('#download:enabled').waitFor();
-  assert.match(await popup.locator('#list .skipped').first().innerText(), /DEMO1002.*2 folders \(open course to scan\)/);
+  assert.match(await popup.locator('#list .skipped').first().innerText(),
+    /DEMO1002.*No matching files · 2 folders \(open course to scan\)/);
+  assert.equal(await popup.locator('#list .file').count(), 0);
+  await popup.locator('#type').selectOption('all');
+  const query = popup.locator('#search');
+  await query.fill('  PPT   demo1002 lab  ');
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Slides']);
+  await query.fill('demo1003  recording mp4');
+  assert.deepEqual(await popup.locator('.file .name').allTextContents(), ['Recording']);
+  await query.fill('');
+  assert.equal(await popup.locator('.file').count(), 0, 'search expansions are temporary');
   assert.deepEqual(fetched.sort(), [3, 3, 4], 'no automatic folder requests on dashboard');
   await popup.reload();
   await popup.locator('#viewFiles').click();
@@ -805,6 +848,7 @@ async function checkFolderAndTypeEdges(tab, popup) {
   await popup.locator('#type').selectOption('MP4');
   assert.equal(await popup.locator('.check-type').count(), 0);
   assert.equal(await popup.locator('#summary').innerText(), '2 of 2 selected');
+  includeSlides = false;
   await tab.locator('main > a').evaluateAll(links => links.slice(1).forEach(link => link.remove()));
   await popup.reload();
   await popup.locator('#viewFiles').click();
@@ -826,6 +870,141 @@ async function checkFolderAndTypeEdges(tab, popup) {
   assert.ok(!await popup.locator('#list').evaluate(el => el.inert));
   await popup.clock.resume();
   console.log('PASS folder filters, inline folders, Malay dates and priorities, tab-only type hints, 60ms debounce');
+}
+
+async function checkDashboardRecovery(tab, popup) {
+  const root = 'https://elearning.utm.my/recovery/';
+  const attempts = new Map();
+  const reads = [];
+  let mode;
+  await tab.route(root + '**', route => {
+    const url = new URL(route.request().url());
+    const id = Number(url.searchParams.get('id'));
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url.pathname.endsWith('/my/courses.php')) {
+      return html([2, 3, 4, 5, 6, 7].map(i =>
+        '<a href="' + root + 'course/view.php?id=' + i + '">DEMO100' + i + ' Design</a>').join(''));
+    }
+    const link = '<a href="' + root + 'mod/assign/view.php?id=' + id + '">Tutorial ' + id + '</a>';
+    if (url.pathname.endsWith('/course/view.php')) {
+      reads.push('course' + id);
+      attempts.set(id, (attempts.get(id) || 0) + 1);
+      if (id !== 2 && (mode === 'down' || (mode === 'flaky' && attempts.get(id) === 1))) {
+        return route.fulfill({ status: 503, body: 'temporary' });
+      }
+      return html('<h1>DEMO100' + id + ' Design</h1>' + link +
+        '<a href="/pluginfile.php/' + id + '/notes.pdf">Notes</a>');
+    }
+    if (url.pathname.endsWith('/mod/assign/index.php')) {
+      reads.push('status' + id);
+      if (mode === 'status' && id === 5) return route.fulfill({ status: 503, body: '' });
+      return html('<table><tr><td>' + link + '</td><td>15 Jan 2027</td><td>Submitted for grading</td></tr></table>');
+    }
+    return route.abort();
+  });
+  const ready = async () => {
+    await popup.locator('#refresh:enabled').waitFor();
+    await popup.locator('#assignmentBoard').waitFor();
+  };
+  async function open(kind) {
+    mode = kind;
+    attempts.clear();
+    reads.length = 0;
+    await tab.goto(root + 'my/courses.php');
+    await tab.bringToFront();
+    if (kind === 'flaky') {
+      await tab.waitForTimeout(650); // Past the automatic preload delay.
+      assert.deepEqual(reads, [], 'disabled preload must be quiet until the popup opens');
+    }
+    await popup.reload();
+    await ready();
+  }
+  const warning = popup.locator('#courseWarning');
+  await popup.evaluate(() => chrome.storage.local.set({ preloadCourses: false }));
+  await open('flaky');
+  assert.ok(!await popup.locator('#preloadCourses').isChecked());
+  assert.ok(await warning.isHidden());
+  assert.equal(await popup.locator('#fileTotal').textContent(), '6');
+  assert.equal(attempts.get(2), 1);
+  for (const id of [3, 4, 5, 6, 7]) assert.equal(attempts.get(id), 2);
+  reads.length = 0;
+  await popup.reload();
+  await ready();
+  assert.deepEqual(reads, [], 'manual UTM scan is cached with preload off');
+  const time = popup.locator('#boardTime');
+  assert.match(await time.innerText(), /^Cached /);
+  assert.match(await time.getAttribute('title'), /Refresh to check Moodle now/);
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#download:enabled').waitFor();
+  const toggles = popup.locator('.group-head button');
+  const files = popup.locator('#list .file input');
+  assert.equal(await files.count(), 0);
+  assert.equal(await popup.evaluate(() => chosen().length), 6);
+  await toggles.nth(2).click();
+  assert.equal(await files.count(), 1);
+  await toggles.first().click();
+  await toggles.nth(1).click();
+  await files.first().click();
+  await files.nth(2).click({ modifiers: ['Shift'] });
+  assert.equal(await popup.locator('#summary').innerText(), '3 of 6 selected', 'range follows DOM order');
+  await toggles.first().click();
+  await popup.locator('.group-head input').first().check();
+  await toggles.first().click();
+  assert.equal(await files.count(), 3);
+  assert.ok(await files.first().isChecked());
+  await popup.locator('#expand').click();
+  await popup.locator('#expand').click();
+  assert.equal(await files.count(), 6);
+  await popup.evaluate(() => {
+    assignments.clear();
+    return assignments.show({ courses: [{ courseName: 'Unknown', unavailable: true,
+      failure: 'constructor', assignments: [], items: [] }] }, {}, site);
+  });
+  assert.match(await warning.locator('li').textContent(), /Course unavailable/);
+  assert.doesNotMatch(await warning.textContent(), /undefined|function|constructor/);
+  await open('down');
+  assert.equal(await popup.locator('#fileTotal').textContent(), '1');
+  assert.match(await warning.innerText(), /5 courses unavailable.*Server error/);
+  assert.doesNotMatch(await warning.innerText(), /sign.in/i);
+  await warning.locator('summary').click();
+  assert.equal(await warning.locator('li').count(), 5);
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#download:enabled').waitFor();
+  await popup.locator('#clear').click();
+  await popup.locator('#viewAssignments').click();
+  mode = 'ok';
+  reads.length = 0;
+  await popup.locator('#retryCourses').click();
+  await ready();
+  assert.equal(reads.length, 10);
+  assert.match(await time.innerText(), /^Oldest check /);
+  assert.match(await time.getAttribute('title'), /earlier results.*Refresh to check Moodle now/);
+  assert.ok(!reads.includes('course2') && !reads.includes('status2'));
+  assert.ok(await warning.isHidden());
+  await popup.locator('#viewFiles').click();
+  await popup.locator('#download:enabled').waitFor();
+  assert.equal(await popup.locator('#summary').innerText(), '5 of 6 selected');
+  await open('status');
+  assert.match(await warning.innerText(), /Status unavailable/);
+  mode = 'ok';
+  reads.length = 0;
+  await popup.locator('#retryCourses').click();
+  await ready();
+  assert.deepEqual(reads, ['status5']);
+  assert.ok(await warning.isHidden());
+  assert.equal(await popup.locator('#assignmentBoard a.submitted').count(), 6);
+  reads.length = 0;
+  await popup.evaluate(() => {
+    const get = chrome.storage.local.get.bind(chrome.storage.local);
+    window.prefReads = 0;
+    chrome.storage.local.get = keys => { window.prefReads++; return get(keys); };
+  });
+  await popup.locator('#refresh').click();
+  await ready();
+  assert.equal(await popup.evaluate(() => window.prefReads), 1);
+  assert.equal(await time.getAttribute('title'), null);
+  assert.equal(reads.length, 12, 'Refresh still checks all courses');
+  console.log('PASS one-shot recovery, failure details, retained picks, retry missing courses or status only and full refresh');
 }
 
 async function checkManualDashboard(tab) {
@@ -938,11 +1117,12 @@ async function run() {
     }));
     const popup = await opened;
     await checkSemester(tab, popup, worker);
-    await checkControls(tab, popup);
+    await checkControls(tab, popup, worker);
     await checkAssignments(tab, popup);
     await checkResourceDiscovery(tab, popup);
     await checkCourseFilters(tab, popup);
     await checkFolderAndTypeEdges(tab, popup);
+    await checkDashboardRecovery(tab, popup);
     await checkManualDashboard(tab);
     await checkPortals(tab, popup);
     // Simulate new popup files loaded with the previous manifest.

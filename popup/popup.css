@@ -606,7 +606,27 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
-#courseWarning { padding: 8px var(--gutter); color: var(--error); font-size: 12px; }
+#courseWarning {
+  flex: none;
+  position: relative;
+  padding: 5px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+#courseWarning summary { padding: 6px 60px 6px 0; color: var(--error); cursor: pointer; }
+#courseWarning ul { padding: 0; margin: 0; max-height: min(128px, 21vh); overflow-y: auto; }
+#courseWarning li { display: flex; gap: 10px; padding: 4px 0; color: var(--muted); }
+#courseWarning strong { flex: 1; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#retryCourses {
+  position: absolute;
+  right: var(--gutter);
+  top: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  color: var(--brand);
+  background: var(--tint);
+}
+#retryCourses:enabled:hover { color: var(--ink); border-color: var(--brand); }
 #assignmentDialog[open] { display: flex; flex-direction: column; width: min(440px, 96vw); padding: 14px 16px; }
 #assignmentDialog h2 { font-size: 18px; }
 #assignmentSummary { color: var(--muted); margin: 0 0 6px; }

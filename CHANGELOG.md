@@ -1,5 +1,13 @@
 # Course Downloader for Moodle changelog
 
+## [v1.12.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.12.0) — 22 Dec 2026
+
+- **My courses** explains incomplete scans. **Retry** keeps your selections and rechecks missing courses or assignment lists while earlier results are fresh. **Refresh** checks everything again.
+- Manual UTM scans can reuse results for up to five minutes in the same tab even with **Preload courses** off. **Oldest check** shows when the earliest reused results were checked.
+- Search across file names, sections and formats in any word order. On **My courses**, include a course code or folder name. An individual course’s title no longer makes every file match.
+- Collapsed courses load their file rows when opened. Large history checks, page scans and download progress updates do less work.
+- No new permissions or automatic requests on optional portals.
+
 ## [v1.11.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.11.0) — 22 Dec 2026
 
 - Recognizes Bahasa Melayu assignment dates and submission statuses alongside English. Course filters show due-soon and overdue indicators.

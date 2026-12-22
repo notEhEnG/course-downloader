@@ -1,12 +1,14 @@
 # Learning portal coverage
 
-**v1.11.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.12.0** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+**v1.12.0** was tested in Chrome 159 on Windows with fictional courses. Checks covered manual dashboard reuse with preloading off, retrying only missing courses or assignment lists, multi-word searches, selection across collapsed courses and download progress. Signed-in portals and Edge remain unverified for this version.
 
 **v1.11.0** was checked in Chrome 159 on Windows with fictional Moodle courses. Tests covered English and Bahasa Melayu assignment labels, priority dots, inline and linked folders, tab-only type hints, cached scans and search in a 100-file list. Malay submission labels were checked against Moodle’s [4.5](https://download.moodle.org/langpack/4.5/), [5.0](https://download.moodle.org/langpack/5.0/) and [5.1](https://download.moodle.org/langpack/5.1/) language packs. Signed-in university accounts and custom translations remain unverified.
 
