@@ -490,12 +490,12 @@ function update() {
     const videos = selection.filter(i => i.fileType === 'MP4' || i.fileType === 'VIDEO').length;
     $('#save-mode').textContent = zipped ? 'One ZIP in Downloads' +
       (videos && !activeBatch ? ' · ' + videos + (videos === 1 ? ' video' : ' videos') : '') :
-      videoOnly(activeBatch ? job.items : selection) ? 'Save to Videos in each course folder' : 'Save to Downloads';
-    const archive = zipped && (activeBatch ? job.archiveName :
-      CourseFolder.archiveLayout(selection, course.folderName).archiveName);
-    $('#folder-name').textContent = archive || (!course.courses ? target.folderName :
+      videoOnly(activeBatch ? job.items : selection) ? 'Save to VIDEOS in each course folder' : 'Save to Downloads';
+    const archive = zipped && (activeBatch ? job : CourseFolder.archiveLayout(selection, course.folderName));
+    const destination = archive && CourseFolder.archivePath(archive, ' / ');
+    $('#folder-name').textContent = destination || (!course.courses ? target.folderName :
       folders.size ? folders.size + ' course folder' + (folders.size === 1 ? '' : 's') : 'One folder per course');
-    $('#destination').title = archive ? 'Downloads / ' + archive :
+    $('#destination').title = destination ? 'Downloads / ' + destination :
       course.courses ? 'Review course folders' : 'Downloads / ' + target.folderName;
   }
   const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
@@ -1131,9 +1131,11 @@ function previewPath() {
   if (!course.courses) folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
   const folder = course.courses ? sample.courseFolder : name || course.defaultName;
   const category = sample.fileType === 'FILE' ? 'By file type' : CourseFolder.category(sample.fileType);
-  const root = archive ? archive.archiveName : 'Downloads';
-  $('#path').textContent = selection.length ?
-    [root, !archive.singleCourse && folder, category].filter(Boolean).join(' / ') : 'No files selected';
+  const parts = ['Downloads'];
+  if (archive) parts.push(CourseFolder.archivePath(archive, ' / '));
+  if (!archive || !archive.archiveFolder) parts.push(folder);
+  if (!archive || category !== archive.archiveCategory) parts.push(category);
+  $('#path').textContent = selection.length ? parts.join(' / ') : 'No files selected';
 }
 
 function updateSkipHint() {

@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.13.1 · 22 December 2026**
+**Course Downloader for Moodle · 1.13.2 · 22 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -17,7 +17,7 @@ Choosing **Scan folders** requests the linked folder pages in the open Moodle co
 
 During a user-initiated dashboard scan, a temporary network or server error can trigger one extra request for that course. Automatic preloading alone does not retry failed pages. **Retry** can reuse successful results in the same tab within their original time limit. A sign-in or rate-limit response stops new requests for that scan.
 
-Video-only batches save separately by default. The browser reuses matching course folders under Downloads. The extension does not search for extracted files.
+Video-only batches save separately by default. The browser saves single-course ZIPs and later individual files in the same course folder under Downloads. The extension does not search for extracted files or modify existing ZIPs.
 
 If a video link times out while opening, a download you started may request the link once more after checking site access. This also applies to videos in a ZIP.
 

@@ -125,7 +125,7 @@ test('unknown Moodle resources become MP4 jobs and keep only short revision stri
   assert.equal(session.downloadJob.completed, 3);
   assert.deepEqual(session.downloadJob.items.map(item => item.revision), ['r7', '', '']);
   assert.ok(session.downloadJob.items.every(item => item.fileType === 'MP4' && !item.isPdf));
-  assert.equal(downloads[0].filename, 'Lab/Videos/Demo.mp4');
+  assert.equal(downloads[0].filename, 'Lab/VIDEOS/Demo.mp4');
   const folder = vm.runInContext('CourseFolder', env);
   for (const mode of ['smart', 'title']) assert.equal(folder.rename({ title: 'Demo.MP4' }, 'abc.mp4', mode), 'Demo.mp4');
 });

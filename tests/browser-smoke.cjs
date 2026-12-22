@@ -17,7 +17,9 @@ const supportsMenus = supportsPreview && !(major === 1 && minor === 4 && patch =
 const semester = major > 1 || (major === 1 && minor >= 5);
 
 const flat = major > 1 || minor > 5 || (minor === 5 && patch >= 1);
-const typedFolders = readFileSync(path.join(extension, 'course.js'), 'utf8').includes('function category(');
+const courseSource = readFileSync(path.join(extension, 'course.js'), 'utf8');
+const typedFolders = courseSource.includes('function category(');
+const courseZips = courseSource.includes('function archivePath(');
 const checksCleanup = major > 1 || minor > 5 || (minor === 5 && patch >= 2);
 const pdfDefault = major > 1 || minor > 5 || (minor === 5 && patch >= 3);
 const origin = 'https://elearning.utm.my';
@@ -196,22 +198,26 @@ async function checkFolders(popup) {
 
   await destination.click();
   await dialog.waitFor();
-  await waitForText(dialog.locator('#path'), typedFolders ? /^ZZTEST1201 - Fictional Design\.zip \/ Slides$/ : flat ? /^ZZTEST1201 - Fictional Design$/ : /Week 01/);
+  await waitForText(dialog.locator('#path'), courseZips ? /^Downloads \/ ZZTEST1201 - Fictional Design \/ LECTURE NOTES\.zip$/ :
+    typedFolders ? /^ZZTEST1201 - Fictional Design\.zip \/ Slides$/ : flat ? /^ZZTEST1201 - Fictional Design$/ : /Week 01/);
   await input.fill(savedFolder);
   if (flat) assert.equal(await group.count(), 0);
   else await group.uncheck();
-  await waitForText(dialog.locator('#path'), typedFolders ? /^Offline fixtures\.zip \/ Slides$/ :
+  await waitForText(dialog.locator('#path'), courseZips ? /^Downloads \/ Offline fixtures \/ LECTURE NOTES\.zip$/ :
+    typedFolders ? /^Offline fixtures\.zip \/ Slides$/ :
     semester ? /^Offline fixtures$/ : /^Downloads \/ Offline fixtures$/);
   if (typedFolders) {
     assert.equal(await dialog.locator('.sample .caption').innerText(), 'Example inside the ZIP');
     await dialog.locator('#bundle').uncheck();
-    await waitForText(dialog.locator('#path'), /^Downloads \/ Offline fixtures \/ Slides$/);
+    await waitForText(dialog.locator('#path'), courseZips ?
+      /^Downloads \/ Offline fixtures \/ LECTURE NOTES$/ : /^Downloads \/ Offline fixtures \/ Slides$/);
     await dialog.locator('#bundle').check();
   }
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   await popup.reload();
-  await waitForText(popup.locator('#folder-name'), typedFolders ? /^Offline fixtures\.zip$/ : /^Offline fixtures$/);
+  await waitForText(popup.locator('#folder-name'), courseZips ? /^Offline fixtures \/ LECTURE NOTES\.zip$/ :
+    typedFolders ? /^Offline fixtures\.zip$/ : /^Offline fixtures$/);
   await waitForText(popup.locator('#summary'), pdfDefault ? /^3 of 3 selected$/ :
     semester ? /^4 of 4 selected$/ : /^2 of 3 selected$/);
   await destination.click();
@@ -406,9 +412,11 @@ async function checkDashboard(popup) {
   assert.equal(await popup.locator('#download').isDisabled(), true);
   await popup.getByRole('checkbox', { name: 'Select files in ' + savedFolder }).check();
   await waitForText(summary, /^3 of 4 selected$/);
-  await waitForText(popup.locator('#folder-name'), typedFolders ? /^Offline fixtures\.zip$/ : /^1 course folder$/);
+  await waitForText(popup.locator('#folder-name'), courseZips ? /^Offline fixtures \/ LECTURE NOTES\.zip$/ :
+    typedFolders ? /^Offline fixtures\.zip$/ : /^1 course folder$/);
   await popup.locator('#destination').click();
   await waitForText(popup.locator('#settings #path'),
+    courseZips ? /^Downloads \/ Offline fixtures \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^Offline fixtures\.zip \/ Slides$/ : flat ? /^Offline fixtures$/ : semester ? /^Offline fixtures \/ Week or chapter$/ :
       supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);
   await popup.locator('#settings').getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -510,7 +518,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   const file = path.join(directory, files[0]);
   const entries = require('node:child_process').execFileSync('python', ['-c',
     'import sys,zipfile,json; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps(sorted(z.namelist())))', file]);
-  const slides = typedFolders ? 'Slides/' : '';
+  const slides = courseZips ? 'LECTURE NOTES/' : typedFolders ? 'Slides/' : '';
   assert.deepEqual(JSON.parse(entries), ['Offline fixtures/' + slides + 'lab.pdf', 'Offline fixtures/' + slides + 'lecture.pdf',
     'Offline fixtures/' + slides + 'practice.pdf', 'ZZTEST1202 - Fixture Lab/' + slides + 'handbook.pdf']);
   const reopened = await openPopup('/my/courses.php');

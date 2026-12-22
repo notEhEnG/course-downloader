@@ -199,7 +199,7 @@ async function archiveEvent(message, sender) {
       try {
         job.phase = 'saving';
         job.archiveId = await chrome.downloads.download({
-          url: message.url, filename: job.archiveName, conflictAction: 'uniquify', saveAs: false
+          url: message.url, filename: CourseFolder.archivePath(job), conflictAction: 'uniquify', saveAs: false
         });
         await saveJob(job, false);
         pollDownload(job.archiveId);

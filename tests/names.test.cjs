@@ -4,39 +4,44 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
-const { rename, segment, parse, path, archiveLayout } = vm.runInNewContext(readFileSync('course.js', 'utf8') + '\nCourseFolder');
+const { rename, segment, parse, path, archiveLayout, archivePath } = vm.runInNewContext(readFileSync('course.js', 'utf8') + '\nCourseFolder');
 const item = { courseName: 'ABC1234-09 Example', section: 'Week 3', title: 'ABC1234_Week 3__Circuit analysis_v2.pdf' };
 
-test('a ZIP includes one type directory and adds course directories for several courses', () => {
-  const first = { courseFolder: 'Circuits', resolvedFilename: 'Lab.pdf' };
-  const other = { ...first, courseFolder: 'Mechanics' };
-  const one = archiveLayout([first, first], 'Dashboard');
-  assert.equal(one.archiveName, 'Circuits.zip');
-  assert.equal(path(one, first), 'Slides/Lab.pdf');
-  const many = archiveLayout([first, other], 'Dashboard');
-  assert.equal(many.archiveName, 'My courses.zip');
-  assert.equal(path(many, first), 'Circuits/Slides/Lab.pdf');
-  assert.equal(path(many, other), 'Mechanics/Slides/Lab.pdf');
-  assert.equal(path({ folderName: 'Other' }, first), 'Circuits/Slides/Lab.pdf');
-  assert.equal(archiveLayout([{}, {}], 'Custom').archiveName, 'Custom.zip');
-});
-
-test('a course extracted under Downloads and later separate downloads share the same folder', () => {
+test('single-course ZIPs share a destination with direct saves before and after extraction', () => {
   const job = { folderName: 'TEST1234 - Design' };
-  const archive = archiveLayout([{}, {}], job.folderName);
-  const extracted = archive.archiveName.slice(0, -4);
-  for (const [category, formats] of Object.entries({
-    Slides: ['pdf', 'PPT', 'pptx', 'odp'], Videos: ['MP4'], Documents: ['doc', 'docx', 'odt', 'txt'],
-    Spreadsheets: ['xls', 'xlsx', 'csv', 'ods'], Archives: ['zip', 'rar', '7z'], Other: ['unknown']
+  for (const [group, formats] of Object.entries({
+    'LECTURE NOTES': ['pdf', 'PPT', 'pptx', 'odp'], VIDEOS: ['MP4', 'mp4'],
+    Documents: ['doc', 'docx', 'odt', 'txt'], Spreadsheets: ['xls', 'xlsx', 'csv', 'ods'],
+    Archives: ['zip', 'rar', '7z']
   })) {
-    for (const ext of formats) {
-      const resolvedFilename = 'Example.' + ext;
-      const entry = { fileType: 'PDF', resolvedFilename };
-      assert.equal(path(job, entry), job.folderName + '/' + category + '/' + resolvedFilename);
-      assert.equal(extracted + '/' + path(archive, entry), path(job, entry));
+    const items = formats.map(fileType => ({ fileType, resolvedFilename: 'Example.' + fileType }));
+    const layout = archiveLayout(items, job.folderName);
+    assert.equal(archivePath(layout), job.folderName + '/' + group + '.zip');
+    for (const entry of items) {
+      assert.equal(path(layout, entry), entry.resolvedFilename);
+      const extracted = archivePath(layout).slice(0, -4) + '/' + path(layout, entry);
+      assert.equal(extracted, path(job, entry));
     }
   }
-  assert.equal(path(job, { courseFolder: 'Custom', resolvedFilename: 'Demo.mp4' }), 'Custom/Videos/Demo.mp4');
+});
+
+test('custom names, mixed types, unexpected extensions and multiple courses keep safe destinations', () => {
+  const first = { fileType: 'PDF', courseFolder: 'Circuits', resolvedFilename: 'Lab.pdf' };
+  const video = { ...first, fileType: 'VIDEO', resolvedFilename: 'Demo.mp4' };
+  const notes = archiveLayout([first, first], 'Dashboard');
+  assert.equal(archivePath(notes), 'Circuits/LECTURE NOTES.zip');
+  assert.equal(path(notes, video), 'VIDEOS/Demo.mp4');
+  assert.equal(path({ folderName: 'Dashboard' }, video), 'Circuits/VIDEOS/Demo.mp4');
+  const mixed = archiveLayout([first, video], 'Dashboard');
+  assert.equal(archivePath(mixed), 'Circuits/Course files.zip');
+  assert.equal(path(mixed, first), 'LECTURE NOTES/Lab.pdf');
+  assert.equal(path(mixed, video), 'VIDEOS/Demo.mp4');
+  const other = { ...first, courseFolder: 'Mechanics' };
+  const many = archiveLayout([first, other], 'Dashboard');
+  assert.equal(archivePath(many), 'My courses.zip');
+  assert.equal(path(many, first), 'Circuits/LECTURE NOTES/Lab.pdf');
+  assert.equal(path(many, other), 'Mechanics/LECTURE NOTES/Lab.pdf');
+  assert.equal(archivePath(archiveLayout([{}, {}], '../CON')), '_CON/Course files.zip');
 });
 
 test('original mode preserves the resolved filename and extension', () => {
@@ -53,7 +58,7 @@ test('remove bidi and delete controls from original names, course names and cust
   for (const mode of ['original', 'title', 'smart', undefined]) {
     const resolvedFilename = rename({ title: name }, name + '.pdf', mode);
     assert.equal(resolvedFilename, 'AB.pdf');
-    assert.equal(path({ folderName: name }, { resolvedFilename }), 'AB/Slides/AB.pdf');
+    assert.equal(path({ folderName: name }, { resolvedFilename }), 'AB/LECTURE NOTES/AB.pdf');
   }
   assert.equal(rename({}, 'CO\u202eN.pdf', 'original'), '_CON.pdf');
   assert.equal(rename({}, name, 'original'), 'AB');

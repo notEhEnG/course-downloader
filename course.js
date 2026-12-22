@@ -41,18 +41,30 @@ const CourseFolder = (() => {
     return { code, section, name, folder };
   }
 
-  // A single-course ZIP already supplies the folder name when extracted.
-  // Use the actual remaining files after saved items have been skipped.
+  // Save a course ZIP beside subsequent downloads even before extraction.
+  // Decide after skipping saved files, using only the remaining courses.
   function archiveLayout(items, folderName) {
     const folder = items[0]?.courseFolder || folderName;
-    const singleCourse = items.every(item => (item.courseFolder || folderName) === folder);
-    return { singleCourse, archiveName: (singleCourse ? segment(folder, 'Course') : 'My courses') + '.zip' };
+    if (items.some(item => (item.courseFolder || folderName) !== folder)) {
+      return { archiveName: 'My courses.zip' };
+    }
+    const group = category(items[0]?.fileType);
+    const archiveCategory = group !== 'Other' && items.every(item => category(item.fileType) === group) ? group : '';
+    return {
+      archiveFolder: segment(folder, 'Course'),
+      archiveName: (archiveCategory || 'Course files') + '.zip',
+      archiveCategory
+    };
+  }
+
+  function archivePath({ archiveFolder, archiveName }, separator = '/') {
+    return archiveFolder ? archiveFolder + separator + archiveName : archiveName;
   }
 
   function category(type) {
     switch (type?.toUpperCase()) {
-      case 'PDF': case 'PPT': case 'PPTX': case 'ODP': return 'Slides';
-      case 'MP4': case 'VIDEO': return 'Videos';
+      case 'PDF': case 'PPT': case 'PPTX': case 'ODP': return 'LECTURE NOTES';
+      case 'MP4': case 'VIDEO': return 'VIDEOS';
       case 'XLS': case 'XLSX': case 'CSV': case 'ODS': return 'Spreadsheets';
       case 'ZIP': case 'RAR': case '7Z': return 'Archives';
       case 'DOC': case 'DOCX': case 'ODT': case 'TXT': return 'Documents';
@@ -63,8 +75,11 @@ const CourseFolder = (() => {
   function path(job, item) {
     // Use the resolved extension, never a guess from the course page.
     const filename = item.resolvedFilename;
-    const relative = category(filename.split('.').pop()) + '/' + filename;
-    if (job.singleCourse) return relative;
+    const group = category(filename.split('.').pop());
+    // Extracting LECTURE NOTES.zip already supplies the category folder.
+    if (job.archiveCategory === group) return filename;
+    const relative = group + '/' + filename;
+    if (job.archiveFolder) return relative;
     const folder = segment(item.courseFolder || job.folderName, parse(job.courseName).folder);
     return folder + '/' + relative;
   }
@@ -96,5 +111,5 @@ const CourseFolder = (() => {
     return segment(name, 'Document', 90) + suffix;
   }
 
-  return { parse, segment, path, category, archiveLayout, rename, limit };
+  return { parse, segment, path, category, archiveLayout, archivePath, rename, limit };
 })();

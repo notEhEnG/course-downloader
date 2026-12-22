@@ -1,6 +1,6 @@
 # Learning portal coverage
 
-**v1.13.1** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.13.2** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## LearnWorlds on Kolektif
 
@@ -8,7 +8,7 @@ MAHSA and UKM each have a Moodle option and a separate Kolektif option. The publ
 
 ## Moodle simulations
 
-**v1.13.1** was tested in Chrome 159 on Windows with fictional courses. Checks covered course assignment cards, incomplete submission lists, ZIP destinations and extraction. Automated tests simulated video timeouts, cancellation and permission changes. Live signed-in portals and Edge remain unverified for this release.
+**v1.13.2** was tested in Chrome 159 on Windows with fictional courses. Checks covered single-course and multi-course ZIPs, extraction, video playback and assignment cards. Offline tests simulated saving a video and a PDF alongside an unopened ZIP. Live signed-in portals and Edge remain unverified for this release.
 
 **v1.13.0** supports preloading on My courses for all 11 Moodle portals once allowed. This includes existing grants. Chrome 159 on Windows was tested with fictional courses, including a slow UTM page, an in-progress scan and MAHSA’s Moodle installation path with simulated access. Automated checks cover registration for all listed sites, permission removal, private windows, data saver and the 12-course limit. Live signed-in portals, native permission acceptance and Edge remain unverified for this version.
 

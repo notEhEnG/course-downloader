@@ -618,7 +618,7 @@ test('Kolektif single downloads, history skip, reselect and revoked file permiss
     assert.equal((await w.start([{ ...attachment, redownload: true }], options)).completed, 1);
   }
   assert.deepEqual(w.requests.map(request => request.filename), [
-    'Lesson/Slides/guide.pdf', 'Lesson/Slides/guide.pdf', 'Lesson/Slides/doc.pdf', 'Lesson/Slides/doc.pdf'
+    'Lesson/LECTURE NOTES/guide.pdf', 'Lesson/LECTURE NOTES/guide.pdf', 'Lesson/LECTURE NOTES/doc.pdf', 'Lesson/LECTURE NOTES/doc.pdf'
   ]);
   assert.doesNotMatch(JSON.stringify(w.local), /token=|https:|lwfiles/);
   grants.pop();
@@ -712,7 +712,7 @@ test('slow recording reopens once with a fresh grant and only one Chrome handoff
   assert.notEqual(signals[0], signals[1]);
   assert.ok(signals.every(signal => signal.aborted));
   assert.equal(w.requests.length, 1);
-  assert.equal(w.requests[0].filename, 'Engineering/Videos/Lab.mp4');
+  assert.equal(w.requests[0].filename, 'Engineering/VIDEOS/Lab.mp4');
   assert.equal(w.requests[0].conflictAction, 'uniquify');
   assert.equal(w.session.downloadJob.completed, 1);
   assert.equal(w.session.downloadJob.failed, 0);
@@ -927,7 +927,8 @@ async function archiveWorker() {
   w.env.navigator = { storage: { getDirectory: async () => ({ removeEntry: async () => {} }) } };
   const notify = w.chrome.runtime.sendMessage;
   w.chrome.runtime.sendMessage = message => message.type === 'BUILD_ARCHIVE' ? { started: true } : notify(message);
-  const items = [item, { ...item, id: 'slot-2', url: origin + '/mod/resource/view.php?id=2' }];
+  const items = [{ ...item, fileType: 'PDF' },
+    { ...item, fileType: 'PDF', id: 'slot-2', url: origin + '/mod/resource/view.php?id=2' }];
   const job = await w.start(items, { bundle: true, skipSaved: true });
   const sender = { id: w.chrome.runtime.id, url: w.chrome.runtime.getURL('background/archive.html') };
   const signal = (event, args = {}) => w.send('ZIP_EVENT', { key: job.archiveKey, event, ...args }, sender);
@@ -994,7 +995,7 @@ test('startup and updates clean old staging files but never remove a running ZIP
 
 test('ZIP saves once and records members only after verified browser completion', async () => {
   const w = await archiveWorker();
-  assert.equal(w.job.archiveName, 'Engineering.zip');
+  assert.equal(w.job.archiveName, 'LECTURE NOTES.zip');
   const fake = { type: 'ZIP_EVENT', key: w.job.archiveKey, event: 'begin', index: 0 };
   assert.deepEqual(w.chrome.runtime.onMessage.emit(fake, {}, assert.fail), [false]);
   for (const index of [0, 1]) {
@@ -1006,7 +1007,8 @@ test('ZIP saves once and records members only after verified browser completion'
   assert.equal((await w.signal('ready', { url: 'https://external.invalid/fake.zip' })).ok, false);
   await w.signal('ready', { url: 'blob:' + w.chrome.runtime.getURL('archive-id') });
   assert.equal(w.requests.length, 1);
-  assert.equal(w.requests[0].filename, 'Engineering.zip');
+  assert.equal(w.requests[0].filename, 'Engineering/LECTURE NOTES.zip');
+  assert.equal(w.requests[0].conflictAction, 'uniquify');
   assert.equal((await w.send('GET_HISTORY')).entries.length, 0);
   w.records.get(200).state = 'complete';
   await w.tickPoll();
@@ -1014,10 +1016,37 @@ test('ZIP saves once and records members only after verified browser completion'
   assert.equal(await w.chrome.offscreen.hasDocument(), false);
   const { entries } = await w.send('GET_HISTORY');
   assert.equal(entries.length, 2);
-  assert.ok(entries.every(e => e.archiveName === 'Engineering.zip' && e.downloadId === 200));
+  assert.ok(entries.every(e => e.archiveName === 'LECTURE NOTES.zip' && e.downloadId === 200));
   const skipped = await w.start(w.items, { bundle: true, skipSaved: true });
   assert.equal(skipped.skipped, 2);
   assert.equal(w.requests.length, 1);
+});
+
+test('an unopened course ZIP, later PDF and later video share the same course folder', async () => {
+  const w = await archiveWorker();
+  for (const index of [0, 1]) {
+    await w.signal('begin', { index });
+    await w.signal('packed', { index, path: 'Week ' + index + '.pdf' });
+  }
+  await w.signal('finalizing');
+  await w.signal('ready', { url: 'blob:' + w.chrome.runtime.getURL('notes') });
+  w.records.get(200).state = 'complete';
+  await w.tickPoll();
+  const original = structuredClone(w.records.get(200));
+  for (const [entry, name, mime] of [[recording, 'Tutorial.mp4', 'video/mp4'], [item, 'Extra.pdf', 'application/pdf']]) {
+    const url = origin + '/pluginfile.php/9/' + name;
+    w.env.fetch = async () => response(url, mime);
+    await w.start([{ ...entry, id: name, url }], { bundle: true, skipSaved: true });
+    w.records.get(w.session.downloadJob.items[0].downloadId).state = 'complete';
+    await w.tickPoll();
+    assert.equal(w.session.downloadJob.completed, 1);
+  }
+  assert.deepEqual(w.requests.map(r => r.filename), [
+    'Engineering/LECTURE NOTES.zip', 'Engineering/VIDEOS/Tutorial.mp4', 'Engineering/LECTURE NOTES/Extra.pdf'
+  ]);
+  assert.ok(w.requests.every(r => r.conflictAction === 'uniquify'));
+  assert.deepEqual(w.records.get(200), original);
+  assert.doesNotMatch(JSON.stringify(w.local.downloadHistory), /Engineering[\\/]|Downloads/);
 });
 
 test('cancelled ZIP drops unfinished entries, releases resources and rejects late events', async () => {

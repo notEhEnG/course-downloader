@@ -4,7 +4,7 @@
 // Host grants and injection are simulated in a disposable Chrome profile.
 const assert = require('node:assert/strict');
 const { readFileSync, readdirSync, mkdtempSync, unlinkSync, rmdirSync } = require('node:fs');
-const { join, resolve } = require('node:path');
+const { basename, join, resolve } = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const { pauseArchive, serveArchive } = require('./archive-fixture.cjs');
@@ -147,27 +147,38 @@ async function run() {
     const viewer = popup.frameLocator('#previewFrame');
     await viewer.locator('#page-canvas').waitFor();
     await viewer.locator('#close-preview').click();
+    await worker.evaluate(() => {
+      const download = chrome.downloads.download;
+      chrome.downloads.download = options => {
+        globalThis.requestedZip = options.filename;
+        return download(options);
+      };
+    });
     await pauseArchive(worker);
     await popup.locator('#download').click();
     await popup.waitForFunction(() => job?.archiveKey, null, { polling: 100 });
     // Check the requested name before CDP can replace it with a blob ID.
-    assert.equal(await popup.evaluate(() => job.archiveName), 'TEST101 - Design.zip');
+    assert.equal(await popup.evaluate(() => job.archiveName), 'LECTURE NOTES.zip');
     await popup.close();
     const job = await serveArchive(cdp, worker, [direct, hosted], pdf);
     assert.equal(job.completed, 2);
-    const files = readdirSync(directory);
+    assert.equal(await worker.evaluate(() => globalThis.requestedZip), 'TEST101 - Design/LECTURE NOTES.zip');
+    const files = readdirSync(directory, { recursive: true }).filter(name => name.endsWith('.zip'));
     assert.equal(files.length, 1);
     const file = join(directory, files[0]);
     const paths = execFileSync('python', ['-c',
       'import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps(sorted(z.namelist())))', file]);
-    assert.match(files[0], /^(TEST101 - Design|[a-f0-9-]{36})\.zip$/i);
-    assert.equal(job.archiveName, files[0]);
-    assert.deepEqual(JSON.parse(paths), ['Slides/Workbook.pdf', 'Slides/notes.pdf']);
+    assert.match(basename(file), /^(LECTURE NOTES|[a-f0-9-]{36})\.zip$/i);
+    assert.equal(job.archiveName, basename(file));
+    assert.deepEqual(JSON.parse(paths), ['Workbook.pdf', 'notes.pdf']);
     assert.deepEqual(errors, []);
     console.log('PASS LearnWorlds hosted PDF preview, ZIP after popup close, filenames and independent extraction');
   } finally {
     await context.close();
-    for (const file of readdirSync(directory)) if (file.endsWith('.zip')) unlinkSync(join(directory, file));
+    for (const file of readdirSync(directory, { recursive: true }).reverse()) {
+      if (file.endsWith('.zip')) unlinkSync(join(directory, file));
+      else if (file === 'TEST101 - Design') rmdirSync(join(directory, file));
+    }
     rmdirSync(directory);
   }
 }

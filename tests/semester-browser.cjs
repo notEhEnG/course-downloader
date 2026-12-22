@@ -89,9 +89,9 @@ async function checkSemester(tab, popup, worker) {
   await popup.locator('#destination').click();
   const videoZip = popup.getByRole('switch', { name: 'Save videos as one ZIP' });
   assert.equal(await videoZip.isChecked(), false);
-  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ Videos$/);
+  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS$/);
   await videoZip.check();
-  assert.match(await popup.locator('#path').innerText(), /\.zip \/ Videos$/);
+  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS\.zip$/);
   await popup.getByRole('button', { name: 'Save', exact: true }).click();
   await popup.locator('#settings').waitFor({ state: 'hidden' });
   assert.match(await popup.locator('#download').innerText(), /Download ZIP/);

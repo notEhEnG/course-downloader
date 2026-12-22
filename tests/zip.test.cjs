@@ -129,8 +129,8 @@ test('ZIP overlaps at most three document requests, skips saved items and writes
   assert.equal(events.at(-1).event, 'ready');
   const entries = extract(file.data, t);
   if (entries) assert.deepEqual(entries, [
-    ['Slides/Lecture.pdf', '30'], ['Slides/Lecture (2).pdf', '32'], ['Slides/Lecture (3).pdf', '34'],
-    ['Videos/Lecture.mp4', '35'], ['Other/Lecture.file', '36'], ['Slides/Lecture (4).pdf', '37']
+    ['LECTURE NOTES/Lecture.pdf', '30'], ['LECTURE NOTES/Lecture (2).pdf', '32'], ['LECTURE NOTES/Lecture (3).pdf', '34'],
+    ['VIDEOS/Lecture.mp4', '35'], ['Other/Lecture.file', '36'], ['LECTURE NOTES/Lecture (4).pdf', '37']
   ]);
 });
 
@@ -163,7 +163,7 @@ test('ZIP rechecks permission and retries a dropped prefetch once before any pay
   assert.deepEqual(events.filter(e => e.index === 1).map(e => e.event), ['begin', 'progress', 'retry', 'progress', 'packed']);
   assert.equal(events.at(-1).event, 'ready');
   const entries = extract(file.data, t);
-  if (entries) assert.deepEqual(entries, [['Slides/Lab.pdf', '30'], ['Slides/Lab (2).pdf', '31'], ['Slides/Lab (3).pdf', '32']]);
+  if (entries) assert.deepEqual(entries, [['Lab.pdf', '30'], ['Lab (2).pdf', '31'], ['Lab (3).pdf', '32']]);
 });
 
 test('ZIP retries are bounded and exclude rejected, cancelled, partial and non-prefetched transfers', async () => {
@@ -223,7 +223,7 @@ test('ZIP rolls back empty or mismatched responses and preserves earlier files',
   assert.deepEqual(events.filter(e => e.event === 'failed').map(e => e.index), [1, 2, 3]);
   assert.equal(events.filter(e => e.event === 'retry').length, 0);
   const entries = extract(file.data, t);
-  if (entries) assert.deepEqual(entries, [['Slides/Notes.pdf', '6f6b'], ['Slides/Notes (2).pdf', '76616c6964']]);
+  if (entries) assert.deepEqual(entries, [['Notes.pdf', '6f6b'], ['Notes (2).pdf', '76616c6964']]);
 });
 
 test('ZIP storage quota failure aborts without retrying', async () => {
@@ -263,7 +263,7 @@ test('a course category preserves duplicate names across sections and ignores ol
   }
   await zip.finish();
   const entries = extract(file.data, t);
-  if (entries) assert.deepEqual(entries, [['My course/Slides/Notes.pdf', '61'], ['My course/Slides/Notes (2).pdf', '62'], ['Lab/Slides/Notes.pdf', '63']]);
+  if (entries) assert.deepEqual(entries, [['My course/LECTURE NOTES/Notes.pdf', '61'], ['My course/LECTURE NOTES/Notes (2).pdf', '62'], ['Lab/LECTURE NOTES/Notes.pdf', '63']]);
 });
 
 test('streams UTF-8 paths and case-insensitive duplicate names into an extractable ZIP', async t => {

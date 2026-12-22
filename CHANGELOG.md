@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.13.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.2) — 22 Dec 2026
+
+- Single-course ZIPs now land in the course folder immediately. Later individual files use the same course folder even if the ZIP is still unopened.
+- PDFs and presentations go into **LECTURE NOTES** and recordings into **VIDEOS**. Extract **LECTURE NOTES.zip** or **VIDEOS.zip** into its matching folder without an extra nested folder.
+- Mixed files from one course go into **Course files.zip**. **My courses.zip** keeps a folder per course.
+- Existing downloads stay in place. No new permissions or sites.
+
 ## [v1.13.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.1) — 22 Dec 2026
 
 - Course downloads use **Slides**, **Videos**, **Documents**, **Spreadsheets** and **Archives** as needed. Video-only downloads save directly by default, with a separate ZIP switch. Multi-course ZIPs group files by course first.
