@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.14.0 · 23 December 2026**
+**Course Downloader for Moodle · 1.14.1 · 23 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -15,7 +15,7 @@ Searches for portals and download history run locally in the popup. Search terms
 
 Choosing **Scan folders** requests the linked folder pages in the open Moodle course. Your university may log these visits. Opening a Moodle Book chapter allows the extension to scan the current chapter. It does not follow links to other chapters. The PDF reader can prepare the next page from the PDF bytes it already has.
 
-During a user-initiated dashboard scan, a temporary network or server error can trigger one extra request for that course. Automatic preloading alone does not retry failed pages. **Retry** can reuse successful results in the same tab within their original time limit. A sign-in or rate-limit response stops new requests for that scan.
+During a user-initiated dashboard scan, a temporary network or server error can trigger one extra request for that course. If a course times out and another course has responded successfully, the extension can retry one timed-out course once while the tab is visible. Automatic preloading alone does not retry failed pages. **Retry** can reuse successful results in the same tab within their original time limit. A sign-in or rate-limit response stops new requests for that scan.
 
 Video-only batches save separately by default. The browser saves single-course ZIPs and later individual files in the same course folder under Downloads. The extension does not search for extracted files or modify existing ZIPs.
 
@@ -35,7 +35,7 @@ The extension does not make you anonymous to your university. University sign-in
 
 | Location | Contents | How to clear it |
 | --- | --- | --- |
-| Moodle tab memory | Enabled Moodle portals can reuse dashboard results or a course assignment list in that tab for up to five minutes. This can include file links, deadlines and submission states. Missing submission rows shorten reuse to 30 seconds. Private windows skip reuse. Preloading skips private windows, data saver and lists over 12 courses. | Refresh to replace the results or leave the page to clear them. Turning off preloading clears the existing My courses snapshot on that site. Manual scans can still finish and reuse results in that tab. |
+| Moodle tab memory | Enabled Moodle portals can reuse dashboard results or a course assignment list in that tab for up to five minutes. This can include file links, deadlines and submission states. Missing submission rows shorten reuse to 30 seconds. In regular windows, the tab also remembers which assignment list routes work for each Moodle installation until sign-in or page exit. Private windows skip reuse. Preloading skips private windows, data saver and lists over 12 courses. | Refresh to replace the results or leave the page to clear them. Turning off preloading clears the existing My courses snapshot on that site. Manual scans can still finish and reuse results in that tab. |
 | Checked file types | In a regular Moodle tab, **Other ?** and **Video ?** can keep up to 500 checked file types in page memory with their course and resource identifiers and revision markers. The extension skips a saved type if the revision changes. | Reload or leave the page to clear these hints. Private windows skip them. |
 | Browser's local extension storage | Per-site preload switches, ZIP, naming and skip settings. The switch key identifies the portal hostname when you change an optional site's setting. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |

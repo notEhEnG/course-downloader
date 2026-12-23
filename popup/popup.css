@@ -201,7 +201,6 @@ select:hover { border-color: var(--muted); }
 }
 .overview .name > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .overview .group:not(.has-selection) .group-head:not(:hover) { background: var(--paper); color: var(--muted); }
-.overview .has-selection .group-head { box-shadow: inset 3px 0 var(--brand); }
 .course-code-chip, .format-chip {
   background: var(--bg);
   border: 1px solid var(--line);
@@ -957,6 +956,7 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 .assignment-meta { grid-row: 3; grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 9px; }
 .assignment-meta small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .assignment-state { padding: 2px 7px; font-size: 11.5px; color: var(--muted); border-color: var(--line); }
+#assignmentList .checking .assignment-state { color: var(--muted); background: var(--paper); }
 .assignment-state.incomplete {
   background: var(--tint);
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
@@ -1041,7 +1041,6 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 }
 @media (forced-colors: active) {
   #changes-only[aria-pressed=true] { outline: 2px solid Highlight; }
-  .overview .has-selection .group-head { border-inline-start: 3px solid Highlight; }
   #assignmentList [data-icon], #courseViews button svg, #assignments svg {
     color: inherit;
     forced-color-adjust: auto;

@@ -184,3 +184,14 @@ test('Malay submission status is exact and priority follows the most urgent conf
   assert.equal(priority.get(b), 'past');
   assert.ok(!priority.has(c));
 });
+
+test('in-flight assignments show no unconfirmed label, alerts or countdown until checked', () => {
+  for (const hours of [-4, 1, 84]) {
+    const row = describe({ due: at(hours), status: 'No submission' }, now, true);
+    assert.equal(row.status, 'Checking');
+    assert.equal(row.group, 'checking');
+    assert.equal(row.timing, '');
+    assert.ok(!row.pending && !row.past && !row.soon && !row.near);
+    assert.equal(row.due, Date.parse(at(hours)));
+  }
+});

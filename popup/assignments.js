@@ -68,18 +68,18 @@ const AssignmentStatus = (() => {
     return localDate(String(value ?? '').trim().replace(/\s+/g, ' '))?.day;
   }
 
-  function describe(item, now) {
-    const status = state(item.status);
+  function describe(item, now, checking = false) {
+    const status = checking ? 'Checking' : state(item.status);
     const due = deadline(item.due);
     const remaining = due - now;
     const pending = ['Not submitted', 'Reopened', 'Draft'].includes(status);
     const soon = pending && remaining > 0 && remaining <= 48 * 3600000;
     const past = pending && remaining <= 0;
-    const group = !pending ? (status === 'Submitted' ? 'submitted' : 'unknown') :
+    const group = checking ? 'checking' : !pending ? (status === 'Submitted' ? 'submitted' : 'unknown') :
       soon ? 'soon' : past ? 'past' : Number.isFinite(due) ? 'upcoming' : 'undated';
     const old = past && -remaining > 14 * 86400000;
     const near = group === 'upcoming' && remaining <= 7 * 86400000;
-    const rank = ['soon', 'past', 'upcoming', 'undated', 'unknown', 'submitted'].indexOf(group);
+    const rank = ['soon', 'past', 'upcoming', 'undated', 'checking', 'unknown', 'submitted'].indexOf(group);
     // A precise future deadline is still useful when Moodle doesn't expose
     // submission status. Keep it separate from pending counts and alerts.
     const unconfirmed = group === 'unknown' && remaining > 0;
@@ -120,7 +120,7 @@ const AssignmentStatus = (() => {
     }
     const past = groups.get('past');
     if (dashboard && groups.has('upcoming') && past?.every(row => row.old)) {
-      const order = ['soon', 'upcoming', 'past', 'undated', 'unknown', 'submitted'];
+      const order = ['soon', 'upcoming', 'past', 'undated', 'checking', 'unknown', 'submitted'];
       return new Map(order.filter(key => groups.has(key)).map(key => [key, groups.get(key)]));
     }
     return groups;
@@ -162,12 +162,13 @@ function assignmentPanel() {
   const courseChips = new Map();
   let currentCourse = null;
   let currentRows = [];
+  const streaming = new Map();
   const icons = document.querySelector('#assignmentIcons').content;
   const icon = name => icons.querySelector('[data-icon="' + name + '"]').cloneNode(true);
   const sections = {
     soon: ['Due soon', 'clock'], past: ['Past due', 'late'], upcoming: ['Upcoming', 'date'],
     undated: ['Time unconfirmed', 'question'], unknown: ['Check in Moodle', 'question'],
-    submitted: ['Submitted', 'check']
+    submitted: ['Submitted', 'check'], checking: ['Checking submissions', 'clock']
   };
   let dashboard;
   let lastPage;
@@ -208,6 +209,7 @@ function assignmentPanel() {
     dashboard = null;
     currentCourse = null;
     currentRows = [];
+    streaming.clear();
     courseChips.clear();
     filters.hidden = true;
     filters.replaceChildren();
@@ -271,6 +273,7 @@ function assignmentPanel() {
   }
 
   function startDashboard(payload) {
+    streaming.clear();
     dashboard = payload;
     cancelAnimationFrame(pendingPaint);
     list.removeAttribute('aria-busy');
@@ -538,7 +541,7 @@ function assignmentPanel() {
 
   // A partial scan never declares all work submitted. The final result
   // rebuilds the filters in portal order, even if progress messages were lost.
-  function progress({ checked, total: courseCount, course, retrying }, site, firstMessage) {
+  function progress({ checked, total: courseCount, course, retrying, checking, opened }, site, firstMessage) {
     if (firstMessage) {
       document.querySelector('#course-name').title = '';
       nav.hidden = board.hidden = false;
@@ -559,16 +562,23 @@ function assignmentPanel() {
       sync();
     }
     if (courseCount) {
-      document.querySelector('#section').textContent = checked + ' of ' + courseCount + ' checked';
+      const count = Math.max(checked, firstMessage ? 0 : scanBar.value);
+      document.querySelector('#section').textContent = !count && opened ?
+        opened + ' of ' + courseCount + ' opened' : count + ' of ' + courseCount + ' checked';
       if (retrying) document.querySelector('#course-name').textContent = 'Retrying missing courses';
       scanBar.max = courseCount;
-      scanBar.value = checked;
+      scanBar.value = count;
       scanBar.hidden = false;
       if (course?.assignments?.length) {
         const now = Date.now();
         const items = collect([course], site);
         const first = !currentRows.length;
-        for (const item of items.values()) currentRows.push(AssignmentStatus.describe(item, now));
+        for (const item of items.values()) {
+          // A late discovery must never downgrade a completed status.
+          if (checking && streaming.has(item.url)) continue;
+          streaming.set(item.url, AssignmentStatus.describe(item, now, checking));
+        }
+        currentRows = [...streaming.values()];
         // Show the first result immediately. Coalesce subsequent responses.
         if (first) renderList(false);
         else {

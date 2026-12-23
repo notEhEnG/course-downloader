@@ -651,6 +651,49 @@ async function checkEarlyPreload(tab, popup) {
   console.log('PASS stable UTM roster and pre-click assignment reads before window load');
 }
 
+async function checkStreaming(tab, popup) {
+  const base = 'https://elearning.utm.my/stream/';
+  const due = new Date(Date.now() + 86400000).toISOString();
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await tab.route(base + '**', async route => {
+    const address = new URL(route.request().url());
+    const id = Number(address.searchParams.get('id'));
+    const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    const link = '<a href="' + base + 'mod/assign/view.php?id=' + id + '">Lab ' + id + '</a>';
+    if (address.pathname.endsWith('/my/courses.php')) return html([2, 3].map(n =>
+      '<a href="' + base + 'course/view.php?id=' + n + '">DEMO120' + n + ' Design</a>').join(''));
+    if (address.pathname.endsWith('/course/view.php')) return html('<h1>DEMO120' + id +
+      ' Design</h1><div class="activity">' + link + '<div data-region="activity-dates"><strong>Due:</strong>' +
+      '<time datetime="' + due + '"></time></div></div>');
+    if (address.pathname.endsWith('/mod/assign/index.php')) {
+      await hold;
+      return html('<table><tr><td>' + link + '</td><td></td><td>No submission</td></tr></table>');
+    }
+    return route.abort();
+  });
+  const preloading = tab.waitForRequest(base + 'mod/assign/index.php?id=2');
+  await tab.goto(base + 'my/courses.php');
+  await tab.bringToFront();
+  await preloading;
+  await popup.reload();
+  const board = popup.locator('#assignmentBoard');
+  try {
+    await board.locator('a.checking').nth(1).waitFor();
+    assert.equal(await board.locator('a').count(), 2);
+    assert.equal(await board.locator('.unknown, .past, .soon, .time-left').count(), 0);
+    assert.match(await board.locator('a.checking small').first().innerText(), /^Due /);
+    assert.equal(await popup.locator('#courseScan').evaluate(el => el.value), 0);
+    assert.equal(await popup.locator('#section').innerText(), '2 of 2 opened');
+    assert.ok(await popup.locator('#assignmentTotal').isHidden());
+  } finally { release(); }
+  await board.locator('a.soon').nth(1).waitFor();
+  assert.equal(await board.locator('a').count(), 2);
+  assert.equal(await board.locator('a.checking').count(), 0);
+  assert.equal(await popup.locator('#assignmentTotal').innerText(), '2');
+  console.log('PASS pending assignments replay on join, retain dates and resolve without duplicate cards');
+}
+
 async function checkCourseFilters(tab, popup) {
   const base = 'https://elearning.utm.my/filters/';
   const requests = [];
@@ -1064,6 +1107,14 @@ async function checkDashboardRecovery(tab, popup) {
   assert.equal(await files.count(), 0);
   assert.equal(await popup.evaluate(() => chosen().length), 6);
   assert.equal(await popup.locator('.overview .group.has-selection').count(), 6);
+  for (const forcedColors of ['active', 'none']) {
+    await popup.emulateMedia({ forcedColors });
+    assert.ok(await popup.locator('.has-selection .group-head').first().evaluate(header => {
+      const style = getComputedStyle(header);
+      return style.boxShadow === 'none' && style.borderInlineStartWidth === '0px' &&
+        header.querySelector('input').checked && header.querySelector('.count').textContent === '1 / 1';
+    }));
+  }
   await popup.setViewportSize({ width: 320, height: 320 });
   assert.ok(await popup.locator('#list').evaluate(el => el.clientHeight >= 48 && el.scrollWidth <= el.clientWidth));
   await popup.setViewportSize({ width: 464, height: 576 });
@@ -1308,6 +1359,7 @@ async function run() {
     await checkAssignments(tab, popup);
     await checkResourceDiscovery(tab, popup);
     await checkEarlyPreload(tab, popup);
+    await checkStreaming(tab, popup);
     await checkCourseFilters(tab, popup);
     await checkFolderAndTypeEdges(tab, popup);
     await checkDashboardRecovery(tab, popup);

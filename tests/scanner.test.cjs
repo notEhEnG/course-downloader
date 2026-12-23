@@ -342,7 +342,7 @@ test('a dashboard without overview and a visible empty filter finish without wai
   }
 });
 
-test('dashboard reads four courses at a time without referrers or cached pages, retaining the Moodle prefix', async () => {
+test('dashboard starts with two readers and stays at two on failed requests without referrers or cached pages, retaining the Moodle prefix', async () => {
   const links = Array.from({ length: 12 }, (_, i) => ({
     href: origin + '/26271/course/view.php?id=' + (i + 2),
     title: '\u2066Course\u202e ' + i,
@@ -364,7 +364,7 @@ test('dashboard reads four courses at a time without referrers or cached pages, 
     }
   });
   const { courses } = await scan(origin);
-  assert.equal(peak, 4);
+  assert.equal(peak, 2);
   assert.deepEqual(requests.map(r => r.href), links.map(link => link.href));
   assert.equal(courses[0].courseName, 'Course 0');
   assert.equal(courses.length, 12);
@@ -398,7 +398,7 @@ test('leaving My courses stops the queue and discards partial results', async ()
     }
   });
   assert.equal(await scan(origin, null, 'scan-1'), null);
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 2);
   assert.deepEqual(progress.map(p => [p.scanId, p.checked, p.total]), [['scan-1', 0, 8]]);
 });
 
@@ -613,7 +613,7 @@ function recoveryPage(count, respond) {
     }
   };
   const scan = runInNewContext(source + '\nscanMoodlePageInTab', env);
-  return { calls, env, get peak() { return peak; }, advance(ms) { now += ms; },
+  return { calls, env, scan, get peak() { return peak; }, advance(ms) { now += ms; },
     open: (refresh = false) => scan(origin, null, 'popup', { manualCache: true, refresh }) };
 }
 
@@ -721,7 +721,7 @@ test('dashboard retries transient reads only once without increasing concurrency
     return { ok: false, status: 503 };
   });
   const data = await page.open();
-  assert.equal(page.peak, 4);
+  assert.equal(page.peak, 2);
   assert.equal(data.courses.filter(c => !c.unavailable).length, 5);
   assert.equal(data.courses[5].failure, 'server');
   assert.equal(page.calls.filter(id => id === 2).length, 1);
@@ -746,7 +746,7 @@ test('only missing pages are rechecked and recovery does not extend the original
   assert.equal(page.calls.length, 10);
 });
 
-test('login, throttle, redirect, timeout and parse errors never trigger automatic course retries', async () => {
+test('login, throttle, redirect, isolated timeout with no successes and parse errors do not retry', async () => {
   for (const [reason, respond] of [
     ['login', () => ({ ok: false, status: 401 })],
     ['login', () => ({ text: async () => 'login' })],
@@ -756,6 +756,8 @@ test('login, throttle, redirect, timeout and parse errors never trigger automati
     ['redirect', () => ({ url: 'https://example.invalid/26271/course/view.php?id=2' })],
     ['redirect', () => ({ url: origin + '/26271/course/view.php?id=4' })],
     ['timeout', () => { throw Object.assign(new Error(), { name: 'TimeoutError' }); }],
+    ['redirect', () => ({ ok: false, type: 'opaqueredirect' })],
+    ['access', () => ({ ok: false, status: 403 })],
     ['unavailable', () => ({ text: async () => '' })],
     ['unavailable', () => ({ ok: false, status: 404 })]
   ]) {
@@ -766,7 +768,7 @@ test('login, throttle, redirect, timeout and parse errors never trigger automati
   for (const status of [401, 429]) {
     const page = recoveryPage(8, () => ({ ok: false, status }));
     assert.ok((await page.open()).courses.every(c => c.unavailable));
-    assert.equal(page.calls.length, 4, 'stop scheduling after the first four in-flight responses');
+    assert.equal(page.calls.length, 2, 'stop scheduling after the first two in-flight responses');
   }
 });
 
@@ -780,4 +782,186 @@ test('passive dashboard reads do not schedule retry traffic and sign-in invalida
   await page.open();
   await page.open();
   assert.deepEqual(page.calls, [2, 3, 3, 2, 3]);
+});
+
+
+test('only fast foreground reads expand from two to three and a slow response retires the extra reader', async () => {
+  const releases = new Map();
+  const page = recoveryPage(9, id => new Promise(resolve => releases.set(id, resolve)));
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const result = page.open();
+  await tick();
+  assert.deepEqual(page.calls, [2, 3]);
+  releases.get(2)({});
+  releases.get(3)({});
+  await tick();
+  assert.equal(page.calls.length, 5);
+  assert.equal(page.peak, 3);
+  page.advance(2600);
+  for (const id of [4, 5, 6]) releases.get(id)({});
+  await tick();
+  assert.equal(page.calls.length, 7);
+  for (const id of [7, 8, 9, 10]) {
+    releases.get(id)({});
+    await tick();
+  }
+  assert.equal((await result).courses.length, 9);
+});
+
+test('a popup joining slow preload stays at two readers and speculation never retries', async () => {
+  for (const join of [false, true]) {
+    let request;
+    const page = recoveryPage(7, async id => {
+      page.advance(2700);
+      if (id === 2) return { ok: false, status: 503 };
+      return {};
+    });
+    page.env.courseDashboard = { run(key, id, options, start) {
+      const job = {};
+      const result = start(job);
+      if (join) job.join('popup');
+      request = job;
+      return result;
+    } };
+    await page.scan(origin, null, null, { preload: true });
+    assert.ok(request.congested);
+    assert.equal(page.peak, 2);
+    assert.equal(page.calls.length, join ? 8 : 7);
+  }
+});
+
+test('one course timeout can recover with a longer deadline, never in a total outage or a hidden tab', async () => {
+  for (const mode of ['recovered', 'outage', 'hidden', 'twice', 'paused']) {
+    const deadlines = [];
+    const page = recoveryPage(4, (id, attempt, options) => {
+      assert.equal(options.redirect, 'manual');
+      if (mode === 'paused' && id === 4) return { ok: false, status: 429 };
+      if (mode === 'outage' || (id <= 3 && (attempt === 1 || mode === 'twice'))) {
+        throw new DOMException('late', 'TimeoutError');
+      }
+      return {};
+    });
+    page.env.AbortSignal = { any: AbortSignal.any, timeout(ms) {
+      deadlines.push(ms);
+      return AbortSignal.timeout(ms);
+    } };
+    page.env.document.hidden = mode === 'hidden';
+    const result = await page.open();
+    const eligible = ['recovered', 'twice'].includes(mode);
+    assert.equal(page.calls.length, mode === 'paused' ? 4 : eligible ? 5 : 4, mode);
+    assert.deepEqual(deadlines.slice(0, 4), [15000, 15000, 15000, 15000]);
+    if (eligible) assert.equal(deadlines[4], 10000);
+    if (mode === 'recovered') assert.equal(result.courses.filter(c => c.unavailable).length, 1);
+    if (mode === 'outage') assert.ok(result.courses.every(c => c.failure === 'timeout'));
+  }
+});
+
+test('a late failure in the last borrowed slot still gets bounded server recovery', async () => {
+  let release;
+  const page = recoveryPage(4, (id, attempt) => id === 5 && attempt === 1 ?
+    new Promise(resolve => { release = resolve; }) : {});
+  const result = page.open();
+  await new Promise(resolve => setImmediate(resolve));
+  release({ ok: false, status: 503 });
+  assert.ok((await result).courses.every(c => !c.unavailable));
+  assert.equal(page.calls.length, 5);
+});
+
+test('status capability hints are root-specific, ephemeral, and exclude private windows', async () => {
+  for (const unsupported of [{ status: 404 }, { type: 'opaqueredirect' }]) {
+    const location = new URL(origin + '/a/course/view.php?id=5');
+    const calls = [], timers = [], listeners = {};
+    const doc = { querySelector: () => null, querySelectorAll: () => [] };
+    let login = false;
+    const chrome = { extension: { inIncognitoContext: false } };
+    const env = {
+      location, URL, document: doc, chrome, window: { addEventListener(k, fn) { listeners[k] = fn; } },
+      AbortSignal: { timeout(ms) { timers.push(ms); return AbortSignal.timeout(ms); } },
+      DOMParser: class { parseFromString() { return doc; } },
+      async fetch(url, options) {
+        calls.push(url.pathname);
+        assert.equal(options.redirect, 'manual');
+        assert.equal(options.referrerPolicy, 'no-referrer');
+        assert.equal(options.cache, 'no-store');
+        if (login) return { status: 401, ok: false };
+        if (url.pathname.includes('overview')) return { ...unsupported, ok: false };
+        return { url: url.href, ok: true, text: async () => '<main></main>' };
+      }
+    };
+    const scan = runInNewContext(source + '\nscanMoodlePageInTab', env);
+    const read = () => scan(origin, { page: location.href, id: '5' });
+    await read();
+    await read();
+    assert.deepEqual(calls, ['/a/mod/assign/index.php', '/a/course/overview.php', '/a/mod/assign/index.php']);
+    location.pathname = '/b/course/view.php';
+    await read();
+    assert.equal(calls.length, 5);
+    login = true;
+    await read();
+    assert.equal(env.courseStatusRoots.size, 0);
+    login = false;
+    await read();
+    assert.equal(calls.length, 8);
+    listeners.pagehide();
+    assert.equal(env.courseStatusRoots, undefined);
+    chrome.extension.inIncognitoContext = true;
+    await read();
+    await read();
+    assert.equal(calls.length, 12);
+    assert.equal(env.courseStatusRoots, undefined);
+    assert.ok(timers.every(t => t === 10000));
+  }
+});
+
+test('progress streams titles before status and shares a single missing fallback probe', async () => {
+  const page = recoveryPage(6, () => ({}));
+  const messages = [];
+  let release;
+  const pendingStatus = new Promise(resolve => { release = resolve; });
+  let indexes = 0, fallbacks = 0;
+  const root = origin + '/26271/';
+  page.env.chrome.runtime.sendMessage = async m => messages.push(structuredClone(m));
+  page.env.DOMParser = class {
+    parseFromString(body) {
+      const { id, status } = JSON.parse(body);
+      const cell = textContent => ({ textContent, getAttribute: () => null, querySelector: () => null });
+      const tr = { hasAttribute: () => false, querySelector: () => null,
+        cells: [null, cell(''), cell(id === '2' ? 'Submitted for grading' : '')] };
+      const link = { textContent: 'Task ' + id, getAttribute: () => root + 'mod/assign/view.php?id=' + id,
+        closest: s => s === 'tr' ? tr : s === 'td,th' ? { cellIndex: 0 } : null, querySelector: () => null };
+      return { title: 'Course ' + id, querySelector: () => null,
+        querySelectorAll: q => (status ? q.startsWith('tr ') : q.includes('assign/view.php')) ? [link] : [] };
+    }
+  };
+  page.env.fetch = async url => {
+    const id = url.searchParams.get('id');
+    const status = url.pathname.includes('/mod/assign/');
+    if (status) {
+      indexes++;
+      await pendingStatus;
+    }
+    if (url.pathname.endsWith('/overview.php')) {
+      fallbacks++;
+      await new Promise(resolve => setImmediate(resolve));
+      return { ok: false, status: 404 };
+    }
+    return { ok: true, url: url.href, text: async () => JSON.stringify({ id, status }) };
+  };
+  const result = page.open();
+  await new Promise(resolve => setImmediate(resolve));
+  const first = messages.find(m => m.checking);
+  assert.equal(first.checked, 0);
+  assert.equal(first.course.assignments[0].title, 'Task 2');
+  assert.equal(first.course.items, undefined);
+  assert.ok(indexes > 0);
+  release();
+  await result;
+  const checked = messages.find(m => !m.checking && m.course?.assignments?.[0]?.url === first.course.assignments[0].url);
+  assert.equal(checked.course.assignments[0].status, 'Submitted for grading');
+  assert.equal(fallbacks, 1);
+  assert.equal(indexes, 6);
+  assert.ok(messages.every((m, i) => !i || m.checked >= messages[i - 1].checked));
+  await page.open(true);
+  assert.equal(indexes, 12);
+  assert.equal(fallbacks, 1);
 });

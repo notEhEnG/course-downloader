@@ -1,5 +1,13 @@
 # Course Downloader for Moodle changelog
 
+## [v1.14.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.1) — 23 Dec 2026
+
+- My courses shows titles and deadlines as soon as a course opens. **Checking** stays separate from confirmed submission counts and overdue alerts.
+- Scans start with two requests at a time. A visible popup can use a third on responsive sites. Submission checks and recovery requests get up to ten seconds.
+- A visible, user-initiated scan can retry one timed-out course once if another course responded successfully. Automatic preloading alone does not retry.
+- The tab remembers which Moodle assignment lists work so it can skip redundant requests. No new permissions or persistent data.
+- Removed the curved selection stripe from course file groups. Checkboxes and counts still show selection.
+
 ## [v1.14.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.0) — 23 Dec 2026
 
 - Course files now highlight revised items, show file types and mark selected course groups. Clear a search without changing the file filter.

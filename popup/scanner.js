@@ -35,6 +35,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     globalThis.courseDashboard?.discard();
     globalThis.courseManualScan?.discard();
     delete globalThis.courseTypeHints;
+    globalThis.courseStatusRoots?.clear();
     return { login: true };
   }
   // Overlay types on a fresh result without changing a cached dashboard.
@@ -161,30 +162,84 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     };
   }
 
-  // Remember the working endpoint only for this scan and Moodle root.
-  // Never follow a portal-supplied redirect or try another path on sign-in.
+  // Only endpoint capabilities belong to the document. No course IDs, rows
+  // or student information. Private windows only share hints within a scan.
+  function endpointHints(job, root) {
+    if (!job.roots) {
+      if (globalThis.chrome?.extension?.inIncognitoContext === false && globalThis.window?.addEventListener) {
+        if (!globalThis.courseStatusRoots) {
+          globalThis.courseStatusRoots = new Map();
+          window.addEventListener('pagehide', () => { delete globalThis.courseStatusRoots; }, { once: true });
+        }
+        job.roots = globalThis.courseStatusRoots;
+      } else job.roots = new Map();
+    }
+    if (!job.roots.has(root)) job.roots.set(root, {});
+    return job.roots.get(root);
+  }
+
+  function signIn(job) {
+    globalThis.courseStatusRoots?.clear();
+    job.paused = 'login';
+    return job.paused;
+  }
+
+  const clock = () => globalThis.performance?.now() ?? Date.now();
+  const recoveryTimeout = 10000;
+
+  // Never follow a supplied redirect. Only the two known Moodle list routes
+  // may be requested, after checking the current origin and permission.
   async function readStatus(page, id, job, course) {
     const root = page.pathname.slice(0, page.pathname.lastIndexOf('/course/') + 1);
-    const classic = 'mod/assign/index.php?id=' + id;
-    const modern = 'course/overview.php?id=' + id + '&expand[]=assign';
-    const preferModern = job.modernRoot === root;
+    const paths = {
+      classic: 'mod/assign/index.php?id=' + id,
+      modern: 'course/overview.php?id=' + id + '&expand[]=assign'
+    };
+    const hints = endpointHints(job, root);
+    const modernFirst = hints.modern !== false && (hints.modernFirst || hints.classic === false);
+    const order = modernFirst ? ['modern', 'classic'] : ['classic', 'modern'];
     const expected = new Set(lookup?.urls || course?.assignments.map(item => item.url));
     const matched = new Map();
-    for (const suffix of preferModern ? [modern, classic] : [classic, modern]) {
+    let readable = false;
+    for (const route of order) {
+      // Concurrent partial indexes share just the first fallback capability
+      // check. Every course still gets its own rows when the route works.
+      const fallback = readable && hints[route] === undefined;
+      const key = root + route;
+      if (fallback && job.probes?.has(key)) await job.probes.get(key);
       if (location.href !== current.href || job.controller?.signal.aborted || job.paused) break;
+      if (readable && hints[route] === false) return [...matched.values()];
+      let release;
+      if (fallback && hints[route] === undefined && !job.probes?.has(key)) {
+        job.probes ??= new Map();
+        job.probes.set(key, new Promise(resolve => { release = resolve; }));
+      }
+      const started = clock();
       try {
-        const url = new URL(current.origin + root + suffix);
+        const url = new URL(current.origin + root + paths[route]);
         if (job.authorize && (!await job.authorize() || job.paused || location.href !== current.href)) break;
-        const response = await fetch(url, { ...requestOptions(job, 5000), redirect: 'manual' });
-        if (response.type === 'opaqueredirect') continue;
+        const response = await fetch(url, { ...requestOptions(job, recoveryTimeout), redirect: 'manual' });
+        if (response.status === 401) signIn(job);
         if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) job.paused = 'busy';
-        if (response.status === 401) job.paused = 'login';
-        if (response.status === 404 && suffix === modern && preferModern) continue;
-        if (!response.ok || response.url !== url.href) break;
+        if (job.paused || job.controller?.signal.aborted) break;
+        if (response.type === 'opaqueredirect' || response.status === 404) {
+          // A redirect can be course-specific. Never suppress a route
+          // which has previously served a valid response.
+          hints[route] ??= false;
+          if (readable) return [...matched.values()];
+          continue;
+        }
+        if (!response.ok || response.url !== url.href) {
+          job.congested = true;
+          break;
+        }
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (isLogin(doc)) job.paused = 'login';
-        if (job.paused || doc.querySelector('.errorcode, #notice .continuebutton')) break;
+        if (isLogin(doc)) signIn(job);
+        if (job.paused || job.controller?.signal.aborted || doc.querySelector('.errorcode, #notice .continuebutton')) break;
         const rows = readIndex(doc, url);
+        readable = true;
+        hints[route] = true;
+        const initial = matched.size;
         // A populated index can still omit this course section's assignments.
         // Preserve the first status and fill only gaps from the other list.
         for (const row of rows) {
@@ -198,11 +253,22 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         }
         if (matched.size && (!expected.size || (matched.size === expected.size &&
             [...matched.values()].every(row => row.status)))) {
-          job.modernRoot = suffix === modern ? root : null;
+          // A complementary list must not override the first list's
+          // verified statuses on the next course.
+          if (!initial) hints.modernFirst = route === 'modern';
           return [...matched.values()];
         }
-        if (suffix === (preferModern ? classic : modern)) return [...matched.values()];
-      } catch { break; }
+        if (route === order[1]) return [...matched.values()];
+      } catch {
+        job.congested = true;
+        break;
+      } finally {
+        if (clock() - started > 2500) job.congested = true;
+        if (release) {
+          job.probes.delete(key);
+          release();
+        }
+      }
     }
     if (course) course.statusFailure = job.paused || 'status';
     job.statusFailed = true;
@@ -569,6 +635,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     });
     if (!ready || signal?.aborted) return null;
     if (isLogin(document)) {
+      globalThis.courseStatusRoots?.clear();
       globalThis.courseDashboard?.discard();
       return { login: true };
     }
@@ -631,19 +698,38 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       }
     }
     let checkingStatus = false;
-    const limit = options.preload ? 2 : 4;
+    // Start two readers. Only a visible popup on a responsive portal
+    // can borrow a third. A slow/error response retires that reader.
+    const limit = 2;
+    let successes = 0, fast = 0, extra, timedOut;
+    const checking = new Set();
     const active = () => current.href === location.href && !job.controller?.signal.aborted;
     let retrying = false;
     let retryReaders = 0;
+    function boost() {
+      if (!extra && fast >= 2 && next < pending.length && job.scanId && !document.hidden &&
+          !job.paused && !job.congested && active()) extra = readNext(true);
+    }
+
     function progress(course, checked = ready.length) {
       if (!job.scanId || !active() || checked === results.length) return;
       // Only stream assignment metadata. Return the complete file list once.
-      const partial = course && { courseName: course.courseName, assignments: course.assignments };
+      const partial = course && { courseName: course.courseName, assignments: checking.has(course)
+        ? course.assignments.map(({ url, title, due }) => ({ url, title, due }))
+        : course.assignments };
       chrome.runtime.sendMessage({ type: 'COURSE_PROGRESS', scanId: job.scanId, course: partial,
+        checking: checking.has(course), opened: ready.length + checking.size,
         checked, total: results.length, retrying }).catch(() => {});
     }
     if (ready.length) ready.forEach((course, i) => progress(course, i + 1));
     else progress();
+
+    function discovered(course) {
+      if (!course.assignmentCourseId || !course.assignments.length || checking.has(course)) return;
+      checking.add(course);
+      progress(course);
+    }
+    for (const course of deferred) discovered(course);
 
     // Distinguish a failed GET from a login, an access restriction or a
     // parser error. Never include a private URL or server text in the popup.
@@ -652,8 +738,9 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       let html;
       try {
         if (job.authorize && (!await job.authorize() || job.paused || !active())) return job.paused || 'cancelled';
-        const response = await fetch(url, requestOptions(job, timeout));
-        if (response.status === 401) return (job.paused = 'login');
+        const response = await fetch(url, { ...requestOptions(job, timeout), redirect: 'manual' });
+        if (response.type === 'opaqueredirect') return 'redirect';
+        if (response.status === 401) return signIn(job);
         if (response.status === 403) return 'access';
         if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) {
           return (job.paused = 'busy');
@@ -662,7 +749,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (!response.ok) return 'unavailable';
         const final = new URL(response.url);
         if (final.origin !== url.origin) return 'redirect';
-        if (/\/login(?:\/|$)/i.test(final.pathname)) return (job.paused = 'login');
+        if (/\/login(?:\/|$)/i.test(final.pathname)) return signIn(job);
         if (final.pathname !== url.pathname || final.searchParams.get('id') !== url.searchParams.get('id')) {
           return 'redirect';
         }
@@ -673,7 +760,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       if (!active()) return 'cancelled';
       try {
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        if (isLogin(doc)) return (job.paused = 'login');
+        if (isLogin(doc)) return signIn(job);
         if (!html.trim() || doc.querySelector('.errorcode, #notice .continuebutton')) return 'unavailable';
         Object.assign(course, readCourse(doc, url));
         return null;
@@ -693,21 +780,34 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
           }
         }
       }
+      checking.delete(course);
       ready.push(course);
       progress(course);
     }
 
-    async function readNext() {
+    async function readNext(borrowed = false) {
       while ((next < pending.length || deferred.length) && active()) {
+        if (borrowed && job.congested) return;
         const needsPage = next < pending.length;
         const course = needsPage ? pending[next++] : deferred.shift();
         const url = new URL(course.courseKey, current);
         if (needsPage) {
+          const started = clock();
           const failure = await readPage(course, url);
           if (!active()) return;
-          if (failure) {
-            // Give the rest of the dashboard the first pass. Speculative
-            // scans never add retries. A timeout has already waited 15s.
+          const elapsed = clock() - started;
+          if (failure || elapsed > 2500) job.congested = true;
+          if (!failure) {
+            successes++;
+            if (elapsed < 1200) fast++;
+            discovered(course);
+            boost();
+          } else {
+            // At most one timeout gets a second chance after the first pass.
+            if (!timedOut && failure === 'timeout' && job.scanId && !document.hidden && !job.paused) {
+              timedOut = { course, url };
+              continue;
+            }
             if (job.scanId && !document.hidden && ['network', 'server'].includes(failure)) {
               retries.push({ course, failure, after: performance.now() + 250 });
               continue;
@@ -727,7 +827,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       }
       // Start recovery as readers become idle. Do not wait for an unrelated
       // slow course, open extra slots, or retry a retry.
-      if (!retries.length || retryReaders >= 2) return;
+      if (borrowed || !retries.length || retryReaders >= 2) return;
       retryReaders++;
       try {
         while (retries.length && active()) {
@@ -740,24 +840,40 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
           const wait = after - performance.now();
           if (wait > 0 && !job.paused) await new Promise(resolve => setTimeout(resolve, wait));
           if (!active()) return;
-          const issue = job.paused || (document.hidden ? failure : await readPage(course, url, 5000));
+          const issue = job.paused || (document.hidden ? failure : await readPage(course, url, recoveryTimeout));
+          if (!issue) discovered(course);
           if (issue) Object.assign(course, { unavailable: true, failure: issue, items: [] });
           await complete(course, url);
         }
       } finally { retryReaders--; }
     }
-    // Two low-priority readers while idle. Opening the popup joins the same
-    // queue, replays completed courses and raises the cap to four readers.
-    let extra;
+    // Joining a preload replays both confirmed and in-flight courses.
     job.join = id => {
       job.scanId = id;
-      if (!ready.length) progress();
+      if (!ready.length && !checking.size) progress();
       ready.forEach((course, i) => progress(course, i + 1));
-      if (!extra && options.preload) extra = Promise.all([readNext(), readNext()]);
+      for (const course of checking) progress(course);
+      boost();
     };
-    await Promise.all(Array.from({ length: Math.min(results.length, limit) }, readNext));
+    await Promise.all(Array.from({ length: Math.min(results.length, limit) }, () => readNext()));
     if (extra) await extra;
+    // A late third reader can enqueue a retry after both main readers finished.
+    if (retries.length && active()) await readNext();
     if (!active()) return null;
+    if (timedOut) {
+      const { course, url } = timedOut;
+      let issue = 'timeout';
+      if (successes && !job.paused && !document.hidden && job.scanId) {
+        retrying = true;
+        progress();
+        issue = await readPage(course, url, recoveryTimeout);
+        if (!active()) return null;
+      }
+      if (issue) Object.assign(course, { unavailable: true, failure: issue, items: [] });
+      else discovered(course);
+      await complete(course, url);
+      if (!active()) return null;
+    }
     const checkedAt = reuse?.checkedAt ?? Date.now();
     // Keep good rows only within the original tab cache window. Retry
     // partial scans on open and never prolong freshness through retries.

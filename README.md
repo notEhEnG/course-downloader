@@ -1,6 +1,6 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 <p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
-<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.14.0/course-downloader-1.14.0.zip"><strong>⬇️ Download v1.14.0</strong></a></p>
+<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.14.1/course-downloader-1.14.1.zip"><strong>⬇️ Download v1.14.1</strong></a></p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
 <a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
@@ -27,7 +27,7 @@
 
 ## Install
 
-**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.14.0/course-downloader-1.14.0.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
+**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.14.1/course-downloader-1.14.1.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
 
 <table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
 <td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
@@ -56,6 +56,7 @@ Tested in Chrome on Windows with fictional courses. Edge was checked on earlier 
 
 **Preload courses** is on by default. On **My courses**, checks can start before you click and results can be reused in the same tab for up to five minutes. Turn it off per site in **Assignments** or **Edit**.
 
+- **Checking** shows a deadline while Moodle confirms submission. Only completed checks count toward the progress bar.
 - **Retry** checks missing results. **Refresh** checks everything again after you submit work.
 - **Missing a folder?** Open the individual course and choose [Scan folders](docs/images/scan-folders.png).
 - **Preview a PDF** with the eye button. [Local history](docs/images/history.png) lets you skip saved files. Tick one again to download another copy.
