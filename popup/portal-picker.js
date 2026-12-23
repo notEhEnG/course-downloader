@@ -12,6 +12,29 @@ const PortalPicker = (() => {
     'elearning.usm.my': ['USM', 'Universiti Sains Malaysia', 'eLearn'],
     'ukmfoliov2.ukm.my': ['UKM', 'Universiti Kebangsaan Malaysia', 'UKMFolio'],
     'learning.monash.edu': ['Monash', 'Monash University', 'Moodle'],
+    'ulearn.utp.edu.my': ['UTP', 'Universiti Teknologi PETRONAS', 'ULearn'],
+    'lms2.apiit.edu.my': ['APU', 'Asia Pacific University', 'Moodle', '/', 'APIIT Technology Innovation and Course Material'],
+    'eleap.unimas.my': ['UNIMAS', 'Universiti Malaysia Sarawak', 'eLEAP Undergraduate', '/login/index.php', 'degree UG'],
+    'pg.unimas.my': ['UNIMAS', 'Universiti Malaysia Sarawak', 'eLEAP Postgraduate', '/login/index.php', 'masters PhD PG'],
+    'prau.unimas.my': ['UNIMAS', 'Universiti Malaysia Sarawak', 'eLEAP Pre-University', '/login/index.php', 'foundation prau PPPU pre university'],
+    'goals.usim.edu.my': ['USIM', 'Universiti Sains Islam Malaysia', 'GOALS', '/', 'Global Open Access Learning System'],
+    'learning.uum.edu.my': ['UUM', 'Universiti Utara Malaysia', 'Online Learning', '/ss2627/', 'UUMOL 2026/2027'],
+    'itel.ums.edu.my': ['UMS', 'Universiti Malaysia Sabah', 'iTEL'],
+    'elearn.imu.edu.my': ['IMU', 'IMU University', 'eLearn', '/', 'International Medical University'],
+    'kalam.umpsa.edu.my': ['UMPSA', 'Universiti Malaysia Pahang Al-Sultan Abdullah', 'KALAM', '/', 'UMP Al Sultan'],
+    'italeemc.iium.edu.my': ['IIUM', 'International Islamic University Malaysia', "iTa'LeEM", '/', 'UIAM Universiti Islam Antarabangsa Malaysia iTaleem iTa’LeEM'],
+    'ulearn.utem.edu.my': ['UTeM', 'Universiti Teknikal Malaysia Melaka', 'ULearn', '/hub/'],
+    'kelipundergrad.unisza.edu.my': ['UniSZA', 'Universiti Sultan Zainal Abidin', 'KeLIP Undergraduate', '/', 'diploma degree'],
+    'kelipfoundation.unisza.edu.my': ['UniSZA', 'Universiti Sultan Zainal Abidin', 'KeLIP Foundation', '/', 'PUSPA asasi'],
+    'kelipoffshore.unisza.edu.my': ['UniSZA', 'Universiti Sultan Zainal Abidin', 'KeLIP Offshore', '/', 'off campus off-campus'],
+    'kelippostgrad.unisza.edu.my': ['UniSZA', 'Universiti Sultan Zainal Abidin', 'KeLIP Postgraduate', '/', 'master PhD'],
+    'kelipmedic.unisza.edu.my': ['UniSZA', 'Universiti Sultan Zainal Abidin', 'KeLIP Medicine', '/', 'MBBS'],
+    'moodle.nottingham.ac.uk': ['UNM', 'University of Nottingham Malaysia', 'Moodle', '/', 'UoN UNMC'],
+    'mytimes.taylors.edu.my': ["Taylor's", "Taylor's University", 'myTIMeS', '/login/index.php', 'taylors taylor’s'],
+    'wble-kpr.utar.edu.my': ['UTAR', 'Universiti Tunku Abdul Rahman', 'Kampar WBLE', '/wble-kpr/login/index.php', 'FEGT FICT FSc FCS CEE CFS IPSR'],
+    'ewble-kpr.utar.edu.my': ['UTAR', 'Universiti Tunku Abdul Rahman', 'Kampar eWBLE', '/login/index.php', 'FAS FEd THP FBF'],
+    'wble-sl.utar.edu.my': ['UTAR', 'Universiti Tunku Abdul Rahman', 'Sungai Long WBLE', '/wble-sl/login/index.php', 'SG Long FAM FCI FCS FEd CEE CFS IPSR'],
+    'ewble-sl.utar.edu.my': ['UTAR', 'Universiti Tunku Abdul Rahman', 'Sungai Long eWBLE', '/login/index.php', 'SG Long LKC FES LKCFES'],
     'school.moodledemo.net': ['Demo', 'Mount Orange University', 'Moodle demo'],
     'qmplus.qmul.ac.uk': ['QMUL', 'Queen Mary University of London', 'QMplus'],
     'moodle.gsmd.ac.uk': ['GSMD', 'Guildhall School of Music & Drama', 'Moodle']
@@ -39,6 +62,9 @@ const PortalPicker = (() => {
       const url = MoodleSites.detect(input);
       return url ? entries.filter(entry => entry.origin === url.origin) : [];
     }
+    // A full hostname must not also match a sibling such as ewble-kpr.
+    const byHost = entries.find(entry => entry.host === input);
+    if (byHost) return [byHost];
     const exact = entries.filter(entry => entry.code.toLowerCase() === input);
     if (exact.length && !['mahsa', 'ukm'].includes(input)) return exact;
     const terms = input.split(/\s+/);

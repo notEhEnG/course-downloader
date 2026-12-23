@@ -876,6 +876,16 @@ async function checkResourceDiscovery(tab, popup) {
     const url = route.request().url();
     requests.push(url);
     const html = body => route.fulfill({ contentType: 'text/html', body: '<main>' + body + '</main>' });
+    if (url === base + 'course/view.php?id=56') {
+      // SPeCTRUM's RemUI theme puts the icon beside an extensionless activity title.
+      const activity = (id, icon) => '<div class="activity-grid"><div class="activitytitle modtype_resource">' +
+        '<div class="activityiconcontainer"><img alt="File" class="activityicon" loading="lazy" ' +
+        'src="/theme/image.php?theme=remui&amp;component=core&amp;image=' + icon + '&amp;filtericon=1"></div>' +
+        '<div class="activityname"><a href="' + base + 'mod/resource/view.php?id=' + id + '">Lecture ' +
+        id + '</a></div></div></div>';
+      return html('<h1>DEMO1100 Design</h1>' + [1, 2, 3, 4, 5, 6].map(id => activity(id, 'f%2Fpdf')).join('') +
+        activity(7, 'f%2Fpresentation') + activity(8, 'monologo'));
+    }
     if (url === base + 'course/view.php?id=55') {
       return html('<h1>DEMO1100 Design</h1><a href="/pluginfile.php/1/notes.pdf">Notes</a>' +
         '<div id="courseindex-content"><a href="/pluginfile.php/9/index.pdf">Index</a>' +
@@ -917,6 +927,15 @@ async function checkResourceDiscovery(tab, popup) {
   await popup.locator('#type').selectOption('all');
   assert.equal(await popup.locator('#summary').innerText(), '3 of 3 selected');
   assert.equal(requests.length, 5);
+  await open('course/view.php?id=56');
+  await popup.locator('#type').selectOption('PDF');
+  assert.equal(await popup.locator('#summary').innerText(), '6 of 6 selected');
+  assert.equal(await popup.locator('#type option[value=PDF]').textContent(), 'PDFs (6)');
+  assert.equal(await popup.locator('#type option[value=FILE]').textContent(), 'Other (1)');
+  assert.equal(await popup.locator('#type option[value=PPT]').textContent(), 'PPT (1)');
+  assert.equal(await popup.locator('.file .preview-file').count(), 6);
+  assert.ok(!requests.some(url => url.includes('/mod/resource/view.php')));
+  console.log('PASS encoded Moodle PDF icons, separate formats and unknown resources');
   console.log('PASS explicit folder scanning, deduplication, failed folders, selection and Book chapters');
 }
 
@@ -1082,15 +1101,17 @@ async function checkDashboardRecovery(tab, popup) {
     if (url.pathname.endsWith('/course/view.php')) {
       reads.push('course' + id);
       attempts.set(id, (attempts.get(id) || 0) + 1);
+      if (mode === 'busy') return route.fulfill({ status: 503, body: 'temporary' });
       if (id !== 2 && (mode === 'down' || (mode === 'flaky' && attempts.get(id) === 1))) {
-        return route.fulfill({ status: 503, body: 'temporary' });
+        return route.fulfill({ status: 502, body: 'temporary' });
       }
       return html('<h1>DEMO100' + id + ' Design</h1>' + link +
         '<a href="/pluginfile.php/' + id + '/notes.pdf">Notes</a>');
     }
     if (url.pathname.endsWith('/mod/assign/index.php')) {
       reads.push('status' + id);
-      if (mode === 'status' && id === 5) return route.fulfill({ status: 503, body: '' });
+      if (mode === 'status' && id === 5) return route.fulfill({ status: 502, body: '' });
+      if (mode === 'busyStatus') return route.fulfill({ status: 503, body: '' });
       return html('<table><tr><td>' + link + '</td><td>15 Jan 2027</td><td>Submitted for grading</td></tr></table>');
     }
     return route.abort();
@@ -1215,6 +1236,23 @@ async function checkDashboardRecovery(tab, popup) {
   assert.equal(await popup.evaluate(() => window.prefReads), 1);
   assert.equal(await time.getAttribute('title'), null);
   assert.equal(reads.length, 12, 'Refresh still checks all courses');
+  for (const kind of ['busy', 'busyStatus']) {
+    await open(kind);
+    assert.match(await warning.innerText(), /Server busy/);
+    assert.equal(reads.filter(r => r.startsWith('course')).length, 2);
+    assert.equal(reads.filter(r => r.startsWith('status')).length, kind === 'busy' ? 0 : 2);
+    const count = reads.length;
+    await popup.locator('#retryCourses').click();
+    await ready();
+    await popup.locator('#refresh').click();
+    await ready();
+    await popup.reload();
+    await ready();
+    assert.equal(reads.length, count, 'no new reads during the cooldown');
+    assert.match(await warning.innerText(), /Server busy/);
+    if (kind === 'busyStatus') assert.equal(await popup.locator('#fileTotal').textContent(), '2');
+  }
+  console.log('PASS headerless 503 pauses course and status reads across retry, refresh and popup reopen');
   console.log('PASS one-shot recovery, failure details, retained picks, retry missing courses or status only and full refresh');
 }
 
@@ -1275,7 +1313,9 @@ async function checkOptionalPreload(tab, worker) {
       await syncPortalScripts();
     }
   });
-  assert.equal(scripts.length, 11);
+  const expected = await worker.evaluate(() => MoodleSites.optional.map(origin =>
+    'course-preload-' + new URL(origin).hostname));
+  assert.deepEqual(scripts.map(script => script.id).sort(), expected.sort());
   assert.equal((await worker.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length, 0);
   const script = scripts.find(item => item.id === 'course-preload-newelearn.mahsa.edu.my');
   const base = 'https://newelearn.mahsa.edu.my/moodle/';
@@ -1315,7 +1355,11 @@ async function checkOptionalPreload(tab, worker) {
 
 async function checkPortals(tab, popup) {
   // Fixture-only pages, with no portal permissions or live network requests.
-  for (const base of ['https://spectrum.um.edu.my', 'https://newelearn.mahsa.edu.my/moodle']) {
+  await popup.waitForLoadState('domcontentloaded');
+  const bases = await popup.evaluate(() => PortalPicker.sites()
+    .filter(site => site.origin !== MoodleSites.kolektif)
+    .map(site => site.home.replace(/\/(?:login\/index\.php|hub2\/PutraBLAST\.html)?$/, '')));
+  for (const base of bases) {
     const origin = new URL(base).origin;
     const folder = base + '/mod/folder/view.php?id=123';
     await tab.route(folder, route => route.fulfill({ contentType: 'text/html', body:
@@ -1325,7 +1369,8 @@ async function checkPortals(tab, popup) {
     await tab.goto(folder);
     await tab.addScriptTag({ path: path.join(extension, 'popup/scanner.js') });
     const result = await tab.evaluate(site => scanMoodlePageInTab(site), origin);
-    assert.equal(result.courseKey, folder);
+    // UTM keeps its original path-only keys for existing folder preferences.
+    assert.equal(result.courseKey, origin === new URL(courseUrl).origin ? folder.slice(origin.length) : folder);
     assert.deepEqual(result.items.map(item => item.fileType), ['PDF', 'MP4']);
   }
 
@@ -1343,6 +1388,40 @@ async function checkPortals(tab, popup) {
     assert.ok(await popup.locator('#connect').isHidden());
     assert.equal(await field.getAttribute('aria-activedescendant'), null);
   }
+  await popup.setViewportSize({ width: 340, height: 365 });
+  await field.fill('UniSZA');
+  assert.equal(await popup.locator('#portal-list [role=option]').count(), 5);
+  await field.fill('UTAR');
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  assert.match(await popup.locator('#chosen-site').innerText(), /ewble-kpr\.utar\.edu\.my/);
+  assert.equal(await popup.locator('#connect').innerText(), 'Allow site');
+  assert.ok(await popup.locator('#site-choice').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await popup.locator('#site-choice').click();
+  await field.fill('https://learning.uum.edu.my/ss2627/course/view.php?id=42&token=fixture');
+  await field.press('Enter');
+  const chosen = await popup.locator('#chosen-site').innerText();
+  assert.match(chosen, /learning\.uum\.edu\.my/);
+  assert.doesNotMatch(chosen, /fixture|token|course\/view/);
+  await popup.evaluate(() => {
+    window.siteRequests = [];
+    chrome.permissions.request = async grant => {
+      window.siteRequests.push(grant);
+      return window.siteRequests.length === 2;
+    };
+    chrome.tabs.create = async ({ url }) => { window.openedPortal = url; };
+  });
+  const connect = popup.locator('#connect');
+  await connect.click();
+  assert.match(await popup.locator('#access-note').innerText(), /declined/);
+  await connect.click();
+  assert.match(await connect.innerText(), /^Open /);
+  await connect.click();
+  const grant = { origins: ['https://learning.uum.edu.my/*'] };
+  assert.deepEqual(await popup.evaluate(() => window.siteRequests), [grant, grant]);
+  assert.equal(await popup.evaluate(() => window.openedPortal), 'https://learning.uum.edu.my/ss2627/');
+  await popup.locator('#site-choice').click();
+  await popup.setViewportSize({ width: 464, height: 576 });
   await field.fill('UM');
   assert.match(await popup.locator('#portal-list').innerText(), /SPeCTRUM/);
   await field.fill('MAHSA');
@@ -1350,7 +1429,7 @@ async function checkPortals(tab, popup) {
   await popup.locator('#connect').waitFor();
   assert.match(await popup.locator('#chosen-site').innerText(), /newelearn\.mahsa\.edu\.my/);
   assert.equal(await popup.locator('#connect').innerText(), 'Allow site');
-  console.log('PASS UM and MAHSA folder scans, MAHSA permission review and disabled Manipal entry');
+  console.log('PASS', bases.length, 'Moodle folder scans, campus picker, permission review and disabled Manipal entry');
 }
 
 async function run() {

@@ -187,6 +187,58 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   const clock = () => globalThis.performance?.now() ?? Date.now();
   const recoveryTimeout = 10000;
 
+  // A deadline in this document's isolated world survives popup reopen and
+  // Refresh. Store no course data and never schedule a background retry.
+  const cooling = () => clock() < globalThis.courseScanPauseUntil;
+
+  function pauseReads(job, retryAfter) {
+    let delay = 60_000;
+    if (retryAfter) {
+      const requested = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 :
+        Date.parse(retryAfter) - Date.now();
+      if (Number.isFinite(requested)) delay = Math.max(delay, requested);
+    }
+    globalThis.courseScanPauseUntil = Math.max(globalThis.courseScanPauseUntil || 0, clock() + delay);
+    job.paused ||= 'busy';
+  }
+
+  // Course pages and both assignment indexes share a queue after a plain
+  // 503. Only a visible manual dashboard may continue, never a preload.
+  function scanRequest(job, url, timeout, redirect = 'manual') {
+    async function send() {
+      if (job.paused || cooling()) {
+        job.paused ||= 'busy';
+        return null;
+      }
+      if (job.authorize && !await job.authorize()) return null;
+      if (job.controller?.signal.aborted || location.href !== current.href || job.paused) return null;
+      const response = await fetch(url, { ...requestOptions(job, timeout), redirect });
+      if (job.controller?.signal.aborted || location.href !== current.href) return null;
+      if (response.status === 401 || response.status === 403) return response;
+      const retryAfter = !response.ok && response.headers?.get('Retry-After');
+      if (response.status === 503 || response.status === 429 || retryAfter) {
+        job.congested = true;
+        if (response.status === 503 && !retryAfter && !job.slowLane && !job.paused &&
+            !options.preload && job.scanId && !document.hidden) {
+          job.slowLane = Promise.resolve();
+        } else {
+          pauseReads(job, retryAfter);
+        }
+        return null;
+      }
+      return response;
+    }
+    if (!job.slowLane) return send();
+    const queued = job.slowLane.then(async () => {
+      if (job.paused || job.controller?.signal.aborted) return null;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (document.hidden && !job.paused) pauseReads(job);
+      return send();
+    });
+    job.slowLane = queued.catch(() => {});
+    return queued;
+  }
+
   // Never follow a supplied redirect. Only the two known Moodle list routes
   // may be requested, after checking the current origin and permission.
   async function readStatus(page, id, job, course) {
@@ -217,11 +269,13 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       const started = clock();
       try {
         const url = new URL(current.origin + root + paths[route]);
-        if (job.authorize && (!await job.authorize() || job.paused || location.href !== current.href)) break;
-        const response = await fetch(url, { ...requestOptions(job, recoveryTimeout), redirect: 'manual' });
+        const response = await scanRequest(job, url, recoveryTimeout);
+        if (!response) {
+          if (course && job.slowLane) course.statusFailure = 'busy';
+          break;
+        }
         if (response.status === 401) signIn(job);
-        if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) job.paused = 'busy';
-        if (job.paused || job.controller?.signal.aborted) break;
+        if (job.paused === 'login' || job.controller?.signal.aborted) break;
         if (response.type === 'opaqueredirect' || response.status === 404) {
           // A redirect can be course-specific. Never suppress a route
           // which has previously served a valid response.
@@ -235,7 +289,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         }
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
         if (isLogin(doc)) signIn(job);
-        if (job.paused || job.controller?.signal.aborted || doc.querySelector('.errorcode, #notice .continuebutton')) break;
+        if (job.paused === 'login' || job.controller?.signal.aborted || doc.querySelector('.errorcode, #notice .continuebutton')) break;
         const rows = readIndex(doc, url);
         readable = true;
         hints[route] = true;
@@ -270,7 +324,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         }
       }
     }
-    if (course) course.statusFailure = job.paused || 'status';
+    if (course) course.statusFailure = job.paused || course.statusFailure || 'status';
     job.statusFailed = true;
     return job.paused === 'login' ? [] : [...matched.values()];
   }
@@ -281,7 +335,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const job = { scanId };
     if (!options.manualCache || chrome.extension.inIncognitoContext) return read(job);
     const previous = globalThis.courseManualScan;
-    if (!options.refresh && previous?.key === key && performance.now() < previous.until) {
+    if ((!options.refresh || cooling()) && previous?.key === key && performance.now() < previous.until) {
       if (previous.partial) {
         job.reuse = previous.partial;
       } else {
@@ -370,8 +424,19 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         .map(name => node.getAttribute(name)).join(' ');
     }
 
+    // Moodle can serve the same icon as .../f/pdf or image=f%2Fpdf.
+    // Decode only the icon name, never the resource URL or unrelated query values.
+    function iconPath(src) {
+      if (!src || /^data:/i.test(src)) return '';
+      if (!/(?:^|\/)theme\/image\.php\?/i.test(src)) return src;
+      try {
+        const name = new URL(src, page).searchParams.get('image');
+        return name ? '/' + name : '';
+      } catch { return ''; }
+    }
+
     function resourceType(link, activity) {
-      const content = activity || link;
+      const content = activity || link.closest('.activity-grid,.activitytitle.modtype_resource') || link;
       const title = text(link);
       const suffix = title.match(types);
       if (suffix) return suffix[1].toUpperCase();
@@ -381,7 +446,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       if (explicit) return explicit[1].toUpperCase();
       let video = /\b(video|mpeg|webm|mov|m4v|mkv|avi|ogv|quicktime)\b/i.test(hints);
       function imageType(image) {
-        const hint = [image.getAttribute('src'), image.alt, mediaHint(image)].join(' ');
+        const hint = [iconPath(image.getAttribute('src')), iconPath(image.getAttribute('data-src')),
+          image.alt, mediaHint(image)].join(' ');
         if (/\bmp4\b|\/f\/mp4_/i.test(hint)) return 'MP4';
         if (/\b(video|mpeg|quicktime)\b|\/f\/(?:video|mpeg|quicktime)_/i.test(hint)) video = true;
         if (/\bpdf\b|\/f\/pdf(?:_|-|\.)/i.test(hint)) return 'PDF';
@@ -390,7 +456,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         if (/spreadsheet|excel/i.test(hint)) return 'XLS';
         if (/archive|zip/i.test(hint)) return 'ZIP';
       }
-      const primary = content.querySelector('img.activityicon,img.iconlarge');
+      const primary = content.querySelector('img.activityicon,img.iconlarge,.activityiconcontainer img');
       const format = primary && imageType(primary);
       if (format) return format;
       for (const image of content.querySelectorAll('img')) {
@@ -522,16 +588,17 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   }
 
   async function scanFolders(folders, payload) {
+    const job = {};
     const results = [];
     let next = 0;
     async function worker() {
-      while (next < folders.length && current.href === location.href) {
+      while (!job.paused && next < folders.length && current.href === location.href) {
         const i = next++;
         const { href, title } = folders[i];
         try {
           const url = new URL(href);
-          const response = await fetch(url, { ...requestOptions(null, 10000), redirect: 'error' });
-          if (!response.ok || response.url !== href) continue;
+          const response = await scanRequest(job, url, 10000, 'error');
+          if (!response?.ok || response.url !== href) continue;
           const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
           if (isLogin(doc) || doc.querySelector('.errorcode, #notice .continuebutton')) continue;
           results[i] = readCourse(doc, url).items.map(item => ({ ...item, section: title }));
@@ -549,6 +616,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     }
     payload.folderAdded = seen.size - initial;
     payload.folderFailed = folders.length - results.filter(Boolean).length;
+    if (job.paused === 'busy') payload.folderBusy = true;
     return payload;
   }
 
@@ -666,7 +734,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   if (options.preload && (!cache || !results.length || results.length > 12)) return null;
   const key = JSON.stringify([current.pathname, current.search, results.map(c => c.courseKey)]);
   if (cache && results.length && /\/my\/courses\.php$/.test(current.pathname)) {
-    return withTypes(await cache.run(key, scanId, options, scanCourses));
+    const settings = options.refresh && cooling() ? { ...options, refresh: false } : options;
+    return withTypes(await cache.run(key, scanId, settings, scanCourses));
   }
   cache?.discard();
   if (!results.length) globalThis.courseManualScan?.discard();
@@ -706,6 +775,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const active = () => current.href === location.href && !job.controller?.signal.aborted;
     let retrying = false;
     let retryReaders = 0;
+    const canRetry = () => job.scanId && !document.hidden && !job.paused && !job.slowLane;
     function boost() {
       if (!extra && fast >= 2 && next < pending.length && job.scanId && !document.hidden &&
           !job.paused && !job.congested && active()) extra = readNext(true);
@@ -737,15 +807,12 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       if (job.paused) return job.paused;
       let html;
       try {
-        if (job.authorize && (!await job.authorize() || job.paused || !active())) return job.paused || 'cancelled';
-        const response = await fetch(url, { ...requestOptions(job, timeout), redirect: 'manual' });
+        const response = await scanRequest(job, url, timeout);
+        if (!response) return job.paused || (job.slowLane ? 'busy' : 'cancelled');
         if (response.type === 'opaqueredirect') return 'redirect';
         if (response.status === 401) return signIn(job);
         if (response.status === 403) return 'access';
-        if (response.status === 429 || (!response.ok && response.headers?.get('Retry-After'))) {
-          return (job.paused = 'busy');
-        }
-        if ([408, 500, 502, 503, 504].includes(response.status)) return 'server';
+        if ([408, 500, 502, 504].includes(response.status)) return 'server';
         if (!response.ok) return 'unavailable';
         const final = new URL(response.url);
         if (final.origin !== url.origin) return 'redirect';
@@ -789,26 +856,24 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
       while ((next < pending.length || deferred.length) && active()) {
         if (borrowed && job.congested) return;
         const needsPage = next < pending.length;
+        const started = clock();
         const course = needsPage ? pending[next++] : deferred.shift();
         const url = new URL(course.courseKey, current);
         if (needsPage) {
-          const started = clock();
           const failure = await readPage(course, url);
           if (!active()) return;
           const elapsed = clock() - started;
           if (failure || elapsed > 2500) job.congested = true;
           if (!failure) {
             successes++;
-            if (elapsed < 1200) fast++;
             discovered(course);
-            boost();
           } else {
             // At most one timeout gets a second chance after the first pass.
-            if (!timedOut && failure === 'timeout' && job.scanId && !document.hidden && !job.paused) {
+            if (!timedOut && failure === 'timeout' && canRetry()) {
               timedOut = { course, url };
               continue;
             }
-            if (job.scanId && !document.hidden && ['network', 'server'].includes(failure)) {
+            if (canRetry() && ['network', 'server'].includes(failure)) {
               retries.push({ course, failure, after: performance.now() + 250 });
               continue;
             }
@@ -824,6 +889,11 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
           checkingStatus = true;
         }
         await complete(course, url);
+        // A fast course page can still be followed by a busy assignment list.
+        if (needsPage && !course.unavailable && !course.statusFailure && clock() - started < 1200) {
+          fast++;
+          boost();
+        }
       }
       // Start recovery as readers become idle. Do not wait for an unrelated
       // slow course, open extra slots, or retry a retry.
@@ -833,14 +903,14 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
         while (retries.length && active()) {
           const { course, failure, after } = retries.shift();
           const url = new URL(course.courseKey, current);
-          if (!retrying && !job.paused) {
+          if (!retrying && canRetry()) {
             retrying = true;
             progress();
           }
           const wait = after - performance.now();
-          if (wait > 0 && !job.paused) await new Promise(resolve => setTimeout(resolve, wait));
+          if (wait > 0 && canRetry()) await new Promise(resolve => setTimeout(resolve, wait));
           if (!active()) return;
-          const issue = job.paused || (document.hidden ? failure : await readPage(course, url, recoveryTimeout));
+          const issue = canRetry() ? await readPage(course, url, recoveryTimeout) : job.paused || failure;
           if (!issue) discovered(course);
           if (issue) Object.assign(course, { unavailable: true, failure: issue, items: [] });
           await complete(course, url);
@@ -863,7 +933,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     if (timedOut) {
       const { course, url } = timedOut;
       let issue = 'timeout';
-      if (successes && !job.paused && !document.hidden && job.scanId) {
+      if (successes && canRetry()) {
         retrying = true;
         progress();
         issue = await readPage(course, url, recoveryTimeout);
@@ -877,7 +947,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const checkedAt = reuse?.checkedAt ?? Date.now();
     // Keep good rows only within the original tab cache window. Retry
     // partial scans on open and never prolong freshness through retries.
-    if (job.controller && !job.paused) {
+    if (job.slowLane && !job.paused) pauseReads(job);
+    if (job.controller && job.paused !== 'login') {
       const usable = results.filter(c => !c.unavailable);
       const unknown = usable.some(c => c.assignments.some(a => !a.status));
       const now = performance.now();

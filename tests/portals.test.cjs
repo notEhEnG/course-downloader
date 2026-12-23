@@ -52,6 +52,57 @@ test('UM and MAHSA are searchable opt-in portals and MUCM cannot be granted', as
   }
 });
 
+test('Malaysian campuses have searchable, independently granted Moodle sites', async () => {
+  const { PortalPicker, MoodleSites } = extension();
+  const entries = PortalPicker.sites();
+  const campuses = {
+    UTP: ['ulearn.utp.edu.my'],
+    APU: ['lms2.apiit.edu.my'],
+    UNIMAS: ['eleap.unimas.my', 'pg.unimas.my', 'prau.unimas.my'],
+    USIM: ['goals.usim.edu.my'],
+    UUM: ['learning.uum.edu.my'],
+    UMS: ['itel.ums.edu.my'],
+    IMU: ['elearn.imu.edu.my'],
+    UMPSA: ['kalam.umpsa.edu.my'],
+    IIUM: ['italeemc.iium.edu.my'],
+    UTeM: ['ulearn.utem.edu.my'],
+    UniSZA: ['kelipundergrad', 'kelipfoundation', 'kelipoffshore', 'kelippostgrad', 'kelipmedic']
+      .map(prefix => prefix + '.unisza.edu.my'),
+    UNM: ['moodle.nottingham.ac.uk'],
+    "Taylor's": ['mytimes.taylors.edu.my'],
+    UTAR: ['wble-kpr.utar.edu.my', 'ewble-kpr.utar.edu.my', 'wble-sl.utar.edu.my', 'ewble-sl.utar.edu.my']
+  };
+  const hosts = query => Array.from(PortalPicker.search(entries, query), entry => entry.host);
+  for (const [code, expected] of Object.entries(campuses)) {
+    assert.deepEqual(hosts(code), expected);
+    for (const host of expected) {
+      const origin = 'https://' + host;
+      assert.deepEqual(hosts(host), [host]);
+      assert.deepEqual(hosts(origin + '/course/view.php?id=2&token=fixture'), [host]);
+      assert.deepEqual(hosts(origin + '.example.org/'), []);
+      assert.deepEqual([...MoodleSites.permissions(origin).origins], [origin + '/*']);
+      assert.equal(await MoodleSites.granted(origin), false);
+    }
+  }
+  const { MoodleSites: granted } = extension(['https://eleap.unimas.my/*']);
+  assert.ok(await granted.granted('https://eleap.unimas.my'));
+  assert.ok(!await granted.granted('https://pg.unimas.my'));
+  for (const host of ['sso.unisza.edu.my', 'wble.fmhs.utar.edu.my', 'itel-archive.ums.edu.my',
+    'italeemc-arc.iium.edu.my', 'login.microsoftonline.com']) {
+    assert.equal(MoodleSites.detect('https://' + host + '/'), null);
+  }
+  for (const [query, home] of [
+    ['APIIT', 'lms2.apiit.edu.my/'], ['UUMOL', 'learning.uum.edu.my/ss2627/'],
+    ['ULearn Melaka', 'ulearn.utem.edu.my/hub/'], ['UIAM', 'italeemc.iium.edu.my/'],
+    ['WBLE FICT', 'wble-kpr.utar.edu.my/wble-kpr/login/index.php'],
+    ['UTAR Sungai Long FAM', 'wble-sl.utar.edu.my/wble-sl/login/index.php'],
+    ['Taylor’s', 'mytimes.taylors.edu.my/login/index.php'],
+    ['KeLIP MBBS', 'kelipmedic.unisza.edu.my/'], ['UNIMAS PPPU', 'prau.unimas.my/login/index.php']
+  ]) {
+    assert.deepEqual(Array.from(PortalPicker.search(entries, query), entry => entry.home), ['https://' + home]);
+  }
+});
+
 test('MAHSA preserves its /moodle/ prefix and resolves a same-site PDF wrapper', async () => {
   const origin = 'https://newelearn.mahsa.edu.my';
   const { env, scanMoodlePageInTab, resolveDownloadTarget } = extension([origin + '/*']);
@@ -192,7 +243,7 @@ test('UPM can be found by institution, portal, domain or course address', () => 
 test('the picker only lists declared portals and never a storage provider', () => {
   const { PortalPicker, MoodleSites } = extension();
   const sites = PortalPicker.sites();
-  assert.equal(PortalPicker.search(sites, '').length, 12);
+  assert.equal(PortalPicker.search(sites, '').length, sites.length);
   assert.deepEqual(Array.from(sites, site => site.origin), [MoodleSites.primary, ...MoodleSites.optional]);
   for (const entry of sites) {
     assert.notEqual(entry.code, 'LMS');
@@ -224,7 +275,7 @@ test('existing and changed portal grants reconcile only supported dashboard and 
   await env.syncPortalScripts();
   await env.syncPortalScripts();
   assert.equal(registrations, 1);
-  assert.equal(scripts.size, 12);
+  assert.equal(scripts.size, MoodleSites.optional.length + 1);
   for (const origin of MoodleSites.optional) {
     const script = scripts.get('course-preload-' + new URL(origin).hostname);
     assert.equal(script.runAt, 'document_end');
@@ -291,7 +342,7 @@ test('detect exact active portal without treating visibility as site permission'
     assert.equal(url.origin, origin);
     assert.equal(await sites.granted(origin), origin === utm);
   }
-  assert.equal(sites.optional.length, 11);
+  assert.equal(sites.optional.length, manifest.optional_host_permissions.length - 2, 'exclude both file hosts');
   for (const address of [null, '', 'invalid', 'chrome://extensions', bucket, mmu + '.example.org',
     'http://ebwise.mmu.edu.my', 'https://user@ebwise.mmu.edu.my', 'https://example.org/?next=' + mmu]) {
     assert.equal(sites.detect(address), null);

@@ -1,6 +1,6 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 <p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
-<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.14.3/course-downloader-1.14.3.zip"><strong>⬇️ Download v1.14.3</strong></a></p>
+<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.15.0/course-downloader-1.15.0.zip"><strong>⬇️ Download v1.15.0</strong></a></p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
 <a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
@@ -27,7 +27,7 @@
 
 ## Install
 
-**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.14.3/course-downloader-1.14.3.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
+**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.15.0/course-downloader-1.15.0.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
 
 <table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
 <td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
@@ -89,6 +89,7 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 <details><summary><strong>Deadlines, preloading, file names and history</strong></summary>
 
 - Preloading runs once per visible My courses page load on enabled Moodle sites. It skips private windows, data saver and lists over 12 courses. **Oldest check** shows the earliest reused result.
+- **Server busy** means Moodle asked the scanner to slow down or stop. Wait at least a minute before choosing **Retry**. A longer wait may apply if the site requests it.
 - **Edit → File names → Smart rename** adds the course code, section and title. Review the example before saving.
 - History defaults to 180 days. On shared devices, choose **History → Off** to clear extension history. Browser downloads and saved files remain.
 - **Newly added** means first seen on this profile. **Updated** depends on Moodle’s revision details and can miss replacements.
@@ -97,19 +98,35 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 
 ## Universities
 
+Search by university, programme or domain. For universities with multiple portals, allow only the site where your courses appear. [Campus links and verification notes](COMPATIBILITY.md#malaysian-portals-added-in-v1150)
+
 **Sample ZIP** uses fictional files. **Live** means a real download. **—** means unverified.
 
 | Portal | Sample ZIP | Live |
 | --- | :---: | :---: |
 | [UTM eLearning](https://elearning.utm.my/) | ✅ | ✅ |
 | [MMU eBwise](https://ebwise.mmu.edu.my/) | ✅ | ✅ User test |
-| [UM SPeCTRUM](https://spectrum.um.edu.my/) | ✅ | — |
+| [UM SPeCTRUM](https://spectrum.um.edu.my/) | ✅ | ✅ User test |
 | [MAHSA e-Learning](https://newelearn.mahsa.edu.my/moodle/) | ✅ | — |
 | [MAHSA / UKM Kolektif](https://kolektif.org/) | ✅ | — |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | ✅ | — |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | ✅ | — |
 | [UKM UKMFolio](https://ukmfoliov2.ukm.my/) | ✅ | — |
 | [Monash Moodle](https://learning.monash.edu/) | ✅ | — |
+| [APU / APIIT Moodle](https://lms2.apiit.edu.my/) | ✅ | — |
+| [IIUM iTa'LeEM](https://italeemc.iium.edu.my/) | ✅ | — |
+| [IMU eLearn](https://elearn.imu.edu.my/) | ✅ | — |
+| [Nottingham Malaysia Moodle](https://moodle.nottingham.ac.uk/) | ✅ | — |
+| [Taylor's myTIMeS](https://mytimes.taylors.edu.my/login/index.php) | ✅ | — |
+| [UMPSA KALAM](https://kalam.umpsa.edu.my/) | ✅ | — |
+| [UMS iTEL](https://itel.ums.edu.my/) | ✅ | — |
+| [UNIMAS eLEAP](https://eleap.unimas.my/) | ✅ | — |
+| [UniSZA KeLIP](https://kelip.unisza.edu.my/) | ✅ | — |
+| [USIM GOALS](https://goals.usim.edu.my/) | ✅ | — |
+| [UTAR WBLE](https://wble.utar.edu.my/) | ✅ | — |
+| [UTeM ULearn](https://ulearn.utem.edu.my/hub/) | ✅ | — |
+| [UTP ULearn](https://ulearn.utp.edu.my/) | ✅ | — |
+| [UUM Online Learning](https://learning.uum.edu.my/ss2627/) | ✅ | — |
 | [Mount Orange demo](https://school.moodledemo.net/) | ✅ | — |
 | [Queen Mary QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | ✅ | ✅ Guest |
 | [Guildhall Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | ✅ | — |

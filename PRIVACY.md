@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.14.3 · 23 December 2026**
+**Course Downloader for Moodle · 1.15.0 · 24 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -16,6 +16,8 @@ Searches for portals and download history run locally in the popup. Search terms
 Choosing **Scan folders** requests the linked folder pages in the open Moodle course. Your university may log these visits. Opening a Moodle Book chapter allows the extension to scan the current chapter. It does not follow links to other chapters. The PDF reader can prepare the next page from the PDF bytes it already has.
 
 During a user-initiated dashboard scan, a temporary network or server error can trigger one extra request for that course. If a course times out and another course has responded successfully, the extension can retry one timed-out course once while the tab is visible. Automatic preloading alone does not retry failed pages. **Retry** can reuse successful results in the same tab within their original time limit. A sign-in or rate-limit response stops new requests for that scan.
+
+An HTTP 503 stops preloading immediately. During a visible manual dashboard scan, one 503 without a Retry-After header slows remaining requests to one at a time, at least a second apart. The scanner does not automatically retry the busy course. A second 503, a 429 or a server request to wait stops the queue. The scanner pauses new reads in the same page for at least a minute after an overload, respecting longer Retry-After delays. This deadline lives in memory only. Reopening the popup or clicking Refresh cannot bypass it, and its expiry does not trigger a scan.
 
 Video-only batches save separately by default. The browser saves single-course ZIPs and later individual files in the same course folder under Downloads. The extension does not search for extracted files or modify existing ZIPs.
 
@@ -57,7 +59,7 @@ Anyone using the same browser profile may see history, even if you change Moodle
 | --- | --- |
 | `https://elearning.utm.my/*` | Read UTM course pages and resolve UTM resource links. |
 | [`activeTab`](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) | When you click the toolbar icon, the browser temporarily exposes the active tab to the extension. The popup matches the URL locally against supported HTTPS origins to preselect a portal. It does not scan courses on an optional portal until that portal is enabled. |
-| Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. MAHSA uses `newelearn.mahsa.edu.my`. The pending Manipal Malaysia entry has no site permission. |
+| Optional portal origins | Enable only the site you select from the [portal list](COMPATIBILITY.md). The browser permission covers the entire selected host. Separate campus or programme hosts require separate grants. A grant does not include a separate university sign-in server. The pending Manipal Malaysia entry has no site permission. |
 | Optional LearnWorlds site | `https://kolektif.org/*` is a separate opt-in for Kolektif. Moodle permissions do not include it. |
 | Optional LearnWorlds file host | `https://lwfiles.mycourse.app/*` covers a shared host. Code restricts file requests to the observed Kolektif public folder. The host is never scanned as a portal. Revoke this grant separately in browser settings. |
 | Optional QMplus storage | QMplus also asks for `qmul-moodle-sitedata.s3.eu-west-2.amazonaws.com` for redirected file responses. The extension does not scan that host or offer it as a separate portal. |

@@ -1,5 +1,12 @@
 # Course Downloader for Moodle changelog
 
+## [v1.15.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.15.0) — 24 Dec 2026
+
+- Added 23 optional Moodle hosts across 14 Malaysian universities. Search by university, programme or exact hostname. UTM remains the only default.
+- Fixed PDF detection on UM SPeCTRUM and other Moodle sites that encode the file icon in a query parameter. Detection reads the icon locally without opening the file.
+- UM now has a successful user-reported PDF download in the compatibility table.
+- A 503 stops automatic preloading. A manual dashboard scan slows down after one plain 503 and stops after a second. Rate limits and server wait instructions pause the queue immediately. The page remembers the cooldown for at least one minute, including across popup reopens.
+
 ## [v1.14.3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.3) — 23 Dec 2026
 
 - **Submitted** labels and checkmarks now appear in green in My courses and individual course assignment lists. Course codes stay cyan and overdue warnings stay red.

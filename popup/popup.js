@@ -963,7 +963,8 @@ async function scan(refresh = false, folderPage = '', retry = false) {
       const added = payload.folderAdded;
       folderStatus.textContent = folderPage
         ? (added ? added + (added === 1 ? ' file added' : ' files added') : 'No additional files') +
-          (payload.folderFailed ? ' · ' + payload.folderFailed + (payload.folderFailed === 1 ? ' folder unavailable' : ' folders unavailable') : '')
+          (payload.folderBusy ? ' · Server busy. Wait before retrying' :
+            payload.folderFailed ? ' · ' + payload.folderFailed + (payload.folderFailed === 1 ? ' folder unavailable' : ' folders unavailable') : '')
         : n + (n === 1 ? ' folder found' : ' folders found');
     }
     if (payload?.checkedAt && !privateWindow) {

@@ -1,12 +1,37 @@
 # Learning portal coverage
 
-**v1.14.3** lists 11 Moodle portals and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.15.0** lists 34 Moodle hosts and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+
+## Malaysian portals added in v1.15.0
+
+Checked **24 December 2026**. This release adds 23 optional Moodle hosts across 14 universities. If a university has multiple sites, sign in through its official directory and open the extension on your course page to select the correct host. Each host needs its own grant.
+
+**Offline verification** — On each new host, Chrome scanned a fictional course and saved two sample PDFs together. Python verified each ZIP and both PDF signatures. These tests simulated host grants and web responses. **Live downloads and assignment detection behind university sign-in remain unverified.**
+
+| University | Portal and public evidence |
+| --- | --- |
+| Asia Pacific University (APU) | [Moodle](https://lms2.apiit.edu.my/) uses the APIIT domain in the [November 2026 orientation guide](https://publicwebsite-media.apu.edu.my/assets/2026-10/2026Nov_Level%201%20Orientation%20Guide.pdf#page=9). |
+| International Islamic University Malaysia (IIUM) | [iTa'LeEM](https://italeemc.iium.edu.my/) lists the 2026/27 session. Use the current portal, separate from previous sessions. |
+| IMU University | [eLearn](https://elearn.imu.edu.my/) is the [Moodle portal identified by IMU support](https://elearnzone.imu.edu.my/eticketing/kb/faq.php?id=49). |
+| University of Nottingham Malaysia | The [student guide](https://www.nottingham.ac.uk/studentservices/services/moodle.aspx) links to [Moodle](https://moodle.nottingham.ac.uk/) for Malaysia, the UK and China. |
+| Taylor's University | The [official login instructions](https://docs-mytimes.taylors.edu.my/index.php/introduction/93-log-in-to-mytimes) point to [myTIMeS](https://mytimes.taylors.edu.my/login/index.php). A browser verification page limited the public check. |
+| Universiti Malaysia Pahang Al-Sultan Abdullah (UMPSA) | [KALAM](https://kalam.umpsa.edu.my/) displayed session 26271 on the current UMPSA domain. |
+| Universiti Malaysia Sabah (UMS) | The [UMS access notice](https://www.ums.edu.my/v6/index.php/ms/pengumuman/maklumat-pautan-akses-sistem-itel-moodle-5-0-dan-itel-arkib) identifies [iTEL](https://itel.ums.edu.my/) for Moodle 5.0. The archive is excluded. Direct access timed out during this check. |
+| Universiti Malaysia Sarawak (UNIMAS) | [eLEAP directory](https://eleap.unimas.my/) — [undergraduate](https://eleap.unimas.my/login/index.php), [postgraduate](https://pg.unimas.my/login/index.php) and [pre-university](https://prau.unimas.my/login/index.php). |
+| Universiti Sultan Zainal Abidin (UniSZA) | [KeLIP directory](https://kelip.unisza.edu.my/) — [diploma and degree](https://kelipundergrad.unisza.edu.my/), [foundation](https://kelipfoundation.unisza.edu.my/), [offshore](https://kelipoffshore.unisza.edu.my/), [postgraduate](https://kelippostgrad.unisza.edu.my/) and [medicine](https://kelipmedic.unisza.edu.my/). All five redirected to university sign-in. |
+| Universiti Sains Islam Malaysia (USIM) | [GOALS](https://goals.usim.edu.my/) opens the Moodle login page. |
+| Universiti Tunku Abdul Rahman (UTAR) | [Server directory](https://wble.utar.edu.my/url.html) — Kampar [WBLE](https://wble-kpr.utar.edu.my/wble-kpr/login/index.php) and [eWBLE](https://ewble-kpr.utar.edu.my/login/index.php), Sungai Long [WBLE](https://wble-sl.utar.edu.my/wble-sl/login/index.php) and [eWBLE](https://ewble-sl.utar.edu.my/login/index.php). Use the university directory for foundation and postgraduate paths. The separate medical host failed certificate verification and is excluded. |
+| Universiti Teknikal Malaysia Melaka (UTeM) | [ULearn hub](https://ulearn.utem.edu.my/hub/) and [UTeM's Moodle guide](https://ftmk.utem.edu.my/web/wp-content/uploads/2020/03/moodle_smartphone.pdf#page=10). The current semester path behind sign-in remains unverified. |
+| Universiti Teknologi PETRONAS (UTP) | [ULearn](https://ulearn.utp.edu.my/) and its [public course catalogue](https://ulearn.utp.edu.my/course/index.php?categoryid=1) identify Moodle. |
+| Universiti Utara Malaysia (UUM) | [Online Learning](https://learning.uum.edu.my/ss2627/) uses the 2026/27 session path. |
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+**v1.15.0** passed offline Chrome 159 checks on Windows for Moodle folder scans on 34 hosts, campus selection, simulated site grants and server overload handling. A SPeCTRUM-style fixture detected six PDFs using encoded icons. The UM student report below covers a real PDF download separately. No signed-in university accounts or Edge were used for the automated checks.
 
 **v1.14.3** was tested with fictional courses in Chrome 159 on Windows. Checks covered submitted status colors, high contrast, assignment countdowns, keyboard focus, short popups, private windows, separate files and ZIP previews for single and multiple courses. Run `node tests/scan-timing.cjs` for five offline scenarios. The harness measures scanner messages and completion time. It does not measure a live Moodle server. Signed-in portals and Edge remain unverified for this release.
 
@@ -46,7 +71,7 @@ Earlier portal tests covered all ten addresses. The folder scan used sample HTML
 
 On 22 December 2026, the v1.13.0 extension scanned a fictional course for each of the 11 Moodle hosts in Chrome. Each test saved two sample PDFs in a ZIP. Python checked each archive and both PDF signatures. The [Kolektif test](tests/learnworlds-browser.cjs) also saved and checked a two-file ZIP. These checks used simulated permissions and responses.
 
-**Live** tracks file downloads from real sites across versions. UTM has a verified PDF, MMU has a successful user test, and QMplus has a guest PDF. A dash means we have no verified live download or user report for that portal. A public homepage or PDF link alone does not qualify.
+**Live** tracks file downloads from real sites across versions. UTM has a verified PDF, MMU and UM have successful user tests, and QMplus has a guest PDF. A dash means we have no verified live download or user report for that portal. A public homepage or PDF link alone does not qualify.
 
 The public checks on 22 December included Moodle pages at MMU, UM, MAHSA, USM, UKM and Mount Orange, guest courses at QMplus and Guildhall, and the Kolektif catalogue. [UPM describes its Moodle platform](https://cadelead.upm.edu.my/e_learning_upm/putrablast-14394?L=en). Monash redirected to sign-in, where the check stopped. Its [student guide](https://www.monash.edu/__data/assets/pdf_file/0016/2132341/systems-access-user-guide.pdf#page=19) identifies the Moodle site. No private accounts were used in these checks.
 
@@ -56,7 +81,7 @@ The public checks on 22 December included Moodle pages at MMU, UM, MAHSA, USM, U
 | --- | --- | --- |
 | [UTM eLearning](https://elearning.utm.my/) | Preview 2 found all visible course cards on a signed-in dashboard. It also passed a simulated multi-course batch. | A live PDF was verified on stable v1.2.0. The Preview 2 dashboard check did not initiate downloads. |
 | [MMU eBwise](https://ebwise.mmu.edu.my/) | An MMU user reported successful downloads on 21 December 2026. The maintainer confirmed a working MMU test on 22 December. The portal was also detected in an earlier public check. [MMU documents My courses](https://ebwise.mmu.edu.my/guide/?p=14177) and [folder resources](https://ebwise.mmu.edu.my/guide/?p=12379). | Community report. Version and file types unspecified. No independent signed-in MMU test. Legacy MMLS is unsupported. |
-| [UM SPeCTRUM](https://spectrum.um.edu.my/) | The public homepage identified Moodle on 21 December 2026. Search for UM, Universiti Malaya or University of Malaya. | Enrolments and downloads unverified. |
+| [UM SPeCTRUM](https://spectrum.um.edu.my/) | On 24 December 2026, the maintainer confirmed that a UM student downloaded and opened a PDF using the extension. | User test. Version unspecified. Assignment detection and batch downloads remain unverified on live UM courses. |
 | [MAHSA University e-Learning](https://newelearn.mahsa.edu.my/moodle/) | On 21 December 2026 the public Moodle site responded. With no login cookies, the resolver received HTTP 200, a PDF content type and a PDF signature for the [public student guide](https://newelearn.mahsa.edu.my/moodle/pluginfile.php/29886/mod_resource/content/12/LMS%20GUIDELINE%20FOR%20STUDENTS_2021.pdf). | Header check only. Private courses and dashboard downloads unverified. |
 | [USM eLearn](https://elearning.usm.my/sidang2627/) | Public session homepage opened. | Enrolments and downloads unverified. |
 | [UPM PutraBLAST](https://learninghub.upm.edu.my/hub2/PutraBLAST.html) | Opened the public programme chooser and [Diploma portal](https://learninghub.upm.edu.my/blastdip/). Search for UPM, PutraBLAST or Universiti Putra Malaysia. | Only `learninghub.upm.edu.my` is enabled on request. Separate On Campus and Foundation hosts are unsupported. Private courses unverified. |

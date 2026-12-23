@@ -251,7 +251,7 @@ test('course status lookup falls back on partial matches and keeps verified entr
   const location = new URL(origin + '/course/view.php?id=42');
   const link = id => origin + '/mod/assign/view.php?id=' + id;
   const calls = [];
-  let fail;
+  let fail, now = 0;
   function row(id, status) {
     const cell = value => ({ textContent: value, getAttribute: () => null, querySelector: () => null });
     const tr = { hasAttribute: () => false, querySelector: () => null, cells: [null, cell(''), cell(status)] };
@@ -259,7 +259,7 @@ test('course status lookup falls back on partial matches and keeps verified entr
   }
   const doc = rows => ({ querySelector: () => null, querySelectorAll: () => rows });
   const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
-    URL, location, document: doc([]), AbortSignal,
+    URL, location, document: doc([]), AbortSignal, performance: { now: () => now },
     DOMParser: class {
       parseFromString(key) {
         return doc(key === 'classic' ? [row(1, 'Submitted for grading'), row(2, ''), row(99, 'Reopened')]
@@ -283,8 +283,10 @@ test('course status lookup falls back on partial matches and keeps verified entr
   assert.equal((await lookup([link(1)])).length, 1);
   assert.deepEqual(calls, ['/mod/assign/index.php']);
   for (fail of [401, 403, 429, 503]) {
+    now += 60_000;
     calls.length = 0;
     assert.equal((await lookup([link(2)])).length, 0);
+    if (fail === 429 || fail === 503) assert.equal((await lookup([link(2)])).length, 0);
     assert.deepEqual(calls, ['/mod/assign/index.php']);
   }
 });
@@ -469,6 +471,43 @@ test('one course link sweep excludes the index and prefers activity icons before
   assert.equal(data.folderCount, 1);
 });
 
+test('SPeCTRUM query icons identify files locally without changing resource URLs', async () => {
+  const portal = 'https://spectrum.um.edu.my';
+  const icon = name => '/theme/image.php?theme=remui&component=core&image=' + name + '&filtericon=1';
+  const cases = [
+    [icon('f%2Fpdf'), 'PDF'],
+    [icon('f%2fpdf-24'), 'PDF'],
+    [icon('f%2Fpdf_64'), 'PDF'],
+    [portal + icon('f%2Fpdf'), 'PDF', 'data-src'],
+    [icon('f%2Fdocument'), 'DOC'],
+    [icon('f%2Fpresentation'), 'PPT'],
+    [icon('f%2Fspreadsheet'), 'XLS'],
+    [icon('f%2Fmp4_24'), 'MP4'],
+    [icon('f%2Funknown') + '&description=pdf', 'FILE'],
+    [icon('f%2F%ZZ'), 'FILE'],
+    [icon('monologo'), 'FILE']
+  ];
+  const urls = cases.map((_, i) => portal + '/mod/resource/view.php?id=' + (i + 10) + '&redirect=1');
+  const links = cases.map(([src, , attr = 'src'], i) => {
+    const icon = { alt: 'File', getAttribute: k => k === attr ? src : null };
+    return {
+      textContent: 'Lecture ' + i, closest: () => null, getAttribute: k => k === 'href' ? urls[i] : null,
+      querySelector: q => q.includes('img.activityicon') ? icon : null,
+      querySelectorAll: () => [icon]
+    };
+  });
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    URL, location: new URL(portal + '/course/view.php?id=4'),
+    document: { querySelector: () => null, querySelectorAll: s => s.startsWith('a[') ? links : [] },
+    fetch: () => assert.fail('type detection must not open resources')
+  });
+  const { items } = await scan(portal);
+  assert.deepEqual(Array.from(items, item => item.url), urls);
+  assert.deepEqual(Array.from(items, item => [item.fileType, item.isPdf]),
+    cases.map(([, type]) => [type, type === 'PDF']));
+  assert.doesNotMatch(JSON.stringify(items), /theme\/image\.php/);
+});
+
 test('wrapped Moodle time takes precedence over localized text', async () => {
   const time = { dateTime: '2026-11-29T06:30:00+08:00' };
   const label = { textContent: 'Due:', nextSibling: { querySelector: () => time, textContent: 'Esok' } };
@@ -526,6 +565,25 @@ test('section pages without a course ID find only non-inline folders and clean t
   const payload = await scan(origin, null, null, { folderPage: location.href });
   assert.equal(payload.items[0].section, 'Notes');
   assert.deepEqual(calls, [origin + '/26271/mod/folder/view.php?id=1']);
+});
+
+test('busy folders stop other folder reads and block a status lookup in the same document', async () => {
+  const location = new URL(origin + '/course/view.php?id=4');
+  const folders = [1, 2, 3, 4].map(id => ({
+    textContent: 'Notes Folder', closest: () => null, querySelector: () => null,
+    getAttribute: () => '/mod/folder/view.php?id=' + id
+  }));
+  const calls = [];
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    location, URL, AbortSignal,
+    document: { querySelector: () => null, querySelectorAll: q => q.includes('mod/folder') ? folders : [] },
+    async fetch(url) { calls.push(url.pathname); return { ok: false, status: 503 }; }
+  });
+  const result = await scan(origin, null, 'popup', { folderPage: location.href });
+  assert.ok(result.folderBusy);
+  assert.equal(result.folderFailed, 4);
+  await scan(origin, { page: location.href, id: '4' });
+  assert.deepEqual(calls, ['/mod/folder/view.php', '/mod/folder/view.php']);
 });
 
 test('a manual dashboard join is fresh and monotonic expiry ignores wall clock changes', async () => {
@@ -595,7 +653,7 @@ function recoveryPage(count, respond) {
     chrome: { extension: { inIncognitoContext: false }, runtime: { async sendMessage() {} } },
     window: { addEventListener() {}, removeEventListener() {} },
     performance: { now: () => now }, Date: { now: () => 10000 + now },
-    setTimeout(fn, delay) { if (delay <= 250) { now += delay; fn(); } }, clearTimeout() {},
+    setTimeout(fn, delay) { if (delay <= 1000) { now += delay; fn(); } }, clearTimeout() {},
     DOMParser: class {
       parseFromString(body) {
         return { querySelector: q => body === 'login' && q.includes('#page-login') ? {} : null,
@@ -718,7 +776,7 @@ test('dashboard retries transient reads only once without increasing concurrency
   const page = recoveryPage(6, async (id, attempt) => {
     if (id === 2 || attempt > 1 && id !== 7) return {};
     if (id === 3) throw new TypeError('network');
-    return { ok: false, status: 503 };
+    return { ok: false, status: 502 };
   });
   const data = await page.open();
   assert.equal(page.peak, 2);
@@ -726,6 +784,99 @@ test('dashboard retries transient reads only once without increasing concurrency
   assert.equal(data.courses[5].failure, 'server');
   assert.equal(page.calls.filter(id => id === 2).length, 1);
   assert.equal(page.calls.length, 11);
+});
+
+test('one plain 503 slows new reads, preserves successes and never retries the busy course', async () => {
+  const times = [];
+  let following = 0;
+  const page = recoveryPage(6, async (id, attempt) => {
+    times.push(page.env.performance.now());
+    if (id === 2 && attempt === 1) return { ok: false, status: 503 };
+    if (id > 3) {
+      assert.equal(++following, 1);
+      await new Promise(resolve => setImmediate(resolve));
+      following--;
+    }
+    return {};
+  });
+  const first = await page.open();
+  assert.equal(first.courses[0].failure, 'busy');
+  assert.deepEqual(page.calls, [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(times, [0, 0, 1000, 2000, 3000, 4000]);
+  assert.equal((await page.open(true)).reused, 5, 'Refresh keeps partial data during cooldown');
+  assert.equal(page.calls.length, 6);
+  page.advance(60_000);
+  assert.equal((await page.open()).reused, 5);
+  assert.deepEqual(page.calls, [2, 3, 4, 5, 6, 7, 2]);
+});
+
+test('hiding a throttled manual dashboard cancels queued requests', async () => {
+  const page = recoveryPage(5, id => id === 2 ? { ok: false, status: 503 } : {});
+  page.env.setTimeout = (wake, ms) => {
+    if (ms === 1000) {
+      page.env.document.hidden = true;
+      wake();
+    }
+  };
+  const data = await page.open();
+  assert.deepEqual(page.calls, [2, 3]);
+  assert.equal(data.courses[1].unavailable, undefined);
+  assert.ok(data.courses.slice(2).every(c => c.failure === 'busy'));
+});
+
+test('a second 503 pauses the queue, including pending retries and popup reopens', async () => {
+  for (const first of ['busy', 'network', 'timeout']) {
+    let down = true;
+    const page = recoveryPage(6, id => {
+      if (!down) return {};
+      if (id === 2 && first === 'network') throw new TypeError('offline');
+      if (id === 2 && first === 'timeout') throw new DOMException('late', 'TimeoutError');
+      return { ok: false, status: 503 };
+    });
+    const data = await page.open();
+    assert.ok(data.courses.every(c => c.unavailable));
+    const requests = [...page.calls];
+    assert.ok(requests.length <= (first === 'busy' ? 2 : 3));
+    assert.equal(new Set(requests).size, requests.length);
+    down = false;
+    page.advance(59_999);
+    await page.open();
+    await page.open(true);
+    assert.deepEqual(page.calls, requests);
+    page.advance(1);
+    assert.ok((await page.open()).courses.every(c => !c.unavailable));
+  }
+});
+
+test('Retry-After honors both HTTP dates and seconds, even on the first 503', async () => {
+  for (const value of ['120', new Date(130000).toUTCString()]) {
+    const page = recoveryPage(5, () => ({ ok: false, status: 503, headers: { get: () => value } }));
+    page.env.Date.parse = Date.parse;
+    await page.open();
+    page.advance(119_999);
+    await page.open(true);
+    assert.equal(page.calls.length, 2);
+    page.advance(1);
+    await page.open();
+    assert.equal(page.calls.length, 4);
+  }
+});
+
+test('the document cooldown covers preloads, retries and refresh without exposing course data', async () => {
+  const tab = await preloadTab();
+  const page = recoveryPage(6, (id, attempt) => id === 2 && attempt === 1 ? { ok: false, status: 503 } : {});
+  page.env.courseDashboard = tab.cache;
+  const first = await page.scan(origin, null, null, { preload: true });
+  assert.ok(first.courses[0].unavailable);
+  assert.equal(first.courses[1].failure, undefined);
+  assert.equal((await page.open()).reused, 1);
+  assert.equal((await page.open(true)).reused, 1);
+  assert.deepEqual(page.calls, [2, 3]);
+  assert.equal(typeof page.env.courseScanPauseUntil, 'number');
+  page.advance(60_000);
+  tab.advance(60_000);
+  assert.equal((await page.open()).reused, 1);
+  assert.deepEqual(page.calls, [2, 3, 2, 4, 5, 6, 7]);
 });
 
 test('only missing pages are rechecked and recovery does not extend the original cache lifetime', async () => {
@@ -779,6 +930,7 @@ test('passive dashboard reads do not schedule retry traffic and sign-in invalida
   await page.open();
   assert.deepEqual(page.calls, [2, 3]);
   login = true;
+  page.advance(60_000);
   await page.open();
   await page.open();
   assert.deepEqual(page.calls, [2, 3, 3, 2, 3]);
@@ -826,7 +978,8 @@ test('a popup joining slow preload stays at two readers and speculation never re
     await page.scan(origin, null, null, { preload: true });
     assert.ok(request.congested);
     assert.equal(page.peak, 2);
-    assert.equal(page.calls.length, join ? 8 : 7);
+    assert.equal(request.paused, 'busy');
+    assert.deepEqual(page.calls, [2, 3], 'a joined preload still stops on the first 503');
   }
 });
 
@@ -862,7 +1015,7 @@ test('a late failure in the last borrowed slot still gets bounded server recover
     new Promise(resolve => { release = resolve; }) : {});
   const result = page.open();
   await new Promise(resolve => setImmediate(resolve));
-  release({ ok: false, status: 503 });
+  release({ ok: false, status: 502 });
   assert.ok((await result).courses.every(c => !c.unavailable));
   assert.equal(page.calls.length, 5);
 });
