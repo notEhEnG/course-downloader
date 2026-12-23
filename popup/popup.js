@@ -264,10 +264,22 @@ function makeGroup(section, items, folderCount) {
   const button = el.querySelector('button');
   const children = el.querySelector('.children');
   const count = el.querySelector('.count');
-  const group = { section, items, input, button, children, count, rows: [], changes: el.querySelector('.changes') };
+  const group = { el, section, items, input, button, children, count, rows: [], changes: el.querySelector('.changes') };
   groups.push(group);
   rowBlocks.push(group);
-  el.querySelector('.name').textContent = section;
+  const name = el.querySelector('.name');
+  const info = course.courses && CourseFolder.parse(section, false);
+  if (info?.code && info.name !== info.code) {
+    const chip = document.createElement('span');
+    chip.className = 'course-code-chip';
+    chip.textContent = info.code;
+    const title = document.createElement('span');
+    title.textContent = info.section ? 'Section ' + info.section + ' · ' + info.name : info.name;
+    name.append(chip, ' ', title);
+  } else {
+    name.textContent = section;
+  }
+  name.title = section;
   const summary = el.querySelector('.formats');
   if (course.courses && type.value === 'all') {
     const counts = new Map();
@@ -275,11 +287,19 @@ function makeGroup(section, items, folderCount) {
     const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([key, count]) =>
       count + ' ' + (key === 'FILE' ? 'other' : key === 'VIDEO' ? 'video' : key));
     summary.title = parts.join(' · ');
-    summary.textContent = parts.length <= 3 ? summary.title : parts.slice(0, 3).join(' · ') + ' · +' + (parts.length - 3);
+    const shown = parts.slice(0, 3);
+    if (parts.length > 3) shown.push('+' + (parts.length - 3));
+    for (const label of shown) {
+      const chip = document.createElement('span');
+      chip.className = 'format-chip';
+      chip.textContent = label;
+      if (summary.childNodes.length) summary.append(' · ');
+      summary.append(chip);
+    }
   }
   if (folderCount) {
     const hint = folderHint(folderCount);
-    summary.textContent = [summary.textContent, hint].filter(Boolean).join(' · ');
+    summary.append(summary.childNodes.length ? ' · ' + hint : hint);
     summary.title = [summary.title, hint].filter(Boolean).join(' · ');
   }
   summary.hidden = !summary.textContent;
@@ -499,6 +519,7 @@ function update() {
       course.courses ? 'Review course folders' : 'Downloads / ' + target.folderName;
   }
   const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
+  list.classList.toggle('first-scan', !!course && !savedIds.size && newIds.size === course.items.length);
   for (const { item, input, result, fresh, badge } of openRows()) {
     input.checked = selected.has(item.id);
     input.disabled = busy;
@@ -510,6 +531,7 @@ function update() {
     const entry = !running() && (revised || recent) && ['done', 'skipped'].includes(last?.status) ? null : last;
     const flag = running() && entry ? '' : revised ? 'Updated' : recent ? 'Newly added' : '';
     fresh.hidden = !flag;
+    fresh.dataset.kind = revised ? 'updated' : recent ? 'new' : '';
     fresh.textContent = flag;
     fresh.title = revised ? 'Moodle’s revision information changed.' :
       'First seen in this browser profile. The upload date may be earlier.';
@@ -527,6 +549,7 @@ function update() {
       if (updatedIds.has(item.id)) revised++;
       if (!savedIds.has(item.id)) saved = false;
     }
+    group.el.classList.toggle('has-selection', checked > 0);
     group.input.disabled = busy;
     group.input.checked = checked === total;
     group.input.indeterminate = checked > 0 && checked < total;
@@ -558,6 +581,11 @@ function activeFileLabel(item) {
 }
 
 function updateProgress() {
+  const active = running() && !error ? job.items.find(item => item.status === 'downloading') : null;
+  const current = active && thisCourse() ? activeFileLabel(active) : '';
+  const label = $('#active-file');
+  if (label.textContent !== current) label.textContent = current;
+  label.hidden = !current;
   $('#status').removeAttribute('title');
   const show = running() || thisCourse();
   $('#progress-wrap').hidden = !show && !error;
@@ -581,7 +609,6 @@ function updateProgress() {
   }
   if (!show) return;
   const done = job.completed + job.failed + (job.skipped || 0) + (job.packed || 0);
-  const active = job.items.find(i => i.status === 'downloading');
   const known = active?.totalBytes > 0;
   const fraction = known ? Math.min(1, (active.bytesReceived || 0) / active.totalBytes) : 0;
   const percent = Math.min(99, Math.floor(100 * (done + fraction) / job.total));
@@ -603,7 +630,6 @@ function updateProgress() {
     activity + bytes + other : job.archiveError ||
     prefix + job.completed + (job.archiveName && job.completed ? ' saved in ZIP' : ' saved') +
       (job.skipped ? ' · ' + job.skipped + ' skipped' : '') + (job.failed ? ' · ' + job.failed + ' failed' : '');
-  const current = running() && thisCourse() ? activeFileLabel(active) : '';
   $('#status').title = [current, current && bytes.trim(), job.archiveName].filter(Boolean).join(' · ');
 }
 
@@ -830,6 +856,8 @@ preload.onchange = async () => {
     await chrome.storage.local.set({ [coursePreloadKey(site.origin)]: preload.checked });
   } catch {
     preload.checked = !preload.checked;
+    $('#boardTime').removeAttribute('title');
+    delete $('#boardTime').dataset.freshness;
     $('#boardTime').textContent = 'Could not save preference.';
   } finally { preload.disabled = false; }
 };
@@ -883,6 +911,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
   folderNotice.hidden = !folderPage;
   if (folderPage) folderStatus.textContent = 'Checking folders…';
   $('#preloadOption').hidden = true;
+  delete $('#boardTime').dataset.freshness;
   $('#boardTime').textContent = 'Device time · Select an assignment to open Moodle.';
   $('#boardTime').removeAttribute('title');
   filesUnseen = false;
@@ -939,6 +968,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
     }
     if (payload?.checkedAt && !privateWindow) {
       const time = new Date(payload.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      $('#boardTime').dataset.freshness = payload.reused ? 'reused' : payload.cached ? 'cached' : 'checked';
       $('#boardTime').textContent = (payload.reused ? 'Oldest check ' : payload.cached ? 'Cached ' : 'Checked ') + time + ' · Local time';
       if (payload.reused) $('#boardTime').title = 'Reusing earlier results from ' + time + '. Refresh to check Moodle now.';
       else if (payload.cached) $('#boardTime').title = 'Last checked at ' + time + '. Refresh to check Moodle now.';
@@ -1076,8 +1106,7 @@ document.addEventListener('keydown', event => {
   if (!course || document.body.classList.contains('checking-courses') || document.body.classList.contains('assignment-view') || event.isComposing || event.altKey || document.querySelector('dialog[open]')) return;
   if (event.key === 'Escape' && event.target === search && search.value) {
     event.preventDefault();
-    search.value = '';
-    renderList();
+    clearFileSearch();
     return;
   }
   const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'f';
@@ -1088,6 +1117,12 @@ document.addEventListener('keydown', event => {
   search.focus();
   search.select();
 });
+function clearFileSearch() {
+  search.value = '';
+  renderList();
+  search.focus();
+}
+$('#clear-search').onclick = clearFileSearch;
 search.oninput = () => {
   if (course.items.length < 100) return renderList();
   clearTimeout(searchTimer);
@@ -1103,8 +1138,8 @@ changesOnly.onclick = () => {
 };
 $('#reset').onclick = () => {
   // A failed text search must not silently expand PDFs to videos and other files.
-  if (search.value.trim()) search.value = '';
-  else if (changesOnly.ariaPressed === 'true') changesOnly.ariaPressed = 'false';
+  if (search.value.trim()) return clearFileSearch();
+  if (changesOnly.ariaPressed === 'true') changesOnly.ariaPressed = 'false';
   else type.value = 'all';
   renderList();
   search.focus();
@@ -1167,11 +1202,13 @@ $('#historyDialog').addEventListener('historychange', event => {
 });
 $('#destination').onclick = () => {
   $('.field-label').hidden = folderInput.hidden = folderInput.disabled = !!course.courses;
-  $('#preloadSetting').hidden = $('#preloadHint').hidden = privateWindow || course.origin === MoodleSites.kolektif;
+  $('#preloadSetting').hidden = privateWindow || course.origin === MoodleSites.kolektif;
   settingsPreload.checked = preload.checked;
   folderInput.value = course.folderName;
   const key = bundleKey(chosen());
   $('#bundleLabel').textContent = key === 'bundleVideos' ? 'Save videos as one ZIP' : 'Save multiple files as one ZIP';
+  $('#bundleHint').textContent = key === 'bundleVideos' ?
+    'Applies when only videos are selected.' : 'Applies to documents and mixed selections.';
   bundle.checked = course[key];
   renameMode.value = course.renameMode;
   skipSaved.checked = course.skipSaved && !!historyDays;

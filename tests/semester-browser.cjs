@@ -74,6 +74,14 @@ async function checkSemester(tab, popup, worker) {
   assert.deepEqual(await popup.evaluate(() => chosen().map(item => item.fileType)), ['PDF']);
   await type.selectOption('all');
   assert.deepEqual(await badges.allTextContents(), Array(4).fill('Newly added'));
+  assert.equal(await popup.locator('#list.first-scan .fresh[data-kind=new]').count(), 4);
+  assert.ok(await popup.locator('.search-hint').isVisible());
+  await popup.locator('#search').fill('tutorial');
+  assert.ok(await popup.locator('.search-hint').isHidden());
+  await popup.locator('#clear-search').click();
+  assert.equal(await popup.locator('#search').inputValue(), '');
+  assert.ok(await popup.locator('#search').evaluate(el => el === document.activeElement));
+  assert.ok(await popup.locator('#clear-search').isHidden());
   assert.equal(await popup.locator('.file input:checked').count(), 4);
   await popup.locator('#destination').click();
   assert.ok(await popup.locator('#bundle').isChecked());
@@ -139,6 +147,7 @@ async function checkSemester(tab, popup, worker) {
   await tab.locator('#guide').evaluate(link => { link.dataset.timemodified = '1750604800'; });
   await rescan(popup);
   assert.deepEqual(await badges.allTextContents(), ['Updated']);
+  assert.equal(await badges.first().getAttribute('data-kind'), 'updated');
   assert.ok(await guide.locator('.fresh').isVisible());
   assert.ok(await selectGuide.isChecked(), 'a revised PDF at the same URL should be selected');
   await changes.click();
@@ -152,6 +161,12 @@ async function checkSemester(tab, popup, worker) {
   assert.equal(await popup.locator('#historyList li').count(), 1);
   await query.fill('fictional unknown');
   assert.equal(await popup.locator('#historyList li').count(), 0);
+  await popup.locator('#clear-history-search').click();
+  assert.equal(await query.inputValue(), '');
+  assert.ok(await query.evaluate(el => el === document.activeElement));
+  assert.ok(await popup.locator('#clear-history-search').isHidden());
+  await popup.locator('#historyUsage').waitFor();
+  assert.deepEqual(await popup.locator('#historyCapacity').evaluate(el => [el.value, el.max]), [1, 1000]);
   await query.fill('semester guide');
   assert.equal(await popup.locator('#historyList li').count(), 1);
   assert.ok(!(await history()).entries.some(entry => 'searchText' in entry));
@@ -274,6 +289,8 @@ async function checkControls(tab, popup, worker) {
   assert.ok(await popup.locator('.check-type').isDisabled());
   assert.match(await popup.locator('#status').innerText(), /4\.2 \/ 18 MB/);
   const activeLabel = await popup.locator('#status').getAttribute('title');
+  const activeFile = popup.locator('#active-file');
+  assert.equal(await activeFile.innerText(), await popup.evaluate(() => job.items[0].title));
   assert.ok(activeLabel.includes(await popup.evaluate(() => job.items[0].title)));
   assert.match(activeLabel, /4\.2 \/ 18 MB/);
   const snapshot = await popup.evaluate(() => {
@@ -288,10 +305,14 @@ async function checkControls(tab, popup, worker) {
   await tick();
   await popup.getByText('50%', { exact: true }).waitFor();
   assert.equal(await popup.evaluate(() => window.rowWrites), 0);
+  assert.ok(await activeFile.isVisible());
+  assert.equal(await popup.locator('#progress').evaluate(el => el.value), 50);
   snapshot.items[0].status = 'resolving';
   await tick();
   await popup.locator('.file .result').filter({ hasText: 'Checking link' }).waitFor();
   assert.ok(await popup.evaluate(() => window.rowWrites > 0));
+  assert.ok(await activeFile.isHidden());
+  assert.equal(await popup.locator('#progress').getAttribute('value'), null);
   await popup.evaluate(() => {
     job.status = 'done_with_errors';
     job.failed = 1;
@@ -723,6 +744,7 @@ async function checkCourseFilters(tab, popup) {
   const order = () => board.locator('#assignmentList details').evaluateAll(nodes => nodes.map(el => el.dataset.group));
   assert.deepEqual(await order(), ['upcoming', 'past']);
   assert.equal(await buttons.count(), 7);
+  await popup.locator('#courseFilters.fade-right:not(.fade-left)').waitFor();
   assert.equal(await buttons.first().textContent(), 'All (6)');
   assert.match(await buttons.nth(1).innerText(), /DEMO1001-01/);
   assert.match(await buttons.last().innerText(), /DEMO1001-02/);
@@ -741,6 +763,7 @@ async function checkCourseFilters(tab, popup) {
   assert.equal(await board.locator('.assignment-code').innerText(), 'DEMO1001-02');
   assert.ok(await buttons.last().evaluate(el => el.matches(':focus-visible') && el.ariaPressed === 'true'));
   assert.ok(await filters.evaluate(el => el.scrollLeft > 0));
+  await popup.locator('#courseFilters.fade-left:not(.fade-right)').waitFor();
   await popup.keyboard.press('ArrowRight');
   assert.equal(await board.locator('a').count(), 6);
   await popup.keyboard.press('End');
@@ -1032,6 +1055,7 @@ async function checkDashboardRecovery(tab, popup) {
   assert.deepEqual(reads, [], 'manual UTM scan is cached with preload off');
   const time = popup.locator('#boardTime');
   assert.match(await time.innerText(), /^Cached /);
+  assert.equal(await time.getAttribute('data-freshness'), 'cached');
   assert.match(await time.getAttribute('title'), /Refresh to check Moodle now/);
   await popup.locator('#viewFiles').click();
   await popup.locator('#download:enabled').waitFor();
@@ -1039,6 +1063,10 @@ async function checkDashboardRecovery(tab, popup) {
   const files = popup.locator('#list .file input');
   assert.equal(await files.count(), 0);
   assert.equal(await popup.evaluate(() => chosen().length), 6);
+  assert.equal(await popup.locator('.overview .group.has-selection').count(), 6);
+  await popup.setViewportSize({ width: 320, height: 320 });
+  assert.ok(await popup.locator('#list').evaluate(el => el.clientHeight >= 48 && el.scrollWidth <= el.clientWidth));
+  await popup.setViewportSize({ width: 464, height: 576 });
   await toggles.nth(2).click();
   assert.equal(await files.count(), 1);
   await toggles.first().click();
@@ -1067,6 +1095,10 @@ async function checkDashboardRecovery(tab, popup) {
   assert.doesNotMatch(await warning.innerText(), /sign.in/i);
   await warning.locator('summary').click();
   assert.equal(await warning.locator('li').count(), 5);
+  await popup.setViewportSize({ width: 320, height: 320 });
+  assert.ok(await warning.evaluate(el => el.querySelector('summary').getBoundingClientRect().right <=
+    el.querySelector('button').getBoundingClientRect().left));
+  await popup.setViewportSize({ width: 464, height: 576 });
   await popup.locator('#viewFiles').click();
   await popup.locator('#download:enabled').waitFor();
   await popup.locator('#clear').click();
@@ -1077,6 +1109,7 @@ async function checkDashboardRecovery(tab, popup) {
   await ready();
   assert.equal(reads.length, 10);
   assert.match(await time.innerText(), /^Oldest check /);
+  assert.equal(await time.getAttribute('data-freshness'), 'reused');
   assert.match(await time.getAttribute('title'), /earlier results.*Refresh to check Moodle now/);
   assert.ok(!reads.includes('course2') && !reads.includes('status2'));
   assert.ok(await warning.isHidden());

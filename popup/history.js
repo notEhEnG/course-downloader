@@ -35,6 +35,7 @@ const DownloadHistory = (() => {
       const size = bytes < 1_000 ? bytes + ' B' : bytes < 1_000_000 ?
         (bytes / 1_000).toFixed(1) + ' KB' : (bytes / 1_000_000).toFixed(2) + ' MB';
       usage.textContent = entries.length + ' of 1,000 results · ' + size;
+      get('historyCapacity').value = entries.length;
       usage.hidden = false;
     } catch { /* Measuring space should never prevent access to history. */ }
   }
@@ -243,6 +244,11 @@ const DownloadHistory = (() => {
     else load({ type: 'SET_HISTORY', days: value });
   };
   get('historyClear').onclick = () => ask();
+  get('clear-history-search').onclick = () => {
+    search.value = '';
+    render();
+    search.focus();
+  };
   search.oninput = () => render();
   more.onclick = () => render(true);
   get('historyKeep').onclick = () => {

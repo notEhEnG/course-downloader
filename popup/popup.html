@@ -143,10 +143,14 @@
   <main id="courseFiles" hidden>
     <section class="toolbar" aria-label="Filter and select files">
       <div class="filters">
-        <label class="search">
+        <div class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
-          <input type="search" id="search" aria-label="Search files and sections" placeholder="Search files or weeks" autocomplete="off">
-        </label>
+          <input type="search" id="search" aria-label="Search files and sections" placeholder="Search files or weeks" autocomplete="off" aria-keyshortcuts="/">
+          <kbd class="search-hint" aria-hidden="true">/</kbd>
+          <button id="clear-search" type="button" class="search-clear" aria-label="Clear file search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </div>
         <label class="types select-field">
           <select id="type" aria-label="Filter by file type"></select>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -188,6 +192,7 @@
         <button id="retry" hidden>Retry failed</button>
         <button id="dismiss">Dismiss</button>
       </div>
+      <div id="active-file" hidden></div>
       <progress id="progress" aria-label="Download batch"></progress>
     </div>
     <div class="buttons">
@@ -224,20 +229,32 @@
         </label>
         <div class="sample">
           <span class="caption">Example destination</span>
-          <p id="path"></p>
-          <strong id="sampleName"></strong>
+          <div class="sample-line">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
+            <p id="path"></p>
+          </div>
+          <div class="sample-line">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>
+            <strong id="sampleName"></strong>
+          </div>
         </div>
-        <label class="folders" for="bundle"><span id="bundleLabel">Save multiple files as one ZIP</span>
-          <input type="checkbox" role="switch" id="bundle" checked>
-        </label>
-        <label class="folders" for="skipSaved">Skip previously saved files
-          <input type="checkbox" role="switch" id="skipSaved" checked aria-describedby="skipHint">
-        </label>
-        <p id="skipHint"></p>
-        <label class="folders" id="preloadSetting" hidden>Preload courses on this site
-          <input type="checkbox" role="switch" id="settingsPreload" aria-describedby="preloadHint">
-        </label>
-        <p id="preloadHint" hidden>This site may log one automatic scan per My courses page load.</p>
+        <div class="settings-group">
+          <label for="bundle">
+            <span><span id="bundleLabel">Save multiple files as one ZIP</span>
+              <small id="bundleHint">Turn off to save files separately.</small></span>
+            <input type="checkbox" role="switch" id="bundle" checked aria-labelledby="bundleLabel" aria-describedby="bundleHint">
+          </label>
+          <label for="skipSaved">
+            <span><span id="skipLabel">Skip previously saved files</span>
+              <small id="skipHint"></small></span>
+            <input type="checkbox" role="switch" id="skipSaved" checked aria-labelledby="skipLabel" aria-describedby="skipHint">
+          </label>
+          <label id="preloadSetting" for="settingsPreload" hidden>
+            <span><span id="preloadLabel">Preload courses on this site</span>
+              <small id="preloadHint">This site may log one automatic scan per My courses page load.</small></span>
+            <input type="checkbox" role="switch" id="settingsPreload" aria-labelledby="preloadLabel" aria-describedby="preloadHint">
+          </label>
+        </div>
       </div>
       <div class="buttons">
         <button type="button" id="discard">Cancel</button>
@@ -267,17 +284,23 @@
     </label>
     <div class="history-info">
       <p id="historyNote">Local history only.</p>
-      <p id="historyUsage" hidden></p>
+      <div class="history-capacity">
+        <span id="historyUsage" hidden></span>
+        <progress id="historyCapacity" aria-hidden="true" max="1000" value="0"></progress>
+      </div>
     </div>
     <div id="historyConfirm" hidden>
       <p id="confirmText"></p>
       <div class="buttons"><button id="historyKeep">Cancel</button><button id="historyDelete">Clear history</button></div>
     </div>
-    <label id="historySearchField" class="search" hidden>
+    <div id="historySearchField" class="search" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
       <input type="search" id="historySearch" aria-label="Search download history" aria-controls="historyList"
         placeholder="Search courses, files or ZIPs" autocomplete="off" spellcheck="false">
-    </label>
+      <button id="clear-history-search" type="button" class="search-clear" aria-label="Clear history search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
     <div id="historyFilters" role="group" aria-label="Filter history" hidden>
       <button data-filter="all" aria-pressed="true">All</button>
       <button data-filter="saved" aria-pressed="false">Saved</button>

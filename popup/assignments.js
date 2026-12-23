@@ -340,6 +340,15 @@ function assignmentPanel() {
     filters.scrollLeft = 0;
   }
 
+  function updateFilterEdges() {
+    const left = filters.scrollLeft;
+    filters.classList.toggle('fade-left', left > 1);
+    filters.classList.toggle('fade-right', left + filters.clientWidth < filters.scrollWidth - 1);
+  }
+
+  filters.addEventListener('scroll', updateFilterEdges, { passive: true });
+  new ResizeObserver(updateFilterEdges).observe(filters);
+
   // Horizontal trackpad gestures work natively. Let a mouse wheel move
   // along the same row without intercepting zoom or scrolling at the ends.
   filters.addEventListener('wheel', event => {
@@ -438,6 +447,8 @@ function assignmentPanel() {
         chip.title = priority ? label + ' · ' + sections[priority][0] : label;
         chip.setAttribute('aria-label', chip.title);
       }
+      // Priority dots can change the scrollable width without resizing the strip.
+      if (courseChips.size) updateFilterEdges();
     }
     button.classList.toggle('urgent', !!soon);
     button.classList.toggle('overdue', !soon && !!past);

@@ -29,6 +29,7 @@ const ui = {
   nextPage: byId('next-page'),
   zoomOut: byId('zoom-out'),
   zoomIn: byId('zoom-in'),
+  zoomLevel: byId('zoom-level'),
   fitWidth: byId('fit-width')
 };
 const MAX_CANVAS_EDGE = 8192;
@@ -55,6 +56,7 @@ function notify(message, error = false) {
 
 function updatePageControls() {
   ui.pages.hidden = !pdf;
+  ui.zoomLevel.textContent = ui.slot.firstElementChild ? Math.round(renderedScale * 100) + '%' : '';
   if (!pdf) return;
   if (document.activeElement !== ui.pageNumber) ui.pageNumber.value = pageNumber;
   ui.pageNumber.style.width = Math.max(4.5, String(pdf.numPages).length + 1.5) + 'ch';
@@ -122,8 +124,8 @@ async function renderPage() {
     const original = page.getViewport({ scale: 1 });
     const width = Math.max(1, ui.viewport.clientWidth - 24);
     const targetScale = zoom ?? Math.min(MAX_ZOOM, width / original.width);
-    renderedScale = Math.min(targetScale, MAX_CANVAS_EDGE / Math.max(original.width, original.height));
-    const viewport = page.getViewport({ scale: renderedScale });
+    const scale = Math.min(targetScale, MAX_CANVAS_EDGE / Math.max(original.width, original.height));
+    const viewport = page.getViewport({ scale });
     const pixels = Math.min(window.devicePixelRatio || 1,
       MAX_CANVAS_EDGE / Math.max(viewport.width, viewport.height),
       Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)));
@@ -145,6 +147,7 @@ async function renderPage() {
     await renderTask.promise;
     if (revision !== renderRevision) return;
     renderTask = null;
+    renderedScale = scale;
     swapCanvas(canvas, ui.slot.firstElementChild?.dataset.page !== String(number));
     // PDF.js already has the bytes. Warm only the next page, with no canvas.
     if (number < pdf.numPages) {
@@ -159,6 +162,7 @@ async function renderPage() {
     renderTask = null;
     ui.slot.replaceChildren();
     ui.slot.hidden = true;
+    updatePageControls();
     notify('This page could not be rendered. Try another page or open the original.', true);
   } finally {
     if (revision === renderRevision) ui.slot.removeAttribute('aria-busy');

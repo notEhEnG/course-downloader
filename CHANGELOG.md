@@ -1,5 +1,14 @@
 # Course Downloader for Moodle changelog
 
+## [v1.14.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.0) — 23 Dec 2026
+
+- Course files now highlight revised items, show file types and mark selected course groups. Clear a search without changing the file filter.
+- Assignment filters fade at scrollable edges. A wrapping warning keeps Retry accessible, and status badges distinguish draft work and past deadlines.
+- Download progress shows the active file. Settings group related options with a folder and filename preview.
+- History adds a capacity indicator, an inline search reset and aligned status labels.
+- PDF preview shows the rendered zoom percentage, a Fit control and a clearer selection state.
+- No new permissions, storage keys or supported sites.
+
 ## [v1.13.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.13.2) — 22 Dec 2026
 
 - Single-course ZIPs now land in the course folder immediately. Later individual files use the same course folder even if the ZIP is still unopened.

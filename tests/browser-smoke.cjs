@@ -198,6 +198,14 @@ async function checkFolders(popup) {
 
   await destination.click();
   await dialog.waitFor();
+  if (major > 1 || minor >= 14) {
+    assert.equal(await dialog.locator('.sample-line svg').count(), 2);
+    assert.equal(await dialog.locator('.settings-group input[role=switch]').count(), 3);
+    await popup.setViewportSize({ width: 320, height: 320 });
+    assert.ok(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 &&
+      el.querySelector('#apply').getBoundingClientRect().bottom <= innerHeight));
+    await popup.setViewportSize({ width: 464, height: 576 });
+  }
   await waitForText(dialog.locator('#path'), courseZips ? /^Downloads \/ ZZTEST1201 - Fictional Design \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^ZZTEST1201 - Fictional Design\.zip \/ Slides$/ : flat ? /^ZZTEST1201 - Fictional Design$/ : /Week 01/);
   await input.fill(savedFolder);
@@ -349,11 +357,21 @@ async function checkPreview(popup) {
     await checkRenderedPage(viewer, 1);
     await popup.keyboard.press('ArrowRight');
     await checkRenderedPage(viewer, 2);
+    const level = viewer.locator('#zoom-level');
+    const hasLevel = major > 1 || minor >= 14;
+    const fitted = hasLevel && parseInt(await level.innerText(), 10);
     await popup.keyboard.press('=');
     await viewer.locator('#fit-width[aria-pressed="false"]').waitFor();
+    if (hasLevel) {
+      assert.ok(fitted > 0);
+      await viewer.locator('#page-slot:not([aria-busy=true]) canvas').waitFor();
+      assert.ok(parseInt(await level.innerText(), 10) > fitted);
+      assert.equal(await viewer.locator('#fit-width').getAttribute('aria-label'), 'Fit width');
+    }
     await popup.keyboard.press('-');
     await popup.keyboard.press('0');
     await viewer.locator('#fit-width[aria-pressed="true"]').waitFor();
+    if (hasLevel) await waitForText(level, fitted + '%');
     await popup.keyboard.press('ArrowLeft');
     await checkRenderedPage(viewer, 1);
     if (readerKeys) await checkReaderKeys(popup, viewer);
@@ -401,6 +419,11 @@ async function checkDashboard(popup) {
     assert.equal(await type.inputValue(), 'PDF');
     await type.selectOption('all');
     await waitForText(group.locator('.formats'), /3 PDF · 1 DOCX/);
+    if (major > 1 || minor >= 14) {
+      assert.equal(await group.locator('.formats').getAttribute('title'), '3 PDF · 1 DOCX');
+      assert.deepEqual(await group.locator('.format-chip').allTextContents(), ['3 PDF', '1 DOCX']);
+      assert.equal(await popup.locator('.course-code-chip').first().innerText(), 'ZZTEST1202');
+    }
     await type.selectOption('PDF');
   }
   else if (semester) await popup.locator('#type').selectOption('PDF');
