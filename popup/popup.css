@@ -921,7 +921,7 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
 #assignmentList details[open] [data-icon=chevron] { transform: rotate(90deg); }
 [data-group=upcoming] summary [data-icon=date], [data-group=soon] summary { color: var(--brand); }
 [data-group=past] summary { color: var(--error); }
-[data-group=submitted] summary [data-icon=check] { color: var(--muted); }
+[data-group=submitted] summary [data-icon=check], #assignmentList .submitted .assignment-state { color: var(--success); }
 
 #assignmentList a {
   display: grid;
@@ -1018,7 +1018,7 @@ body.checking-courses footer:has(#progress-wrap[hidden]) { display: none; }
   border-left: 1px solid var(--line);
 }
 .assignment-state [data-icon=pending] { stroke-width: 2.5; }
-.assignment-state.incomplete, #assignmentList .submitted .assignment-state { color: var(--brand); }
+.assignment-state.incomplete { color: var(--brand); }
 #assignmentList .past :is(.time-left, .assignment-state) { color: var(--error); }
 #assignmentList .unknown .time-left { color: var(--muted); }
 #assignments.urgent #assignmentHint {

@@ -1,5 +1,10 @@
 # Course Downloader for Moodle changelog
 
+## [v1.14.3](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.3) — 23 Dec 2026
+
+- **Submitted** labels and checkmarks now appear in green in My courses and individual course assignment lists. Course codes stay cyan and overdue warnings stay red.
+- This visual update leaves submission checks, downloads, storage and permissions unchanged.
+
 ## [v1.14.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.2) — 23 Dec 2026
 
 - Download settings puts ZIP, skip and preload switches first. The preview separates the download folder from the contents of a ZIP and stacks the details in narrow popups.
