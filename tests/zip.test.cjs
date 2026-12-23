@@ -6,8 +6,9 @@ const { spawnSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
+const CourseFolder = vm.runInNewContext(readFileSync(join(__dirname, '../course.js'), 'utf8') + '\nCourseFolder');
 const ZipWriter = vm.runInNewContext(readFileSync(join(__dirname, '../background/zip.js'), 'utf8') + '\nZipWriter',
-  { Uint8Array, TextEncoder });
+  { CourseFolder, Uint8Array, TextEncoder });
 
 test('only the extension service worker can start an offscreen ZIP', () => {
   const id = 'course-downloader';
@@ -240,7 +241,7 @@ test('ZIP storage quota failure aborts without retrying', async () => {
 test('ZIP dates clamp the DOS year in both local and central headers', async () => {
   for (const [year, expected] of [[1979, 1980], [2026, 2026], [2108, 2107]]) {
     const ClockZip = vm.runInNewContext(readFileSync(join(__dirname, '../background/zip.js'), 'utf8') + '\nZipWriter',
-      { Uint8Array, TextEncoder, Date: class extends Date { constructor() { super(year, 10, 12); } } });
+      { CourseFolder, Uint8Array, TextEncoder, Date: class extends Date { constructor() { super(year, 10, 12); } } });
     const file = new MemoryFile();
     const zip = new ClockZip(file);
     await zip.add('Lab.pdf', stream('x'));
@@ -264,6 +265,21 @@ test('a course category preserves duplicate names across sections and ignores ol
   await zip.finish();
   const entries = extract(file.data, t);
   if (entries) assert.deepEqual(entries, [['My course/LECTURE NOTES/Notes.pdf', '61'], ['My course/LECTURE NOTES/Notes (2).pdf', '62'], ['Lab/LECTURE NOTES/Notes.pdf', '63']]);
+});
+
+test('ZIP CRC matches Python across block boundaries, unaligned chunks and all tail sizes', async t => {
+  const file = new MemoryFile();
+  const zip = new ZipWriter(file);
+  const expected = [];
+  for (let n = 0; n < 4; n++) {
+    const data = Buffer.from(Array.from({ length: 4101 + n }, (_, i) => (i * 137 + n) & 255));
+    const name = 'Chunk ' + n + '.mp4';
+    await zip.add(name, stream(data.subarray(0, 1), data.subarray(1, 5), data.subarray(5)));
+    expected.push([name, data.toString('hex')]);
+  }
+  await zip.finish();
+  const actual = extract(file.data, t);
+  if (actual) assert.deepEqual(actual, expected);
 });
 
 test('streams UTF-8 paths and case-insensitive duplicate names into an extractable ZIP', async t => {

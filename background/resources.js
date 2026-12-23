@@ -2,7 +2,7 @@
 
 // Shared by the service worker, PDF viewer and on-demand ZIP document.
 const SESSION_ERROR = 'Check your login and the file source.';
-const FILE_EXT = /\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i;
+const { FILE_EXT } = CourseFolder;
 const MIME_EXT = {
   'video/mp4': 'mp4',
   'application/pdf': 'pdf',

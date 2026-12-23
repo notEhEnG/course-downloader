@@ -1047,14 +1047,22 @@ async function checkFolderAndTypeEdges(tab, popup) {
   await popup.locator('#expand').click();
   await popup.evaluate(() => {
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.probes = [];
     chrome.runtime.sendMessage = message => message.type === 'CHECK_FILE_TYPE'
-      ? Promise.resolve({ fileType: 'MP4' }) : send(message);
+      ? new Promise(resolve => window.probes.push(resolve)) : send(message);
   });
-  for (const label of ['Recording', 'Video demonstration']) {
-    const check = popup.getByRole('button', { name: 'Check file type for ' + label, exact: true });
-    await check.click();
-    await check.waitFor({ state: 'detached' });
-  }
+  const probe = label => popup.getByRole('button', { name: 'Check file type for ' + label, exact: true });
+  await probe('Recording').click();
+  await probe('Video demonstration').click();
+  await popup.evaluate(() => window.probes[0]({ fileType: 'MP4' }));
+  await probe('Recording').waitFor({ state: 'detached' });
+  const second = probe('Video demonstration');
+  assert.equal(await second.getAttribute('aria-busy'), 'true');
+  assert.ok(await second.isDisabled());
+  await second.evaluate(el => el.click());
+  assert.equal(await popup.evaluate(() => window.probes.length), 2);
+  await popup.evaluate(() => window.probes[1]({ fileType: 'MP4' }));
+  await second.waitFor({ state: 'detached' });
   await popup.reload();
   await popup.locator('#viewFiles').click();
   await popup.locator('#type').selectOption('MP4');
@@ -1117,7 +1125,9 @@ async function checkDashboardRecovery(tab, popup) {
     return route.abort();
   });
   const ready = async () => {
-    await popup.locator('#refresh:enabled').waitFor();
+    if (mode === 'busy' || mode === 'busyStatus') {
+      await popup.locator('#retryCourses:disabled').filter({ hasText: 'Retry in' }).waitFor();
+    } else await popup.locator('#refresh:enabled').waitFor();
     await popup.locator('#assignmentBoard').waitFor();
   };
   async function open(kind) {
@@ -1171,7 +1181,18 @@ async function checkDashboardRecovery(tab, popup) {
   assert.equal(await files.count(), 1);
   await toggles.first().click();
   await toggles.nth(1).click();
+  await popup.evaluate(() => {
+    window.selectionWrites = 0;
+    window.selectionObserver = new MutationObserver(records => { window.selectionWrites += records.length; });
+    for (const row of document.querySelectorAll('.file')) {
+      window.selectionObserver.observe(row, { subtree: true, childList: true, attributes: true });
+    }
+  });
   await files.first().click();
+  assert.equal(await popup.evaluate(() => {
+    window.selectionObserver.disconnect();
+    return window.selectionWrites;
+  }), 0, 'a checkbox change must not rewrite file badges or status attributes');
   await files.nth(2).click({ modifiers: ['Shift'] });
   assert.equal(await popup.locator('#summary').innerText(), '3 of 6 selected', 'range follows DOM order');
   await toggles.first().click();
@@ -1242,14 +1263,19 @@ async function checkDashboardRecovery(tab, popup) {
     assert.equal(reads.filter(r => r.startsWith('course')).length, 2);
     assert.equal(reads.filter(r => r.startsWith('status')).length, kind === 'busy' ? 0 : 2);
     const count = reads.length;
-    await popup.locator('#retryCourses').click();
-    await ready();
-    await popup.locator('#refresh').click();
-    await ready();
+    assert.ok(await popup.locator('#refresh').isDisabled());
+    assert.match(await popup.locator('#retryCourses').innerText(), /^Retry in \d+s$/);
+    await popup.setViewportSize({ width: 320, height: 320 });
+    assert.ok(await warning.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await popup.setViewportSize({ width: 464, height: 576 });
     await popup.reload();
     await ready();
     assert.equal(reads.length, count, 'no new reads during the cooldown');
     assert.match(await warning.innerText(), /Server busy/);
+    await popup.evaluate(() => showCooldown(30));
+    await popup.locator('#refresh:enabled').waitFor();
+    assert.ok(await popup.locator('#retryCourses').isEnabled());
+    assert.equal(reads.length, count, 'cooldown expiry never triggers an automatic request');
     if (kind === 'busyStatus') assert.equal(await popup.locator('#fileTotal').textContent(), '2');
   }
   console.log('PASS headerless 503 pauses course and status reads across retry, refresh and popup reopen');
@@ -1419,9 +1445,16 @@ async function checkPortals(tab, popup) {
   await connect.click();
   const grant = { origins: ['https://learning.uum.edu.my/*'] };
   assert.deepEqual(await popup.evaluate(() => window.siteRequests), [grant, grant]);
-  assert.equal(await popup.evaluate(() => window.openedPortal), 'https://learning.uum.edu.my/ss2627/');
+  assert.equal(await popup.evaluate(() => window.openedPortal), 'https://learning.uum.edu.my/');
   await popup.locator('#site-choice').click();
   await popup.setViewportSize({ width: 464, height: 576 });
+  await field.fill('UPM');
+  await field.press('Enter');
+  assert.match(await popup.locator('#access-note').innerText(), /learninghub/);
+  await popup.evaluate(() => { chrome.permissions.request = async () => true; });
+  await connect.click();
+  assert.match(await popup.locator('#access-note').innerText(), /Open a course/);
+  await popup.locator('#site-choice').click();
   await field.fill('UM');
   assert.match(await popup.locator('#portal-list').innerText(), /SPeCTRUM/);
   await field.fill('MAHSA');

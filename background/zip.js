@@ -3,10 +3,34 @@
 // STORE streams the response straight to a seekable file. Only central
 // directory metadata and the current chunk are retained in memory.
 const ZipWriter = class {
-  static #crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
-    for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
-    return n;
-  });
+  static #encoder = new TextEncoder();
+  // Four slices of the standard reflected ZIP CRC-32 polynomial. Process
+  // four bytes at once without assuming aligned input or host endianness.
+  static #crcTable = (() => {
+    const table = new Uint32Array(4 * 256);
+    for (let n = 0; n < 256; n++) {
+      let crc = n;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+      table[n] = crc;
+    }
+    for (let i = 256; i < table.length; i++) {
+      const crc = table[i - 256];
+      table[i] = table[crc & 255] ^ (crc >>> 8);
+    }
+    return table;
+  })();
+
+  static #crc32(crc, bytes) {
+    const t = ZipWriter.#crcTable;
+    let i = 0;
+    for (; i + 4 <= bytes.length; i += 4) {
+      crc ^= bytes[i] | bytes[i + 1] << 8 | bytes[i + 2] << 16 | bytes[i + 3] << 24;
+      crc = t[768 + (crc & 255)] ^ t[512 + ((crc >>> 8) & 255)] ^
+        t[256 + ((crc >>> 16) & 255)] ^ t[crc >>> 24];
+    }
+    for (; i < bytes.length; i++) crc = t[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+    return crc;
+  }
 
   static get zip64Threshold() { return 0xffffffff; }
 
@@ -28,8 +52,8 @@ const ZipWriter = class {
   #uniquePath(path) {
     if (typeof path !== 'string') throw new Error('Invalid ZIP path.');
     const parts = path.normalize('NFC').split('/');
-    if (parts.some(part => !part || /[\\<>:"|?*\x00-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|[. ]$/.test(part) ||
-        /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))) {
+    if (parts.some(part => !part || /[\\<>:"|?*\x00-\x1f\x7f]|[. ]$/.test(part) ||
+        CourseFolder.stripBidi(part) !== part || CourseFolder.RESERVED_RE.test(part))) {
       throw new Error('Unsafe ZIP path. Use a relative file path without traversal.');
     }
     const name = parts.pop();
@@ -47,7 +71,7 @@ const ZipWriter = class {
     for (let n = 2; this.#files.has(candidate.toLowerCase()) || this.#folders.has(candidate.toLowerCase()); n++) {
       candidate = prefix + name.slice(0, split) + ' (' + n + ')' + name.slice(split);
     }
-    const bytes = new TextEncoder().encode(candidate);
+    const bytes = ZipWriter.#encoder.encode(candidate);
     if (bytes.length > 0xffff) throw new Error('ZIP path exceeds 65,535 UTF-8 bytes.');
     return { path: candidate, name: bytes, folders };
   }
@@ -129,8 +153,7 @@ const ZipWriter = class {
         signal?.throwIfAborted();
         if (done) break;
         if (!(value instanceof Uint8Array)) throw new Error('Expected a binary file stream.');
-        const table = ZipWriter.#crcTable;
-        for (let i = 0; i < value.length; i++) crc = table[(crc ^ value[i]) & 255] ^ (crc >>> 8);
+        crc = ZipWriter.#crc32(crc, value);
         await this.#write(value);
         if (onChunk) await onChunk(value.byteLength);
       }

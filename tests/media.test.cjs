@@ -81,7 +81,7 @@ function worker(fetch) {
     chrome, URL, importScripts() {}, fetch, AbortController, setTimeout, clearTimeout,
     DownloadHistory: { record: async () => {} }
   });
-  for (const source of ['course.js', 'sites.js', 'background/resources.js', 'background/archive.js', 'background/service-worker.js']) run(env, source);
+  for (const source of ['course.js', 'sites.js', 'background/resources.js', 'background/session.js', 'background/archive.js', 'background/service-worker.js']) run(env, source);
   return { env, session, downloads };
 }
 

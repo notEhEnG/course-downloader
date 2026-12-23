@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-**Course Downloader for Moodle · 1.15.0 · 24 December 2026**
+**Course Downloader for Moodle · 1.15.1 · 24 December 2026**
 
 Searches for portals and download history run locally in the popup. Search terms are never sent to a server or saved in extension storage. Selecting a portal lets you review the domain. Granting site access is a separate action.
 
@@ -41,7 +41,9 @@ The extension does not make you anonymous to your university. University sign-in
 | Checked file types | In a regular Moodle tab, **Other ?** and **Video ?** can keep up to 500 checked file types in page memory with their course and resource identifiers and revision markers. The extension skips a saved type if the revision changes. | Reload or leave the page to clear these hints. Private windows skip them. |
 | Browser's local extension storage | Per-site preload switches, ZIP, naming and skip settings. The switch key identifies the portal hostname when you change an optional site's setting. A custom course folder name is linked to a hash of the course identifier. Default folders need no saved course key. | Choose **Edit → Use default → Save** to forget a custom name. Removing the extension clears local settings. |
 | Local history, 180 days by default | Up to 1,000 saved or failed results from this extension with file, archive and course labels, time, download ID and matching hashes. Up to 1,000 additional first-seen or changed link records contain hashes of resource identifiers and available revision markers, timestamps and change flags. No file contents, authentication cookies or full download paths are needed for matching. | In **History**, choose Off, 7, 30, 90 or 180 days. Existing explicit choices are preserved. Entries are pruned on access and browser startup. **Clear history** resets outcomes and first-seen markers. **Off** also stops tracking and resets duplicate skipping. |
-| Browser's extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors, selection flags and the PDF list for a preview window | Dismiss a completed batch to clear its status. Close the browser window to clear its preview list. Restart the browser to clear session data. |
+| Popup memory | The embedded PDF list, titles, selection and URLs stay in the popup and its preview frame. | Close the preview or the popup. |
+| Regular extension session storage | Course and file identifiers, resource URLs, names, download IDs, progress, errors and the expanded viewer's PDF list | Dismiss a completed batch to clear its status. Close the browser window to clear its expanded preview list. Restart the browser to clear session data. |
+| Private browsing session | When you allow Incognito, a separate worker uses the private cookie session. Private jobs and expanded preview lists use the private profile's temporary IndexedDB. Private jobs do not update the toolbar badge or extension history. | Finish downloads before closing the last private window. Closing it clears the private session. Files already saved remain on disk. |
 | Temporary extension storage | A ZIP is built locally by streaming selected files to a private temporary file. Space is needed for both the archive and the saved copy. | The extension removes the temporary archive after saving, failure or cancellation. If the browser still holds the file open, cleanup retries for up to three seconds. It also checks for leftovers on browser startup and extension updates. |
 | Your device | Saved files and the browser's download history | Manage these separately. Removing the extension leaves the files in place. |
 
@@ -49,9 +51,9 @@ Custom folders are preferences and survive clearing history. When you revisit a 
 
 For separate downloads, the extension checks the final file type and address. If the browser reports HTML or an unapproved destination, the extension tries to remove the rejected file and its browser download entry using the active download ID. If removal fails, check Downloads before retrying.
 
-The extension uses local and session storage. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
+General preferences such as naming and ZIP settings are shared between regular and private windows. It does not use browser sync storage. Any backup or syncing of your Downloads folder is controlled by your own device settings.
 
-Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. On **My courses**, newly seen files are recorded when you open **Course files**. On individual courses, file tracking starts when the page is scanned. The extension checks only the browser download IDs associated with its own results. While open, the popup rechecks files and ZIPs for the current selection list, last batch and displayed history. It cannot inspect extracted copies. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
+Anyone using the same browser profile may see history, even if you change Moodle accounts. Turn history off on shared devices. On **My courses**, newly seen files are recorded when you open **Course files**. On individual courses, file tracking starts when the page is scanned. The extension checks only the browser download IDs associated with its own results. While visible, the popup rechecks files and ZIPs in small batches for the current selection list, last batch and displayed history. It cannot inspect extracted copies. It does not import the browser's full downloads list or browsing history. A resource hash supports matching and is not a guarantee of anonymity. Clearing extension history leaves the browser's downloads list, current session and saved files intact.
 
 ## Why the browser asks for permissions
 

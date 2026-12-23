@@ -1,6 +1,6 @@
 <h1 align="center">Course Downloader for Moodle</h1>
 <p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
-<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.15.0/course-downloader-1.15.0.zip"><strong>⬇️ Download v1.15.0</strong></a></p>
+<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.15.1/course-downloader-1.15.1.zip"><strong>⬇️ Download v1.15.1</strong></a></p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
 <a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
@@ -27,7 +27,7 @@
 
 ## Install
 
-**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.15.0/course-downloader-1.15.0.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
+**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.15.1/course-downloader-1.15.1.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
 
 <table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
 <td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
@@ -89,7 +89,7 @@ For password-protected PDFs or files over 32 MiB, choose **Open original**.
 <details><summary><strong>Deadlines, preloading, file names and history</strong></summary>
 
 - Preloading runs once per visible My courses page load on enabled Moodle sites. It skips private windows, data saver and lists over 12 courses. **Oldest check** shows the earliest reused result.
-- **Server busy** means Moodle asked the scanner to slow down or stop. Wait at least a minute before choosing **Retry**. A longer wait may apply if the site requests it.
+- **Server busy** means Moodle asked the scanner to slow down or stop. The countdown shows when you can retry. The extension does not retry automatically when it ends.
 - **Edit → File names → Smart rename** adds the course code, section and title. Review the example before saving.
 - History defaults to 180 days. On shared devices, choose **History → Off** to clear extension history. Browser downloads and saved files remain.
 - **Newly added** means first seen on this profile. **Updated** depends on Moodle’s revision details and can miss replacements.
@@ -126,7 +126,7 @@ Search by university, programme or domain. For universities with multiple portal
 | [UTAR WBLE](https://wble.utar.edu.my/) | ✅ | — |
 | [UTeM ULearn](https://ulearn.utem.edu.my/hub/) | ✅ | — |
 | [UTP ULearn](https://ulearn.utp.edu.my/) | ✅ | — |
-| [UUM Online Learning](https://learning.uum.edu.my/ss2627/) | ✅ | — |
+| [UUM Online Learning](https://learning.uum.edu.my/) | ✅ | — |
 | [Mount Orange demo](https://school.moodledemo.net/) | ✅ | — |
 | [Queen Mary QMplus](https://qmplus.qmul.ac.uk/course/view.php?id=3037) | ✅ | ✅ Guest |
 | [Guildhall Moodle](https://moodle.gsmd.ac.uk/course/view.php?id=429) | ✅ | — |

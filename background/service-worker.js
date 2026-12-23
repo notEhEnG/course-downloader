@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('../course.js', '../sites.js', 'history.js', 'resources.js', 'archive.js');
+importScripts('../course.js', '../sites.js', 'session.js', 'history.js', 'resources.js', 'archive.js');
 
 // Chrome injects these scripts only on granted sites. Reconcile existing
 // grants after updates too. File hosts never get their own content script.
@@ -41,7 +41,7 @@ chrome.runtime.onInstalled?.addListener(refreshPortalScripts);
 chrome.runtime.onStartup?.addListener(refreshPortalScripts);
 
 const JOB_KEY = 'downloadJob';
-const RECOVERY_ALARM = 'course-download-recovery';
+const RECOVERY_ALARM = DownloadSession.isPrivate ? 'private-download-recovery' : 'course-download-recovery';
 
 // Keep progress polling responsive while the worker is active. A periodic
 // alarm can wake a suspended worker even if its in-memory timers disappeared.
@@ -68,14 +68,16 @@ function enqueue(task) {
 }
 
 async function readJob() {
-  return (await chrome.storage.session.get(JOB_KEY))[JOB_KEY] || null;
+  const job = await DownloadSession.get(JOB_KEY);
+  // Ignore any old spanning-mode record belonging to a different context.
+  return job && !!job.incognito === DownloadSession.isPrivate ? job : null;
 }
 
 async function saveJob(job, updateBadge = true) {
-  await chrome.storage.session.set({ [JOB_KEY]: job });
+  await DownloadSession.set(JOB_KEY, job);
   if (job.status !== 'running') await setRecoveryAlarm(false);
   const updates = [chrome.runtime.sendMessage({ type: 'JOB_PROGRESS', job })]; // Popup may be closed.
-  if (updateBadge) {
+  if (updateBadge && !DownloadSession.isPrivate) {
     const running = job.status === 'running';
     const finished = job.completed + job.failed + (job.skipped || 0) + (job.packed || 0);
     const text = running ? finished + '/' + job.total : job.cancelled ? '' : job.failed ? '!' : '✓';
@@ -338,12 +340,18 @@ async function inspectResource(item) {
 }
 
 async function handleMessage(message, sender = {}) {
+  if (DownloadSession.isPrivate) {
+    if (message.type === 'GET_HISTORY') return { days: 0, entries: [] };
+    if (message.type === 'SET_HISTORY' || message.type === 'CLEAR_HISTORY') {
+      return { ok: false, error: 'History is unavailable in private windows.' };
+    }
+  }
   switch (message.type) {
     case 'GET_JOB_STATE': return { ok: true, job: await resumeJob() };
     case 'GET_HISTORY': return DownloadHistory.list();
     case 'SET_HISTORY': return DownloadHistory.setDays(message.days);
     case 'CLEAR_HISTORY': return DownloadHistory.clear();
-    case 'MATCH_HISTORY': return message.incognito ? { ids: [], days: 0 } : DownloadHistory.matches(message.items, message.track);
+    case 'MATCH_HISTORY': return DownloadSession.isPrivate || message.incognito ? { ids: [], days: 0 } : DownloadHistory.matches(message.items, message.track);
     case 'ZIP_EVENT': return archiveEvent(message, sender);
     case 'CHECK_FILE_TYPE': return inspectResource(message.item);
   }
@@ -360,11 +368,14 @@ async function handleMessage(message, sender = {}) {
     // A different popup may have finished another batch in the meantime.
     if (message.startedAt != null && (message.startedAt !== job?.startedAt ||
         message.courseKey !== job.courseKey)) return { ok: true, job };
-    await chrome.storage.session.remove(JOB_KEY);
-    await chrome.action.setBadgeText({ text: '' });
+    await DownloadSession.remove(JOB_KEY);
+    if (!DownloadSession.isPrivate) await chrome.action.setBadgeText({ text: '' });
     return { ok: true };
   }
 
+  if (message.incognito && !DownloadSession.isPrivate) {
+    return { ok: false, error: 'Reopen the extension in the private window.' };
+  }
   if (!Array.isArray(message.items) || !message.items.length) {
     return { ok: false, error: 'No files selected.' };
   }
@@ -387,7 +398,7 @@ async function handleMessage(message, sender = {}) {
     folderName: CourseFolder.segment(message.folderName, CourseFolder.parse(message.courseName).folder),
     renameMode: ['smart', 'title'].includes(message.renameMode) ? message.renameMode : 'original',
     skipSaved: Boolean(message.skipSaved),
-    incognito: Boolean(message.incognito),
+    incognito: DownloadSession.isPrivate,
     total: message.items.length,
     completed: 0,
     failed: 0,
@@ -454,14 +465,14 @@ async function cleanIdleArchive() {
 }
 
 chrome.runtime.onStartup?.addListener(() => enqueue(async () => {
-  await DownloadHistory.read();
+  if (!DownloadSession.isPrivate) await DownloadHistory.read();
   await cleanIdleArchive();
 }));
 // An update can leave a locked staging file from the previous version.
 chrome.runtime.onInstalled?.addListener(() => enqueue(cleanIdleArchive));
 chrome.windows?.onRemoved?.addListener(id => enqueue(() => {
   const key = 'preview:' + id;
-  return chrome.storage.session.remove([key, key + ':expanded']);
+  return DownloadSession.remove(key, key + ':expanded');
 }));
 chrome.downloads.onChanged.addListener(delta => {
   if (['complete', 'interrupted'].includes(delta.state?.current)) enqueue(() => resumeJob(delta.id));

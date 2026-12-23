@@ -554,7 +554,7 @@ test('section pages without a course ID find only non-inline folders and clean t
   const location = new URL(origin + '/26271/course/section.php?id=1');
   const calls = [];
   const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
-    location, URL, document: doc, AbortSignal,
+    location, URL, document: doc, AbortSignal, AbortController, window: new EventTarget(),
     fetch: async u => { calls.push(u.href); return { ok: true, url: u.href, text: async () => '' }; },
     DOMParser: class { parseFromString() {
       return { querySelector: () => null, querySelectorAll: s => s.includes('resource/view') ? [file] : [] };
@@ -575,7 +575,7 @@ test('busy folders stop other folder reads and block a status lookup in the same
   }));
   const calls = [];
   const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
-    location, URL, AbortSignal,
+    location, URL, AbortSignal, AbortController, window: new EventTarget(),
     document: { querySelector: () => null, querySelectorAll: q => q.includes('mod/folder') ? folders : [] },
     async fetch(url) { calls.push(url.pathname); return { ok: false, status: 503 }; }
   });
@@ -584,6 +584,29 @@ test('busy folders stop other folder reads and block a status lookup in the same
   assert.equal(result.folderFailed, 4);
   await scan(origin, { page: location.href, id: '4' });
   assert.deepEqual(calls, ['/mod/folder/view.php', '/mod/folder/view.php']);
+});
+
+test('pagehide aborts both active folder reads and leaves the third unrequested', async () => {
+  const location = new URL(origin + '/course/view.php?id=5');
+  const folders = [1, 2, 3].map(id => ({
+    textContent: 'Folder', closest: () => null, querySelector: () => null,
+    getAttribute: () => '/mod/folder/view.php?id=' + id
+  }));
+  const signals = [], window = new EventTarget();
+  const scan = runInNewContext(source + '\nscanMoodlePageInTab', {
+    location, URL, window, AbortSignal, AbortController,
+    document: { querySelector: () => null, querySelectorAll: q => q.includes('mod/folder') ? folders : [] },
+    fetch(url, { signal }) {
+      signals.push(signal);
+      return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    }
+  });
+  const result = scan(origin, null, 'popup', { folderPage: location.href });
+  assert.equal(signals.length, 2);
+  window.dispatchEvent(new Event('pagehide'));
+  assert.equal(await result, null);
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every(signal => signal.aborted));
 });
 
 test('a manual dashboard join is fresh and monotonic expiry ignores wall clock changes', async () => {
@@ -810,6 +833,25 @@ test('one plain 503 slows new reads, preserves successes and never retries the b
   assert.deepEqual(page.calls, [2, 3, 4, 5, 6, 7, 2]);
 });
 
+test('pagehide releases a slow scan without waiting a second or requesting more courses', async () => {
+  const page = recoveryPage(5, id => id === 2 ? { ok: false, status: 503 } : {});
+  const timers = new Set();
+  page.env.window = new EventTarget();
+  page.env.setTimeout = (callback, ms) => {
+    assert.equal(ms, 1000);
+    timers.add(callback);
+    return callback;
+  };
+  page.env.clearTimeout = timer => timers.delete(timer);
+  const result = page.open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(timers.size, 1);
+  page.env.window.dispatchEvent(new Event('pagehide'));
+  assert.equal(await result, null);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(page.calls, [2, 3]);
+});
+
 test('hiding a throttled manual dashboard cancels queued requests', async () => {
   const page = recoveryPage(5, id => id === 2 ? { ok: false, status: 503 } : {});
   page.env.setTimeout = (wake, ms) => {
@@ -840,8 +882,8 @@ test('a second 503 pauses the queue, including pending retries and popup reopens
     assert.equal(new Set(requests).size, requests.length);
     down = false;
     page.advance(59_999);
-    await page.open();
-    await page.open(true);
+    assert.equal((await page.open()).retryAfterMs, 1);
+    assert.equal((await page.open(true)).retryAfterMs, 1);
     assert.deepEqual(page.calls, requests);
     page.advance(1);
     assert.ok((await page.open()).courses.every(c => !c.unavailable));

@@ -18,7 +18,7 @@ const PortalPicker = (() => {
     'pg.unimas.my': ['UNIMAS', 'Universiti Malaysia Sarawak', 'eLEAP Postgraduate', '/login/index.php', 'masters PhD PG'],
     'prau.unimas.my': ['UNIMAS', 'Universiti Malaysia Sarawak', 'eLEAP Pre-University', '/login/index.php', 'foundation prau PPPU pre university'],
     'goals.usim.edu.my': ['USIM', 'Universiti Sains Islam Malaysia', 'GOALS', '/', 'Global Open Access Learning System'],
-    'learning.uum.edu.my': ['UUM', 'Universiti Utara Malaysia', 'Online Learning', '/ss2627/', 'UUMOL 2026/2027'],
+    'learning.uum.edu.my': ['UUM', 'Universiti Utara Malaysia', 'Online Learning', '/', 'UUMOL'],
     'itel.ums.edu.my': ['UMS', 'Universiti Malaysia Sabah', 'iTEL'],
     'elearn.imu.edu.my': ['IMU', 'IMU University', 'eLearn', '/', 'International Medical University'],
     'kalam.umpsa.edu.my': ['UMPSA', 'Universiti Malaysia Pahang Al-Sultan Abdullah', 'KALAM', '/', 'UMP Al Sultan'],
@@ -180,12 +180,12 @@ const PortalPicker = (() => {
       if (entry.origin === MoodleSites.kolektif) {
         note.textContent = allowed ? 'Open a lesson and expand its paperclip menu.' :
           'Prepare visible lesson attachments locally. File host access is separate.';
-      } else if (entry.code === 'UPM') {
-        note.textContent = 'Only learninghub.upm.edu.my is supported.';
       } else if (allowed) {
         note.textContent = 'Open a course, then click the extension.';
+      } else if (entry.code === 'UPM') {
+        note.textContent = 'Only learninghub.upm.edu.my is supported.';
       } else if (storage) {
-        note.textContent = 'QMplus also needs access to ' + new URL(storage).hostname + ' for course files.';
+        note.textContent = entry.portal + ' also needs access to ' + new URL(storage).hostname + ' for course files.';
       } else {
         note.textContent = 'Allow course access and file downloads on this site.';
       }

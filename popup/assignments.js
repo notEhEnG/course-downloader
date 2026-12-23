@@ -159,12 +159,18 @@ function assignmentPanel() {
   const scanBar = document.querySelector('#courseScan');
   const waitingFiles = document.querySelector('#waitingFiles');
   const filters = document.querySelector('#courseFilters');
+  const courseCode = document.querySelector('#course-code');
+  const courseHeading = document.querySelector('#course-name');
+  const courseSection = document.querySelector('#section');
+  const courseWarning = document.querySelector('#courseWarning');
+  const boardNote = document.querySelector('#boardNote');
   const courseChips = new Map();
   let currentCourse = null;
   let currentRows = [];
   const streaming = new Map();
-  const icons = document.querySelector('#assignmentIcons').content;
-  const icon = name => icons.querySelector('[data-icon="' + name + '"]').cloneNode(true);
+  const icons = new Map(Array.from(document.querySelector('#assignmentIcons').content.children,
+    svg => [svg.dataset.icon, svg]));
+  const icon = name => icons.get(name).cloneNode(true);
   // Reuse the clock outline so pending and submitted icons have the same footprint.
   const pendingIcon = icon('clock');
   pendingIcon.dataset.icon = 'pending';
@@ -191,9 +197,9 @@ function assignmentPanel() {
     document.body.classList.toggle('assignment-view', !fileView);
     if (!dashboard) return;
     const count = dashboard.courses.reduce((sum, course) => sum + course.items.length, 0);
-    document.querySelector('#course-code').textContent = 'My courses';
-    document.querySelector('#section').textContent = dashboard.courses.length + ' on this page';
-    const title = document.querySelector('#course-name');
+    courseCode.textContent = 'My courses';
+    courseSection.textContent = dashboard.courses.length + ' on this page';
+    const title = courseHeading;
     const missing = dashboard.courses.filter(course => course.unavailable).length;
     const fileHeading = count + (count === 1 ? ' file found' : ' files found') +
       (missing ? ' · ' + missing + ' unavailable' : '');
@@ -241,7 +247,7 @@ function assignmentPanel() {
   }
 
   function showIssues(courses) {
-    const warning = document.querySelector('#courseWarning');
+    const warning = courseWarning;
     const problems = courses.filter(c => c.unavailable || c.statusFailure);
     warning.hidden = !problems.length;
     const details = warning.querySelector('details');
@@ -285,7 +291,7 @@ function assignmentPanel() {
     setTotal(0, 0, 0);
     showIssues(payload.courses);
     nav.hidden = false;
-    document.querySelector('#boardNote').before(list);
+    boardNote.before(list);
     heading = 'Checking assignments…';
     sync();
   }
@@ -549,15 +555,15 @@ function assignmentPanel() {
   // rebuilds the filters in portal order, even if progress messages were lost.
   function progress({ checked, total: courseCount, course, retrying, checking, opened }, site, firstMessage) {
     if (firstMessage) {
-      document.querySelector('#course-name').title = '';
+      courseHeading.title = '';
       nav.hidden = board.hidden = false;
-      document.querySelector('#courseWarning').hidden = true;
-      document.querySelector('#boardNote').before(list);
+      courseWarning.hidden = true;
+      boardNote.before(list);
       list.setAttribute('aria-busy', 'true');
       selectPage(site);
-      document.querySelector('#course-code').textContent = 'My courses';
-      document.querySelector('#course-name').textContent = 'Checking courses';
-      document.querySelector('#section').textContent = '';
+      courseCode.textContent = 'My courses';
+      courseHeading.textContent = 'Checking courses';
+      courseSection.textContent = '';
       total.replaceChildren();
       fileTotal.replaceChildren();
       tasks.removeAttribute('aria-label');
@@ -569,9 +575,9 @@ function assignmentPanel() {
     }
     if (courseCount) {
       const count = Math.max(checked, firstMessage ? 0 : scanBar.value);
-      document.querySelector('#section').textContent = !count && opened ?
+      courseSection.textContent = !count && opened ?
         opened + ' of ' + courseCount + ' opened' : count + ' of ' + courseCount + ' checked';
-      if (retrying) document.querySelector('#course-name').textContent = 'Retrying missing courses';
+      if (retrying) courseHeading.textContent = 'Retrying missing courses';
       scanBar.max = courseCount;
       scanBar.value = count;
       scanBar.hidden = false;
@@ -595,7 +601,7 @@ function assignmentPanel() {
     }
   }
 
-  async function show(payload, tab, site, refreshScan = false) {
+  async function show(payload, tab, site, refreshScan = false, onCooldown) {
     const token = generation;
     if (payload.courses) {
       selectPage(site);
@@ -616,7 +622,7 @@ function assignmentPanel() {
     }
     if (payload.single) {
       const item = items.values().next().value;
-      document.querySelector('#course-name').textContent = item.title;
+      courseHeading.textContent = item.title;
       const refresh = () => {
         const row = AssignmentStatus.describe(item, Date.now());
         document.querySelector('#empty-title').textContent = row.status + (row.timing ? ' · ' + row.timing : '');
@@ -634,10 +640,12 @@ function assignmentPanel() {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId: tab.id }, func: scanMoodlePageInTab,
           args: [site.origin, { page: site.href, id: payload.assignmentCourseId, urls: [...items.keys()] },
-            null, { manualCache: !tab.incognito, refresh: refreshScan }]
+            null, { manualCache: !tab.incognito, refresh: refreshScan, reportCooldown: true }]
         });
         if (token !== generation) return;
-        for (const row of result?.result || []) {
+        const response = result?.result;
+        if (response?.retryAfterMs) onCooldown?.(response.retryAfterMs);
+        for (const row of response?.rows || response || []) {
           const item = items.get(row.url);
           if (item) applyStatus(item, row.status, row.due);
         }

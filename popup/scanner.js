@@ -40,6 +40,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   }
   // Overlay types on a fresh result without changing a cached dashboard.
   function withTypes(payload) {
+    if (payload && cooling()) payload = { ...payload, retryAfterMs: Math.ceil(globalThis.courseScanPauseUntil - clock()) };
     const hints = globalThis.courseTypeHints;
     if (!hints || !payload || options.preload) return payload;
     function restore(entry, prefix) {
@@ -202,6 +203,33 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     job.paused ||= 'busy';
   }
 
+  // Release both the delay and its abort listener, including on pagehide.
+  function delay(ms, signal) {
+    return new Promise(resolve => {
+      let timer;
+      function finish() {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', finish);
+        resolve();
+      }
+      if (signal?.aborted) return resolve();
+      signal?.addEventListener('abort', finish, { once: true });
+      timer = setTimeout(finish, ms);
+    });
+  }
+
+  async function untilPageHide(read) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    window.addEventListener('pagehide', abort, { once: true });
+    try {
+      const result = await read(controller);
+      return controller.signal.aborted ? null : result;
+    } finally {
+      window.removeEventListener('pagehide', abort);
+    }
+  }
+
   // Course pages and both assignment indexes share a queue after a plain
   // 503. Only a visible manual dashboard may continue, never a preload.
   function scanRequest(job, url, timeout, redirect = 'manual') {
@@ -231,7 +259,8 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     if (!job.slowLane) return send();
     const queued = job.slowLane.then(async () => {
       if (job.paused || job.controller?.signal.aborted) return null;
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await delay(1000, job.controller?.signal);
+      if (job.controller?.signal.aborted || location.href !== current.href) return null;
       if (document.hidden && !job.paused) pauseReads(job);
       return send();
     });
@@ -333,7 +362,10 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   // One isolated entry per document. No storage, cross-tab reuse or polling.
   async function manualRead(key, read, incomplete) {
     const job = { scanId };
-    if (!options.manualCache || chrome.extension.inIncognitoContext) return read(job);
+    if (!options.manualCache || chrome.extension.inIncognitoContext) {
+      if (!globalThis.window?.addEventListener || !globalThis.AbortController) return read(job);
+      return untilPageHide(controller => read({ ...job, controller }));
+    }
     const previous = globalThis.courseManualScan;
     if ((!options.refresh || cooling()) && previous?.key === key && performance.now() < previous.until) {
       if (previous.partial) {
@@ -383,7 +415,9 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const rows = await manualRead(JSON.stringify([current.pathname, current.search, lookup.id, keys]),
       job => readStatus(current, lookup.id, job),
       data => !data.length || keys.some(url => !data.some(row => row.url === url && row.status)));
-    return current.href === location.href ? rows : null;
+    if (current.href !== location.href || !rows) return null;
+    if (options.reportCooldown && cooling()) return { rows, retryAfterMs: globalThis.courseScanPauseUntil - clock() };
+    return rows;
   }
   if (/\/mod\/assign\/view\.php$/.test(current.pathname)) return readAssignment();
   if (/\/mod\/assign\/index\.php$|\/course\/overview\.php$/.test(current.pathname)) {
@@ -587,12 +621,12 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     return { courseKey, courseName, items: [...seen.values()], assignments: [...assignments.values()], assignmentCourseId, folderCount: folders.length };
   }
 
-  async function scanFolders(folders, payload) {
-    const job = {};
+  async function scanFolders(folders, payload, controller) {
+    const job = { controller };
     const results = [];
     let next = 0;
     async function worker() {
-      while (!job.paused && next < folders.length && current.href === location.href) {
+      while (!controller.signal.aborted && !job.paused && next < folders.length && current.href === location.href) {
         const i = next++;
         const { href, title } = folders[i];
         try {
@@ -628,7 +662,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
     const payload = readCourse(document, current, folders);
     if (options.folderPage && /\/course\/(?:view|section)\.php$/.test(current.pathname)) {
       if (current.href !== options.folderPage) return null;
-      return withTypes(await scanFolders(folders, payload));
+      return withTypes(await untilPageHide(controller => scanFolders(folders, payload, controller)));
     }
     return withTypes(payload);
   }
@@ -742,7 +776,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
   if (results.length && !options.preload) {
     return withTypes(await manualRead(key, scanCourses, data => data.courses.some(c => c.assignments?.some(a => !a.status))));
   }
-  return scanCourses({ scanId });
+  return withTypes(await scanCourses({ scanId }));
 
   async function scanCourses(job) {
     let next = 0;
@@ -908,7 +942,7 @@ async function scanMoodlePageInTab(expectedOrigin, lookup = null, scanId = null,
             progress();
           }
           const wait = after - performance.now();
-          if (wait > 0 && canRetry()) await new Promise(resolve => setTimeout(resolve, wait));
+          if (wait > 0 && canRetry()) await delay(wait, job.controller?.signal);
           if (!active()) return;
           const issue = canRetry() ? await readPage(course, url, recoveryTimeout) : job.paused || failure;
           if (!issue) discovered(course);

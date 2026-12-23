@@ -25,8 +25,10 @@ export function resolvedPreviewUrl(sites, original, address) {
   }
 }
 
+const headerDecoder = new TextDecoder();
+
 function hasPdfHeader(bytes) {
-  return new TextDecoder().decode(bytes).includes('%PDF-');
+  return headerDecoder.decode(bytes).includes('%PDF-');
 }
 
 export function loadingProgress(bytes) {

@@ -185,6 +185,40 @@ test('history without a saved duration defaults to 180 days and expires records 
   assert.equal(w.local.downloadHistory.days, 180);
 });
 
+test('split mode isolates job messages and refuses a private download in a regular worker', async () => {
+  assert.equal(manifest.incognito, 'split');
+  const w = worker();
+  w.session.downloadJob = { incognito: true, status: 'done', items: [item] };
+  assert.equal((await w.send('GET_JOB_STATE')).job, null);
+  const reply = await w.send('START_DOWNLOADS', { items: [item], origin, incognito: true });
+  assert.equal(reply.ok, false);
+  assert.equal(w.requests.length, 0);
+  assert.deepEqual(w.local, {});
+});
+
+test('private workers suppress history, skip matching and badge updates even without a popup flag', async () => {
+  const w = worker('complete');
+  const session = vm.runInContext('DownloadSession', w.env);
+  const records = new Map();
+  session.isPrivate = true;
+  session.set = async (key, value) => records.set(key, structuredClone(value));
+  session.get = async key => structuredClone(records.get(key));
+  let badges = 0;
+  w.chrome.action.setBadgeText = async () => { badges++; };
+  const reply = await w.send('START_DOWNLOADS', { items: [item], origin, skipSaved: true });
+  assert.ok(reply.ok);
+  await w.flush();
+  const job = (await w.send('GET_JOB_STATE')).job;
+  assert.equal(job.incognito, true);
+  assert.equal(job.skipSaved, false);
+  assert.equal(badges, 0);
+  assert.deepEqual(w.session, {});
+  assert.deepEqual(await w.send('GET_HISTORY'), { days: 0, entries: [] });
+  assert.deepEqual(await w.send('MATCH_HISTORY', { items: [item], track: true }), { ids: [], days: 0 });
+  assert.equal((await w.send('CLEAR_HISTORY')).ok, false);
+  assert.deepEqual(w.local, {});
+});
+
 test('history stays off when disabled and skips incognito outcomes', async () => {
   const w = worker('complete');
   const history = vm.runInContext('DownloadHistory', w.env);

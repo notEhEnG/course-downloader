@@ -1,5 +1,13 @@
 # Course Downloader for Moodle changelog
 
+## [v1.15.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.15.1) — 24 Dec 2026
+
+- Separated private download jobs, cookies and expanded PDF previews from the regular session. Embedded previews stay in popup memory. No new permissions.
+- Added a retry countdown when Moodle is busy. Leaving a page cancels pending folder reads and waits.
+- Kept simultaneous file-type checks disabled across list updates. Reduced repeated row updates and limited history checks to small batches while visible.
+- Improved ZIP checksum throughput, consolidated shared filename rules and streamlined long lists.
+- UUM opens the current session through its root address. Site access hints now reflect the selected portal and grant.
+
 ## [v1.15.0](https://github.com/notEhEnG/course-downloader/releases/tag/v1.15.0) — 24 Dec 2026
 
 - Added 23 optional Moodle hosts across 14 Malaysian universities. Search by university, programme or exact hostname. UTM remains the only default.

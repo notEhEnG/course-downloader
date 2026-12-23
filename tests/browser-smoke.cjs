@@ -424,6 +424,12 @@ async function checkPreview(popup) {
   await waitForText(viewer.locator('#file-title'), 'Lecture slides');
   await checkRenderedPage(viewer, 1);
   if (pdfDefault) assert.equal(await viewer.locator('#select-file').isChecked(), false);
+  if (major > 1 || minor > 15 || (minor === 15 && patch >= 1)) {
+    assert.ok(await popup.evaluate(async () => {
+      const key = 'preview:' + windowId;
+      return !(await chrome.storage.session.get(key))[key];
+    }), 'embedded previews stay out of shared storage even before close');
+  }
   await viewer.locator('#close-preview').click();
   await popup.locator('#previewFrame').waitFor({ state: 'hidden' });
   console.log('PASS embedded PDF render, page and file navigation, and dismissal');
@@ -558,7 +564,7 @@ async function checkStagingLock(worker) {
   console.log('PASS temporary ZIP cleanup after a real Chrome file lock');
 }
 
-async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
+async function checkArchive(cdp, worker, openPopup, dashboard, pdf, tab) {
   // Save only fictional fixtures in a fresh directory for this browser run.
   const fs = require('node:fs');
   const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'course-zip-'));
@@ -602,6 +608,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
   }
   await waitForText(reopened.locator('#summary'), /^1 of 5 selected$/);
   await reopened.locator('#clear').click();
+  await reopened.bringToFront();
   // Simulate removing the ZIP in Explorer, outside the browser.
   fs.unlinkSync(file);
   fs.rmdirSync(directory);
@@ -636,6 +643,7 @@ async function checkArchive(cdp, worker, openPopup, dashboard, pdf) {
     await reopened.locator('#settingsClose').click();
     await reopened.locator('#settings').waitFor({ state: 'hidden' });
   }
+  await tab.bringToFront(); // Rescan the course tab, not the popup used for visibility checks.
   await reopened.reload();
   await openCourseFiles(reopened);
   await reopened.locator('#refresh:enabled').waitFor();
@@ -724,7 +732,7 @@ async function run() {
     await checkDashboard(dashboard);
     await checkLayout(dashboard);
     if (checksCleanup) await checkStagingLock(worker);
-    if (flat) await checkArchive(cdp, worker, openPopup, dashboard, pdf);
+    if (flat) await checkArchive(cdp, worker, openPopup, dashboard, pdf, tab);
     if (supportsMenus) {
       if (!flat) await dashboard.close();
       await checkLongMenu(await openPopup(manyTypes));

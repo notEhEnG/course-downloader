@@ -1,6 +1,6 @@
 # Learning portal coverage
 
-**v1.15.0** lists 34 Moodle hosts and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.15.1** lists 34 Moodle hosts and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Malaysian portals added in v1.15.0
 
@@ -23,13 +23,15 @@ Checked **24 December 2026**. This release adds 23 optional Moodle hosts across 
 | Universiti Tunku Abdul Rahman (UTAR) | [Server directory](https://wble.utar.edu.my/url.html) — Kampar [WBLE](https://wble-kpr.utar.edu.my/wble-kpr/login/index.php) and [eWBLE](https://ewble-kpr.utar.edu.my/login/index.php), Sungai Long [WBLE](https://wble-sl.utar.edu.my/wble-sl/login/index.php) and [eWBLE](https://ewble-sl.utar.edu.my/login/index.php). Use the university directory for foundation and postgraduate paths. The separate medical host failed certificate verification and is excluded. |
 | Universiti Teknikal Malaysia Melaka (UTeM) | [ULearn hub](https://ulearn.utem.edu.my/hub/) and [UTeM's Moodle guide](https://ftmk.utem.edu.my/web/wp-content/uploads/2020/03/moodle_smartphone.pdf#page=10). The current semester path behind sign-in remains unverified. |
 | Universiti Teknologi PETRONAS (UTP) | [ULearn](https://ulearn.utp.edu.my/) and its [public course catalogue](https://ulearn.utp.edu.my/course/index.php?categoryid=1) identify Moodle. |
-| Universiti Utara Malaysia (UUM) | [Online Learning](https://learning.uum.edu.my/ss2627/) uses the 2026/27 session path. |
+| Universiti Utara Malaysia (UUM) | [Online Learning](https://learning.uum.edu.my/) redirected to the current session on 24 December 2026. The picker opens the university root so UUM can choose the session. |
 
 ## LearnWorlds on Kolektif
 
 MAHSA and UKM each have a Moodle option and a separate Kolektif option. The public catalogues and a public course page were checked on 21 December 2026. A local course player simulation verified direct attachments, the separate file permission, preview and ZIP extraction. **Signed-in Kolektif downloads remain unverified.** See [the evidence and sources](LEARNWORLDS.md#evidence-and-limits).
 
 ## Moodle simulations
+
+**v1.15.1** was checked in Chrome 159 on Windows with fictional courses. Tests covered separate regular and Incognito jobs, private session cleanup, embedded previews, cooldown controls, folder cancellation, concurrent type checks and long lists. UUM's public entry link was checked without credentials. Signed-in portal behavior and Edge remain unverified for this release.
 
 **v1.15.0** passed offline Chrome 159 checks on Windows for Moodle folder scans on 34 hosts, campus selection, simulated site grants and server overload handling. A SPeCTRUM-style fixture detected six PDFs using encoded icons. The UM student report below covers a real PDF download separately. No signed-in university accounts or Edge were used for the automated checks.
 

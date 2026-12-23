@@ -21,7 +21,7 @@ function extension(granted = [], config = manifest) {
     permissions: { getAll: async () => ({ origins: granted }) }
   };
   const env = vm.createContext({ chrome, URL, AbortController, importScripts() {} });
-  for (const file of ['sites.js', 'course.js', 'background/history.js', 'background/resources.js', 'background/archive.js', 'background/service-worker.js', 'popup/scanner.js', 'popup/portal-picker.js']) {
+  for (const file of ['sites.js', 'course.js', 'background/history.js', 'background/resources.js', 'background/session.js', 'background/archive.js', 'background/service-worker.js', 'popup/scanner.js', 'popup/portal-picker.js']) {
     vm.runInContext(read(file), env, { filename: file });
   }
   return { env, ...vm.runInContext('({MoodleSites, PortalPicker, CourseFolder, resolveDownloadTarget, handleMessage, scanMoodlePageInTab})', env) };
@@ -92,7 +92,7 @@ test('Malaysian campuses have searchable, independently granted Moodle sites', a
     assert.equal(MoodleSites.detect('https://' + host + '/'), null);
   }
   for (const [query, home] of [
-    ['APIIT', 'lms2.apiit.edu.my/'], ['UUMOL', 'learning.uum.edu.my/ss2627/'],
+    ['APIIT', 'lms2.apiit.edu.my/'], ['UUMOL', 'learning.uum.edu.my/'],
     ['ULearn Melaka', 'ulearn.utem.edu.my/hub/'], ['UIAM', 'italeemc.iium.edu.my/'],
     ['WBLE FICT', 'wble-kpr.utar.edu.my/wble-kpr/login/index.php'],
     ['UTAR Sungai Long FAM', 'wble-sl.utar.edu.my/wble-sl/login/index.php'],

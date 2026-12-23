@@ -4,15 +4,27 @@
 const CourseFolder = (() => {
   const limit = 80;
 
+  const extension = String.raw`\.(pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)`;
+  const FILE_EXT = new RegExp(extension + '$', 'i');
+  const titleExtensions = new RegExp('(?:' + extension + ')+$', 'i');
+  const RESERVED_RE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i;
+  const stripBidi = value => value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
+  let encoder;
+  async function sha256(value) {
+    encoder ??= new TextEncoder();
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
   function segment(raw, fallback, length = limit) {
-    const name = String(raw || '')
-      .replace(/[\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    const name = stripBidi(String(raw || '')).replace(/\x7f/g, '')
       .replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(/^[.\s]+/, '')
       .slice(0, length)
       .replace(/[.\s\uD800-\uDBFF]+$/, '') || fallback;
-    return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ? '_' + name : name;
+    return RESERVED_RE.test(name) ? '_' + name : name;
   }
 
   function parse(heading, bilingual = true) {
@@ -90,7 +102,7 @@ const CourseFolder = (() => {
     if (!suffix) return segment(original, 'Document', 90);
     const stem = original.slice(0, -suffix.length);
     if (!['title', 'smart'].includes(mode)) return segment(stem, 'Document', 90) + suffix;
-    const title = item.title?.trim().replace(/(?:\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4))+$/i, '');
+    const title = item.title?.trim().replace(titleExtensions, '');
     let name = title && !/^untitled resource$/i.test(title) ? title : stem;
     if (mode === 'smart') {
       const { code } = parse(item.courseName);
@@ -111,5 +123,6 @@ const CourseFolder = (() => {
     return segment(name, 'Document', 90) + suffix;
   }
 
-  return { parse, segment, path, category, archiveLayout, archivePath, rename, limit };
+  return { parse, segment, path, category, archiveLayout, archivePath, rename, limit,
+    FILE_EXT, RESERVED_RE, stripBidi, sha256 };
 })();

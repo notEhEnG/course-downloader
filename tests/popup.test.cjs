@@ -11,7 +11,7 @@ function controls() {
   const timers = new Map();
   const env = {
     TextEncoder, crypto: require('node:crypto').webcrypto, URL, MoodleSites: { kolektif: 'https://kolektif.org' },
-    CourseFolder: {}, assignmentPanel: () => ({}), PortalPicker: { mount() {} },
+    assignmentPanel: () => ({}), PortalPicker: { mount() {} },
     document: {
       addEventListener() {},
       querySelector(key) {
@@ -26,13 +26,51 @@ function controls() {
   };
   const src = readFileSync(join(__dirname, '../popup/popup.js'), 'utf8');
   const scanner = readFileSync(join(__dirname, '../popup/scanner.js'), 'utf8');
-  return runInNewContext(scanner + '\n' + src.slice(0, src.lastIndexOf("command({ type: 'GET_JOB_STATE'")) +
+  const shared = readFileSync(join(__dirname, '../course.js'), 'utf8');
+  return runInNewContext(shared + '\n' + scanner + '\n' + src.slice(0, src.lastIndexOf("command({ type: 'GET_JOB_STATE'")) +
     '\nsite = new URL("https://elearning.utm.my");' +
     '\nlet renders = 0; renderList = () => { cancelSearch(); renders++; }; setupTypes = () => {};' +
     '\n({ folderFilter, folderHint, activeFileLabel, search, list, applyResolvedType, bytesOnly, indexFile, matchesTerms,' +
     ' scanPreferences, chrome, get renders() {return renders;},' +
     ' setFiles(items, hidden, courseName) { course = { items, courseName }; filesUnseen = hidden; }, timers })', { ...env, timers });
 }
+
+test('history rechecks four IDs per batch and suspends work when hidden or closed', async () => {
+  const calls = [], timers = new Map(), events = new EventTarget();
+  const document = Object.assign(new EventTarget(), {
+    hidden: true, getElementById: () => ({ addEventListener() {}, querySelectorAll: () => [] })
+  });
+  let poll;
+  const history = runInNewContext(readFileSync(join(__dirname, '../popup/history.js'), 'utf8') +
+    '\nDownloadHistory', {
+    document, window: events, HTMLDialogElement: class { closedBy() {} },
+    setTimeout(fn, delay) { timers.set(fn, delay); return fn; }, clearTimeout: fn => timers.delete(fn),
+    setInterval(fn) { poll = fn; return 1; }, clearInterval() { poll = null; },
+    chrome: { downloads: {
+      onErased: { addListener() {} }, onChanged: { addListener() {} },
+      async search({ id }) { calls.push(id); return [{ id, state: 'complete', exists: true }]; }
+    } }
+  });
+  async function step(ms) {
+    assert.equal(timers.size, 1);
+    const [fn, delay] = timers.entries().next().value;
+    assert.equal(delay, ms);
+    timers.delete(fn);
+    await fn();
+  }
+  history.watch([1, 1, 2, 3, 4, 5, 6, 7, 8, 9], new Set());
+  poll();
+  assert.equal(timers.size, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await step(0);
+  assert.deepEqual(calls, [1, 2, 3, 4]);
+  await step(250);
+  assert.deepEqual(calls, [1, 2, 3, 4, 5, 6, 7, 8]);
+  events.dispatchEvent(new Event('pagehide'));
+  assert.equal(timers.size, 0);
+  assert.equal(poll, null);
+});
 
 test('folder filter uses only appended files and keeps a matching choice', () => {
   const { folderFilter, folderHint } = controls();

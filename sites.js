@@ -57,7 +57,7 @@ function createMoodleSites(manifest) {
     const leaf = url.pathname.split('/').pop();
     if (!leaf) return false;
     if (hosted && url.pathname.slice(publicFolder.length).includes('/')) return false;
-    return /\.(?:pdf|docx?|pptx?|xlsx?|zip|rar|txt|csv|od[pts]|7z|mp4)$/i.test(leaf) ||
+    return CourseFolder.FILE_EXT.test(leaf) ||
       (!hosted && /\/(?:downloads?|attachments?)\//i.test(url.pathname) && /^[a-z0-9_-]+$/i.test(leaf));
   }
 

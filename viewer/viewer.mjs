@@ -304,7 +304,7 @@ function expandPreview() {
   // Selection belongs only to the open picker, never the independent side panel.
   const items = preview.items.map(({ id, selected, selectionDisabled, ...file }) => file);
   const context = { ...preview, items, index: fileIndex, page: pageNumber, surface: 'expanded' };
-  const saved = chrome.storage.session.set({ [previewKey(windowId, false)]: context });
+  const saved = DownloadSession.set(previewKey(windowId, false), context);
   const openTab = async () => {
     await saved;
     await chrome.tabs.create({ windowId, url: chrome.runtime.getURL('viewer/viewer.html') });
@@ -406,21 +406,31 @@ resize.observe(ui.viewport);
 
 try {
   ({ id: windowId } = await chrome.windows.getCurrent());
-  const key = previewKey(windowId, embedded);
-  let changed = false;
-  const onSessionChange = (changes, area) => {
-    if (area !== 'session' || !Object.hasOwn(changes, key)) return;
-    changed = true;
-    setPreview(changes[key].newValue);
-  };
-  chrome.storage.onChanged.addListener(onSessionChange);
+  let stop;
+  if (embedded) {
+    const receive = event => {
+      if (event.source !== window.parent || event.origin !== location.origin ||
+          event.data?.type !== 'EMBEDDED_PREVIEW') return;
+      setPreview(event.data.context);
+    };
+    window.addEventListener('message', receive);
+    stop = () => window.removeEventListener('message', receive);
+    window.parent.postMessage({ type: 'PREVIEW_READY' }, location.origin);
+  } else {
+    const key = previewKey(windowId, false);
+    let changed = false;
+    stop = DownloadSession.watchPreview(key, value => {
+      changed = true;
+      setPreview(value);
+    });
+    const saved = await DownloadSession.get(key);
+    if (!changed) setPreview(saved);
+  }
   window.addEventListener('pagehide', () => {
-    chrome.storage.onChanged.removeListener(onSessionChange);
+    stop();
     resize.disconnect();
     cancelFile();
   }, { once: true });
-  const saved = await chrome.storage.session.get(key);
-  if (!changed) setPreview(saved[key]);
 } catch {
   notify('The preview session is unavailable. Open the PDF from the course list again.', true);
 }

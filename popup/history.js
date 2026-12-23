@@ -82,12 +82,42 @@ const DownloadHistory = (() => {
     } catch { /* An API error does not establish that the file was removed. */ }
   }
 
+  // Keep disk probes bounded, including the initial render of a history page.
+  // Queue displayed history before other watched IDs. A shared ZIP needs just one check.
+  const queue = new Set();
+  let draining = false, stopped = false;
+  let batchTimer;
+  function scheduleCheck(id) {
+    if (stopped || unavailable.has(id)) return;
+    queue.add(id);
+    if (!document.hidden && !draining) {
+      draining = true;
+      batchTimer = setTimeout(drain, 0);
+    }
+  }
+  async function drain() {
+    if (document.hidden || stopped) {
+      draining = false;
+      return;
+    }
+    const batch = [];
+    for (const id of queue) {
+      if (!unavailable.has(id) && (watched.has(id) || historyRows.has(id))) batch.push(id);
+      else queue.delete(id);
+      if (batch.length === 4) break;
+    }
+    await Promise.all(batch.map(check));
+    for (const id of batch) queue.delete(id);
+    if (queue.size && !stopped) batchTimer = setTimeout(drain, 250);
+    else draining = false;
+  }
+
   function watch(ids, verified) {
     watched.clear();
     for (const id of ids) {
       if (!Number.isInteger(id) || id < 0 || watched.has(id)) continue;
       watched.add(id);
-      if (!verified.has(id) && !unavailable.has(id)) check(id);
+      if (!verified.has(id)) scheduleCheck(id);
     }
   }
 
@@ -96,11 +126,20 @@ const DownloadHistory = (() => {
   });
   chrome.downloads.onErased.addListener(missing);
   // Browser disk checks are throttled to once per 10 seconds.
-  setInterval(() => {
-    for (const id of new Set([...watched, ...historyRows.keys()])) {
-      if (!unavailable.has(id)) check(id);
-    }
-  }, 11000);
+  function poll() {
+    if (document.hidden || stopped || (!watched.size && !historyRows.size)) return;
+    for (const id of historyRows.keys()) scheduleCheck(id);
+    for (const id of watched) scheduleCheck(id);
+  }
+  const pollTimer = setInterval(poll, 11000);
+  document.addEventListener('visibilitychange', poll);
+  window.addEventListener('pagehide', () => {
+    stopped = true;
+    clearInterval(pollTimer);
+    clearTimeout(batchTimer);
+    queue.clear();
+    document.removeEventListener('visibilitychange', poll);
+  }, { once: true });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     if (!saving) ++revision;
@@ -141,7 +180,7 @@ const DownloadHistory = (() => {
       const id = entry.downloadId;
       if (!historyRows.has(id)) {
         historyRows.set(id, []);
-        if (!previousIds.has(id) && !unavailable.has(id)) check(id);
+        if (!previousIds.has(id)) scheduleCheck(id);
       }
       historyRows.get(id).push(li);
       if (unavailable.has(id)) markUnavailable(li);

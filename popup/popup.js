@@ -1,12 +1,18 @@
 'use strict';
 
-const $ = selector => document.querySelector(selector);
+// Only static controls use $. File and history rows are queried on their own nodes.
+const controls = new Map();
+function $(selector) {
+  if (!controls.has(selector)) controls.set(selector, document.querySelector(selector));
+  return controls.get(selector);
+}
 const list = $('#list');
 const search = $('#search');
 const type = $('#type');
 const changesOnly = $('#changes-only');
 const changedFile = item => newIds.has(item.id) || updatedIds.has(item.id);
 let previewItems = [];
+let embeddedPreview = null;
 const folderInput = $('#folder-input');
 const settings = $('#settings');
 folderInput.maxLength = CourseFolder.limit;
@@ -187,24 +193,32 @@ async function preview(item) {
       selected: selected.has(id), selectionDisabled: running() || scanning || pending };
   });
   try {
-    await chrome.storage.session.set({ ['preview:' + windowId]: { items, index, windowId, surface: 'embedded' } });
+    embeddedPreview = { items, index, windowId, surface: 'embedded' };
     previewItems = pdfs;
     previewFrame.src = '../viewer/viewer.html?embedded=1';
     previewDialog.showModal();
     previewFrame.focus();
   } catch {
+    clearPreview();
     error = 'Preview unavailable. Try a narrower search or reopen the extension.';
     update();
   }
 }
-previewDialog.onclose = () => {
+// Embedded previews live only in the popup and its same-origin frame.
+function clearPreview() {
+  embeddedPreview = null;
   previewItems = [];
   previewFrame.removeAttribute('src');
-  chrome.storage.session.remove('preview:' + windowId);
-};
+}
+previewDialog.onclose = clearPreview;
+window.addEventListener('pagehide', clearPreview);
 window.addEventListener('message', event => {
   if (!previewDialog.open || event.origin !== location.origin || event.source !== previewFrame.contentWindow) return;
   const message = event.data;
+  if (message?.type === 'PREVIEW_READY' && embeddedPreview) {
+    event.source.postMessage({ type: 'EMBEDDED_PREVIEW', context: embeddedPreview }, location.origin);
+    return;
+  }
   if (message?.type === 'CLOSE_PREVIEW') return previewDialog.close();
   if (message?.type !== 'PREVIEW_SELECTION' || typeof message.checked !== 'boolean' ||
       running() || scanning || pending) return;
@@ -229,7 +243,12 @@ function changeSelection(items, checked, individual = false) {
     if (checked) selected.add(item.id);
     else selected.delete(item.id);
   }
-  update();
+  // Only selection changed. Leave status text, badges and unrelated inputs alone.
+  for (const item of items) {
+    const input = fileInputs.get(item);
+    if (input) input.checked = checked;
+  }
+  update(true);
 }
 
 // Keep blocks in display order even when courses are opened out of order.
@@ -315,9 +334,13 @@ function makeGroup(section, items, folderCount) {
   return el;
 }
 
+let fileInputs = new WeakMap();
+const typeChecks = new WeakSet();
+
 function makeFile(item, rows) {
   const el = $('#file').content.firstElementChild.cloneNode(true);
   const input = el.querySelector('input');
+  fileInputs.set(item, input);
   const badge = el.querySelector('.badge');
   const link = el.querySelector('a');
   el.querySelector('.chapter').textContent = item.section;
@@ -350,13 +373,18 @@ function makeFile(item, rows) {
     check.title = 'Check the file type on Moodle';
     check.setAttribute('aria-label', 'Check file type for ' + item.title);
     check.textContent = badge.textContent + ' ?';
+    function markChecking() {
+      check.disabled = true;
+      check.setAttribute('aria-busy', 'true');
+      check.textContent = 'Checking…';
+    }
+    if (typeChecks.has(item)) markChecking();
     badge.replaceWith(check);
     check.onclick = async () => {
-      if (running() || scanning || pending) return;
+      if (running() || scanning || pending || typeChecks.has(item)) return;
+      typeChecks.add(item);
       const current = course;
-      check.setAttribute('aria-busy', 'true');
-      check.disabled = true;
-      check.textContent = 'Checking…';
+      markChecking();
       try {
         const reply = await chrome.runtime.sendMessage({ type: 'CHECK_FILE_TYPE', item });
         if (course !== current) return;
@@ -371,10 +399,11 @@ function makeFile(item, rows) {
         }
         if (course === current) applyResolvedType(new Set([item.id]), reply.fileType);
       } catch (err) {
-        check.removeAttribute('aria-busy');
-        check.textContent = badge.textContent + ' ?';
+        if (course !== current) return;
         error = err.message;
-        update();
+      } finally {
+        typeChecks.delete(item);
+        if (course === current && (item.fileType === 'FILE' || item.fileType === 'VIDEO')) update();
       }
     };
   }
@@ -421,6 +450,7 @@ function renderList() {
     sections.get(group).push(item);
   }
   rowBlocks = [];
+  fileInputs = new WeakMap();
   groups = [];
   const fragment = document.createDocumentFragment();
   const folderCounts = new Map(course.courses?.map(c => [c.folderName, c.folderCount]));
@@ -477,10 +507,65 @@ function statusLabel(entry) {
   }
 }
 
-function update() {
+const retryCourses = $('#retryCourses');
+const refreshButton = $('#refresh');
+let cooldownTimer, cooldownEnd = 0;
+function cooling() { return performance.now() < cooldownEnd; }
+
+function showCooldown(ms = 0) {
+  clearTimeout(cooldownTimer);
+  cooldownEnd = performance.now() + ms;
+  function tick() {
+    const seconds = Math.max(0, Math.ceil((cooldownEnd - performance.now()) / 1000));
+    const label = seconds ? 'Retry in ' + seconds + 's' : 'Retry';
+    retryCourses.textContent = label;
+    retryCourses.setAttribute('aria-label', seconds ? label : 'Retry incomplete course scan');
+    refreshButton.title = seconds ? 'Server busy. ' + label : 'Rescan course';
+    refreshButton.setAttribute('aria-label', refreshButton.title);
+    if (seconds) cooldownTimer = setTimeout(tick, 1000);
+    else if (ms) update();
+  }
+  tick();
+  if (ms) update();
+}
+window.addEventListener('pagehide', () => clearTimeout(cooldownTimer));
+
+function updateRows(busy) {
+  const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
+  list.classList.toggle('first-scan', !!course && !savedIds.size && newIds.size === course.items.length);
+  for (const { item, input, result, fresh, badge } of openRows()) {
+    input.checked = selected.has(item.id);
+    input.disabled = busy;
+    if (badge.matches('.check-type')) {
+      if (!typeChecks.has(item) && badge.hasAttribute('aria-busy')) {
+        badge.removeAttribute('aria-busy');
+        badge.textContent = item.fileType === 'VIDEO' ? 'Video ?' : 'Other ?';
+      }
+      badge.disabled = busy || typeChecks.has(item);
+    }
+    const revised = updatedIds.has(item.id);
+    const recent = newIds.has(item.id);
+    const last = entries.get(item.id);
+    if (!typeChecks.has(item) && last?.fileType === 'MP4' && ['FILE', 'VIDEO'].includes(item.fileType)) badge.textContent = 'MP4';
+    const entry = !running() && (revised || recent) && ['done', 'skipped'].includes(last?.status) ? null : last;
+    const flag = running() && entry ? '' : revised ? 'Updated' : recent ? 'Newly added' : '';
+    fresh.hidden = !flag;
+    fresh.dataset.kind = revised ? 'updated' : recent ? 'new' : '';
+    fresh.textContent = flag;
+    fresh.title = revised ? 'Moodle’s revision information changed.' :
+      'First seen in this browser profile. The upload date may be earlier.';
+    input.setAttribute('aria-description', flag || (savedIds.has(item.id) ? 'Previously saved' : ''));
+    result.textContent = statusLabel(entry) || (savedIds.has(item.id) ? 'Previously saved' : '');
+    result.hidden = !result.textContent;
+    result.dataset.state = entry?.status || (savedIds.has(item.id) ? 'saved' : '');
+  }
+}
+
+function update(selectionOnly = false) {
   const busy = running() || pending || scanning || !!searchTimer;
-  $('#scan-folders').disabled = busy;
-  $('#retryCourses').disabled = busy;
+  const scanBlocked = busy || cooling();
+  scanFolders.disabled = scanBlocked;
+  retryCourses.disabled = scanBlocked;
   $('#reload-extension').disabled = busy;
   const selection = chosen();
   const count = selection.length;
@@ -501,9 +586,9 @@ function update() {
   $('#expand').hidden = !groups.length;
   $('#expand').textContent = groups.some(g => !g.children.hidden) ? 'Collapse all' : 'Expand all';
   $('#destination').disabled = busy;
-  $('#refresh').disabled = busy;
+  refreshButton.disabled = scanBlocked;
   allowFiles.disabled = locateFiles.disabled = busy;
-  $('#refresh').classList.toggle('scanning', scanning);
+  refreshButton.classList.toggle('scanning', scanning);
   if (course) {
     const target = activeBatch ? job : course;
     const zipped = activeBatch ? !!job.archiveName : zipSelection;
@@ -518,28 +603,7 @@ function update() {
     $('#destination').title = destination ? 'Downloads / ' + destination :
       course.courses ? 'Review course folders' : 'Downloads / ' + target.folderName;
   }
-  const entries = new Map(thisCourse() ? job.items.map(entry => [entry.id, entry]) : []);
-  list.classList.toggle('first-scan', !!course && !savedIds.size && newIds.size === course.items.length);
-  for (const { item, input, result, fresh, badge } of openRows()) {
-    input.checked = selected.has(item.id);
-    input.disabled = busy;
-    if (badge.matches('.check-type')) badge.disabled = busy || badge.hasAttribute('aria-busy');
-    const revised = updatedIds.has(item.id);
-    const recent = newIds.has(item.id);
-    const last = entries.get(item.id);
-    if (last?.fileType === 'MP4' && ['FILE', 'VIDEO'].includes(item.fileType)) badge.textContent = 'MP4';
-    const entry = !running() && (revised || recent) && ['done', 'skipped'].includes(last?.status) ? null : last;
-    const flag = running() && entry ? '' : revised ? 'Updated' : recent ? 'Newly added' : '';
-    fresh.hidden = !flag;
-    fresh.dataset.kind = revised ? 'updated' : recent ? 'new' : '';
-    fresh.textContent = flag;
-    fresh.title = revised ? 'Moodle’s revision information changed.' :
-      'First seen in this browser profile. The upload date may be earlier.';
-    input.setAttribute('aria-description', flag || (savedIds.has(item.id) ? 'Previously saved' : ''));
-    result.textContent = statusLabel(entry) || (savedIds.has(item.id) ? 'Previously saved' : '');
-    result.hidden = !result.textContent;
-    result.dataset.state = entry?.status || (savedIds.has(item.id) ? 'saved' : '');
-  }
+  if (!selectionOnly) updateRows(busy);
   for (const group of groups) {
     const total = group.items.length;
     let checked = 0, added = 0, revised = 0, saved = true;
@@ -553,7 +617,9 @@ function update() {
     group.input.disabled = busy;
     group.input.checked = checked === total;
     group.input.indeterminate = checked > 0 && checked < total;
-    group.count.textContent = checked + ' / ' + total;
+    const groupCount = checked + ' / ' + total;
+    if (group.count.textContent !== groupCount) group.count.textContent = groupCount;
+    if (selectionOnly) continue;
     group.changes.hidden = (!added && !revised && !saved) || !group.children.hidden;
     group.changes.textContent = saved ? 'Saved' : revised && added ? (revised + added) + ' changes' :
       revised ? revised + ' updated' : added + ' new';
@@ -654,6 +720,7 @@ function showEmpty(title, detail) {
   course = null;
   visible = [];
   rowBlocks = [];
+  fileInputs = new WeakMap();
   groups = [];
   $('main').hidden = true;
   $('#empty').hidden = false;
@@ -716,12 +783,8 @@ async function scanPreferences(entries) {
     const prefs = await chrome.storage.local.get(defaults);
     return { prefs, folders: entries.map(entry => ({ name: privateFolders.get(entry.courseKey) })) };
   }
-  const encoder = new TextEncoder();
-  const keys = await Promise.all(entries.map(async entry => {
-    const bytes = encoder.encode(entry.courseKey);
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    return 'folder:v2:' + Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
-  }));
+  const keys = await Promise.all(entries.map(async entry =>
+    'folder:v2:' + await CourseFolder.sha256(entry.courseKey)));
   const legacy = entries.map(entry => 'folder:' + entry.courseKey);
   const prefs = { ...defaults, ...await chrome.storage.local.get([...Object.keys(defaults), ...keys, ...legacy]) };
   const migrate = {};
@@ -908,6 +971,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
   retainedPicks = keep && !filesUnseen ? new Map(course.items.map(item => [item.id, selected.has(item.id)])) :
     retry ? retainedPicks : null;
   scanning = true;
+  showCooldown();
   folderNotice.hidden = !folderPage;
   if (folderPage) folderStatus.textContent = 'Checking folders…';
   $('#preloadOption').hidden = true;
@@ -927,7 +991,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     windowId = tab?.windowId;
-    privateWindow = Boolean(tab?.incognito);
+    privateWindow = Boolean(chrome.extension?.inIncognitoContext || tab?.incognito);
     $('#historyButton').hidden = privateWindow;
     const url = MoodleSites.detect(tab?.url);
     if (!url) {
@@ -954,6 +1018,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
       return;
     }
     const payload = await scanTab(tab, url, learnWorlds, refresh === true, folderPage);
+    if (payload?.retryAfterMs) showCooldown(payload.retryAfterMs);
     folderNotice.hidden = true;
     if (payload?.folderCount) {
       folderNotice.hidden = false;
@@ -994,7 +1059,7 @@ async function scan(refresh = false, folderPage = '', retry = false) {
           payload.assignments.length ? 'Open Assignments above to see submission status and dates.' :
             'Open the current submission in Moodle to check its status.');
       }
-      void assignments.show(payload, tab, site, refresh === true).catch(() => assignments.clear());
+      void assignments.show(payload, tab, site, refresh === true, showCooldown).catch(() => assignments.clear());
       if (payload.assignmentPage) return;
     }
     // Include dashboard preferences even when there are no downloadable files.
@@ -1290,7 +1355,9 @@ $('#reveal').onclick = async () => {
 };
 $('#refresh').onclick = () => scan(true);
 $('#retryCourses').onclick = () => scan(false, '', true);
-$('#open-utm').onclick = () => chrome.tabs.create({ url: overviewUrl || 'https://elearning.utm.my/' });
+$('#open-utm').onclick = () => {
+  if (overviewUrl) chrome.tabs.create({ url: overviewUrl });
+};
 $('#downloads').onclick = () => chrome.tabs.create({ url: 'chrome://downloads/' });
 $('#dismiss').onclick = () => {
   if (error) { error = ''; update(); }

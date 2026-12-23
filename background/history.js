@@ -64,8 +64,7 @@ const DownloadHistory = (() => {
   }
 
   function label(value, fallback) {
-    const text = typeof value === 'string' ? value
-      .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    const text = typeof value === 'string' ? CourseFolder.stripBidi(value)
       .replace(/(?:[a-z][a-z\d+.-]*:\/\/|^\/\/)\S+/gi, '')
       .replace(/(?:\b[a-z]:[\\/]|\\\\|(?:^|\s)\/(?=[^\s/]))[^\r\n]*/gi, '')
       .replace(/[\x00-\x1f\x7f]/g, ' ')
@@ -83,7 +82,7 @@ const DownloadHistory = (() => {
     if (MoodleSites.source(address) === MoodleSites.kolektif) {
       // Expiring signatures are session-only. Do not merge query-specific files.
       const file = new URL(address);
-      return hash(file.origin + file.pathname + file.search);
+      return CourseFolder.sha256(file.origin + file.pathname + file.search);
     }
     const url = MoodleSites.detect(address);
     if (!url) return null;
@@ -103,14 +102,7 @@ const DownloadHistory = (() => {
     }
     if (!identity) return null;
     // Retain a stable match key without retaining the URL or its parameters.
-    return hash(identity);
-  }
-
-  let encoder;
-  async function hash(value) {
-    encoder ??= new TextEncoder();
-    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return CourseFolder.sha256(identity);
   }
 
   // The worker can check several queued files against one read. Keep the
@@ -141,7 +133,7 @@ const DownloadHistory = (() => {
       ? String(item.revision).trim() : '';
     if (!/^[\w.:+ -]{1,100}$/.test(marker)) return { key, revision: null };
     // Store the promise before awaiting it so concurrent items share one digest.
-    if (!revisions.has(marker)) revisions.set(marker, hash(marker));
+    if (!revisions.has(marker)) revisions.set(marker, CourseFolder.sha256(marker));
     return { key, revision: await revisions.get(marker) };
   }
 
