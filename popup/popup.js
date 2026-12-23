@@ -1153,31 +1153,45 @@ $('#expand').onclick = () => {
 };
 function previewPath() {
   const selection = chosen();
-  const sample = selection[0] || visible[0] || course.items[0];
   const name = CourseFolder.segment(folderInput.value, '');
   const archive = bundle.checked && selection.length > 1 &&
     CourseFolder.archiveLayout(selection, name || course.defaultName);
-  $('.sample .caption').textContent = archive ? 'Example inside the ZIP' : 'Example destination';
+  if (!course.courses) folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
+  $('#settingsError').textContent = '';
+  $('.sample').hidden = !selection.length;
+  $('#sampleEmpty').hidden = !!selection.length;
+  const path = $('#path');
+  if (!selection.length) {
+    path.setAttribute('aria-label', 'No files selected');
+    return;
+  }
+  const sample = selection[0];
   const ext = ['FILE', 'VIDEO'].includes(sample.fileType) ? '' : '.' + sample.fileType.toLowerCase();
   const original = sample.filename || sample.title + ext;
   $('#sampleName').textContent = renameMode.value === 'original' && !sample.filename ?
     'Original file name' : CourseFolder.rename(
       { ...sample, courseName: sample.courseName || course.courseName }, original, renameMode.value);
-  if (!course.courses) folderInput.setCustomValidity(name ? '' : 'Enter a folder name.');
   const folder = course.courses ? sample.courseFolder : name || course.defaultName;
   const category = sample.fileType === 'FILE' ? 'By file type' : CourseFolder.category(sample.fileType);
-  const parts = ['Downloads'];
-  if (archive) parts.push(CourseFolder.archivePath(archive, ' / '));
-  if (!archive || !archive.archiveFolder) parts.push(folder);
-  if (!archive || category !== archive.archiveCategory) parts.push(category);
-  $('#path').textContent = selection.length ? parts.join(' / ') : 'No files selected';
+  // Multi-course archives contain the course folder. Single-course ones sit inside it.
+  const outer = archive ? archive.archiveFolder : folder;
+  const target = archive ? archive.archiveName : category;
+  const inside = [];
+  if (archive && !outer) inside.push(folder);
+  if (archive && category !== archive.archiveCategory) inside.push(category);
+  $('#sampleFolder').hidden = !outer;
+  $('#sampleFolder span').textContent = outer || '';
+  $('#sampleMode').textContent = archive ? 'Inside ZIP' : 'File preview';
+  $('#sampleTarget').classList.toggle('archive', !!archive);
+  $('#sampleTarget span').textContent = [target, ...inside].join(' / ');
+  path.setAttribute('aria-label', ['Downloads', outer, target, ...inside].filter(Boolean).join(' / '));
 }
 
 function updateSkipHint() {
   skipSaved.disabled = !historyDays;
   if (!historyDays) skipSaved.checked = false;
   $('#skipHint').textContent = privateWindow ? 'History is off in private windows.' : historyDays ?
-    (skipSaved.checked ? 'Tick a saved file to download it again.' : 'Saved files are included.') :
+    (skipSaved.checked ? 'Select a saved file to download it again.' : 'Saved files are included.') :
     'Turn on History to skip saved files.';
 }
 
@@ -1208,14 +1222,18 @@ $('#destination').onclick = () => {
   const key = bundleKey(chosen());
   $('#bundleLabel').textContent = key === 'bundleVideos' ? 'Save videos as one ZIP' : 'Save multiple files as one ZIP';
   $('#bundleHint').textContent = key === 'bundleVideos' ?
-    'Applies when only videos are selected.' : 'Applies to documents and mixed selections.';
+    'Applies when only videos are selected.' : 'For documents and mixed selections.';
   bundle.checked = course[key];
   renameMode.value = course.renameMode;
   skipSaved.checked = course.skipSaved && !!historyDays;
   updateSkipHint();
   previewPath();
   settings.showModal();
-  (course.courses ? renameMode : folderInput).focus();
+  // Start at the first setting when focusing the folder would scroll past the switches.
+  const body = settings.querySelector('.settings-body');
+  body.scrollTop = 0;
+  const field = course.courses ? renameMode : folderInput;
+  (field.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom ? bundle : field).focus();
 };
 $('#discard').onclick = () => settings.close();
 $('#automatic').onclick = () => {
@@ -1256,7 +1274,7 @@ $('#folder-form').onsubmit = async event => {
     settings.close();
     update();
   } catch {
-    $('#path').textContent = 'Could not save the folder settings. Try again.';
+    $('#settingsError').textContent = 'Could not save the folder settings. Try again.';
   }
 };
 $('#reveal').onclick = async () => {

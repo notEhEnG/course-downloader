@@ -20,6 +20,7 @@ const flat = major > 1 || minor > 5 || (minor === 5 && patch >= 1);
 const courseSource = readFileSync(path.join(extension, 'course.js'), 'utf8');
 const typedFolders = courseSource.includes('function category(');
 const courseZips = courseSource.includes('function archivePath(');
+const splitPreview = readFileSync(path.join(extension, 'popup/popup.html'), 'utf8').includes('id="sampleTarget"');
 const checksCleanup = major > 1 || minor > 5 || (minor === 5 && patch >= 2);
 const pdfDefault = major > 1 || minor > 5 || (minor === 5 && patch >= 3);
 const origin = 'https://elearning.utm.my';
@@ -111,6 +112,10 @@ async function checkMenus(popup) {
   await popup.locator('#discard').click();
   await popup.setViewportSize({ width: 340, height: 365 });
   await popup.locator('#destination').click();
+  if (splitPreview) {
+    assert.ok(await popup.locator('.settings-body').evaluate(el => el.scrollTop === 0));
+    assert.ok(await popup.locator('#bundle').evaluate(el => document.activeElement === el));
+  }
   const save = await popup.locator('#apply').boundingBox();
   assert.ok(save && save.y + save.height <= 365, 'Save must remain in view on short screens');
   await checkOpenMenu('renameMode');
@@ -190,6 +195,15 @@ async function checkLongMenu(popup) {
   console.log('PASS long file menu scrolling and outside dismissal');
 }
 
+async function checkPath(dialog, expected) {
+  const path = dialog.locator('#path');
+  if (!splitPreview) return waitForText(path, expected);
+  await path.waitFor();
+  assert.match(await path.getAttribute('aria-label'), expected);
+  const visible = await path.locator('.sample-line:visible:not(:has(#sampleName))').allInnerTexts();
+  assert.match(visible.join(' / '), expected);
+}
+
 async function checkFolders(popup) {
   const dialog = popup.locator('#settings');
   const input = dialog.getByRole('textbox', { name: 'Course folder name' });
@@ -199,25 +213,46 @@ async function checkFolders(popup) {
   await destination.click();
   await dialog.waitFor();
   if (major > 1 || minor >= 14) {
-    assert.equal(await dialog.locator('.sample-line svg').count(), 2);
+    if (splitPreview) {
+      const labels = dialog.locator('.settings-group label');
+      assert.equal(await labels.locator('svg[aria-hidden=true]').count(), 3);
+      assert.ok(await dialog.evaluate(el => {
+        const box = selector => el.querySelector(selector).getBoundingClientRect();
+        const body = el.querySelector('.settings-body');
+        return box('#preloadSetting').bottom < box('#folder-input').top &&
+          box('#sampleFolder').right < box('#sampleTarget').left &&
+          body.scrollHeight <= body.clientHeight + 1;
+      }), 'preferences first and both preview columns visible at normal size');
+    } else assert.equal(await dialog.locator('.sample-line svg').count(), 2);
     assert.equal(await dialog.locator('.settings-group input[role=switch]').count(), 3);
     await popup.setViewportSize({ width: 320, height: 320 });
+    if (splitPreview) {
+      await dialog.locator('#sampleName').scrollIntoViewIfNeeded();
+      assert.ok(await dialog.evaluate(el => {
+        const body = el.querySelector('.settings-body');
+        return body.scrollWidth <= body.clientWidth &&
+          el.querySelector('#sampleFolder').getBoundingClientRect().bottom <
+          el.querySelector('#sampleTarget').getBoundingClientRect().top;
+      }), 'narrow preview stacks without horizontal scrolling');
+    }
     assert.ok(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 &&
       el.querySelector('#apply').getBoundingClientRect().bottom <= innerHeight));
     await popup.setViewportSize({ width: 464, height: 576 });
   }
-  await waitForText(dialog.locator('#path'), courseZips ? /^Downloads \/ ZZTEST1201 - Fictional Design \/ LECTURE NOTES\.zip$/ :
+  await checkPath(dialog, courseZips ? /^Downloads \/ ZZTEST1201 - Fictional Design \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^ZZTEST1201 - Fictional Design\.zip \/ Slides$/ : flat ? /^ZZTEST1201 - Fictional Design$/ : /Week 01/);
   await input.fill(savedFolder);
   if (flat) assert.equal(await group.count(), 0);
   else await group.uncheck();
-  await waitForText(dialog.locator('#path'), courseZips ? /^Downloads \/ Offline fixtures \/ LECTURE NOTES\.zip$/ :
+  await checkPath(dialog, courseZips ? /^Downloads \/ Offline fixtures \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^Offline fixtures\.zip \/ Slides$/ :
     semester ? /^Offline fixtures$/ : /^Downloads \/ Offline fixtures$/);
   if (typedFolders) {
-    assert.equal(await dialog.locator('.sample .caption').innerText(), 'Example inside the ZIP');
+    if (splitPreview) assert.equal(await dialog.locator('#sampleMode').innerText(), 'Inside ZIP');
+    else assert.equal(await dialog.locator('.sample .caption').innerText(), 'Example inside the ZIP');
     await dialog.locator('#bundle').uncheck();
-    await waitForText(dialog.locator('#path'), courseZips ?
+    if (splitPreview) assert.equal(await dialog.locator('#sampleMode').innerText(), 'File preview');
+    await checkPath(dialog, courseZips ?
       /^Downloads \/ Offline fixtures \/ LECTURE NOTES$/ : /^Downloads \/ Offline fixtures \/ Slides$/);
     await dialog.locator('#bundle').check();
   }
@@ -430,7 +465,20 @@ async function checkDashboard(popup) {
 
   await waitForText(summary, /^4 of 4 selected$/);
   assert.equal(await group.getAttribute('aria-expanded'), 'false');
+  if (splitPreview) {
+    await popup.locator('#destination').click();
+    assert.ok(await popup.locator('#sampleFolder').isHidden());
+    assert.ok(await popup.locator('#folder-input').isHidden());
+    assert.match(await popup.locator('#sampleTarget').innerText(), /^My courses\.zip \/ .+ \/ LECTURE NOTES$/);
+    await popup.locator('#discard').click();
+  }
   await popup.getByRole('checkbox', { name: 'Select all visible files' }).uncheck();
+  if (splitPreview) {
+    await popup.locator('#destination').click();
+    assert.ok(await popup.locator('#sampleEmpty').isVisible());
+    assert.ok(await popup.locator('#sampleName').isHidden());
+    await popup.locator('#discard').click();
+  }
   await waitForText(summary, /^0 of 4 selected$/);
   assert.equal(await popup.locator('#download').isDisabled(), true);
   await popup.getByRole('checkbox', { name: 'Select files in ' + savedFolder }).check();
@@ -438,7 +486,7 @@ async function checkDashboard(popup) {
   await waitForText(popup.locator('#folder-name'), courseZips ? /^Offline fixtures \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^Offline fixtures\.zip$/ : /^1 course folder$/);
   await popup.locator('#destination').click();
-  await waitForText(popup.locator('#settings #path'),
+  await checkPath(popup.locator('#settings'),
     courseZips ? /^Downloads \/ Offline fixtures \/ LECTURE NOTES\.zip$/ :
     typedFolders ? /^Offline fixtures\.zip \/ Slides$/ : flat ? /^Offline fixtures$/ : semester ? /^Offline fixtures \/ Week or chapter$/ :
       supportsPreview ? /^Downloads \/ Offline fixtures \/ Week or chapter$/ : /^Downloads \/ Offline fixtures$/);

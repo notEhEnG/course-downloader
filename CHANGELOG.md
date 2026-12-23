@@ -1,5 +1,11 @@
 # Course Downloader for Moodle changelog
 
+## [v1.14.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.2) — 23 Dec 2026
+
+- Download settings puts ZIP, skip and preload switches first. The preview separates the download folder from the contents of a ZIP and stacks the details in narrow popups.
+- My courses and individual courses show the same assignment cards. Submitted work has a checkmark, pending work has an open circle and unconfirmed work says **Check in Moodle**.
+- No changes to permissions, storage, portal requests or download locations.
+
 ## [v1.14.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.14.1) — 23 Dec 2026
 
 - My courses shows titles and deadlines as soon as a course opens. **Checking** stays separate from confirmed submission counts and overdue alerts.

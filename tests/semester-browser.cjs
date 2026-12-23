@@ -97,9 +97,11 @@ async function checkSemester(tab, popup, worker) {
   await popup.locator('#destination').click();
   const videoZip = popup.getByRole('switch', { name: 'Save videos as one ZIP' });
   assert.equal(await videoZip.isChecked(), false);
-  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS$/);
+  assert.match(await popup.locator('#path').getAttribute('aria-label'), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS$/);
+  assert.equal(await popup.locator('#sampleTarget').innerText(), 'VIDEOS');
   await videoZip.check();
-  assert.match(await popup.locator('#path').innerText(), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS\.zip$/);
+  assert.equal(await popup.locator('#sampleTarget').innerText(), 'VIDEOS.zip');
+  assert.match(await popup.locator('#path').getAttribute('aria-label'), /^Downloads \/ ZZTEST1210 - Fictional Semester \/ VIDEOS\.zip$/);
   await popup.getByRole('button', { name: 'Save', exact: true }).click();
   await popup.locator('#settings').waitFor({ state: 'hidden' });
   assert.match(await popup.locator('#download').innerText(), /Download ZIP/);
@@ -445,6 +447,15 @@ async function checkAssignments(tab, popup) {
   assert.match(await panel.locator('.soon .time-left').innerText(), /h .*m left/);
   assert.match(await panel.locator('.upcoming .time-left').innerText(), /days left/);
   assert.equal(await panel.locator('.upcoming.near').count(), 1);
+  assert.ok(await panel.locator('.soon').evaluate(el => {
+    const clock = el.querySelector('.time-left');
+    const open = el.querySelector('.assignment-open');
+    return getComputedStyle(el, '::before').content === 'none' &&
+      getComputedStyle(clock).borderTopWidth === '0px' &&
+      getComputedStyle(open).borderTopWidth !== '0px' &&
+      open.querySelector('[data-icon=arrow]').ariaHidden === 'true' &&
+      !el.querySelector('a, button, [tabindex]');
+  }), 'the card is a single link with an unboxed countdown and a decorative arrow');
   assert.match(await panel.locator('.soon small').innerText(), /^Due [A-Z][a-z]{2}, /);
   assert.ok(await open.evaluate(el => el.classList.contains('urgent') && !el.classList.contains('overdue')));
   assert.equal(await panel.locator('[data-group=soon] summary span').innerText(), '1');
@@ -464,6 +475,9 @@ async function checkAssignments(tab, popup) {
   await popup.emulateMedia({ reducedMotion: 'no-preference' });
   await panel.locator('[data-group=submitted] summary').click();
   assert.equal(await panel.locator('.submitted strong').innerText(), titles[0]);
+  assert.equal(await panel.locator('.submitted .assignment-state').innerText(), 'Submitted');
+  assert.ok(await panel.locator('.submitted .assignment-state [data-icon=check]').isVisible());
+  assert.equal(await panel.locator('.submitted .time-left').count(), 0);
   await popup.setViewportSize({ width: 360, height: 320 });
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight));
   await popup.keyboard.press('Escape');
@@ -480,6 +494,14 @@ async function checkAssignments(tab, popup) {
   await open.click();
   assert.equal(await panel.locator('#assignmentSummary').innerText(), '1 past due · 2 submitted');
   assert.equal(await panel.locator('.past .assignment-state').innerText(), 'Not submitted');
+  assert.ok(await panel.locator('.past .time-left [data-icon=late]').isVisible());
+  assert.ok(await panel.locator('.past').evaluate(el => {
+    const state = el.querySelector('.assignment-state');
+    const date = el.querySelector('small');
+    return state.querySelector('[data-icon=pending] circle') && !state.querySelector('path') &&
+      getComputedStyle(state).color === getComputedStyle(el.querySelector('.time-left')).color &&
+      date.getBoundingClientRect().right <= el.getBoundingClientRect().right;
+  }));
   await panel.locator('[data-group=submitted] summary').click();
   assert.equal(await panel.locator('.submitted').count(), 2);
   assert.equal(await panel.locator('[data-group=submitted] .past').count(), 0);
@@ -495,6 +517,8 @@ async function checkAssignments(tab, popup) {
   for (const title of titles.slice(1, 3)) {
     const link = panel.locator('.unknown').filter({ hasText: title });
     assert.match(await link.getAttribute('aria-label'), /Check in Moodle, Due in /);
+    assert.equal(await link.locator('.assignment-state').innerText(), 'Check in Moodle');
+    assert.ok(await link.locator('.assignment-state [data-icon=question]').isVisible());
   }
   assert.match(await panel.locator('.unknown .time-left').first().innerText(), /^Due in /);
   assert.equal(await panel.locator('.past, .near, .soon').count(), 0);
@@ -532,6 +556,8 @@ async function checkAssignments(tab, popup) {
     ['soon', 'upcoming', 'unknown', 'submitted']);
   assert.match(await board.locator('.unknown .time-left').innerText(), /^Due in /);
   assert.equal(await board.locator('.submitted .time-left').count(), 0);
+  assert.equal(await board.locator('.submitted .assignment-state').textContent(), 'Submitted');
+  assert.equal(await board.locator('a .assignment-open').count(), await board.locator('a').count());
   assert.ok(await board.locator('.submitted').isHidden());
   assert.equal(await board.locator('.soon').getAttribute('href'), view + 2);
   const beforeSwitch = requests.length;
@@ -683,6 +709,8 @@ async function checkStreaming(tab, popup) {
     assert.equal(await board.locator('a').count(), 2);
     assert.equal(await board.locator('.unknown, .past, .soon, .time-left').count(), 0);
     assert.match(await board.locator('a.checking small').first().innerText(), /^Due /);
+    assert.equal(await board.locator('a.checking .assignment-state [data-icon=clock]').count(), 2);
+    assert.equal(await board.locator('a.checking .assignment-state').first().innerText(), 'Checking');
     assert.equal(await popup.locator('#courseScan').evaluate(el => el.value), 0);
     assert.equal(await popup.locator('#section').innerText(), '2 of 2 opened');
     assert.ok(await popup.locator('#assignmentTotal').isHidden());

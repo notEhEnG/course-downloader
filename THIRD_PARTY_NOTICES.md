@@ -4,6 +4,7 @@ Course Downloader uses [Mozilla PDF.js](https://github.com/mozilla/pdf.js) to pr
 
 | Bundled component | License and copyright notices |
 | --- | --- |
+| Lucide 0.552.0 settings icons (file-archive, copy-check, zap) | [ISC and Feather MIT notices](icons/LICENSE-lucide.txt) |
 | PDF.js library and worker | [Apache License 2.0](viewer/pdfjs/LICENSE) |
 | Adobe character maps | [Adobe three-clause BSD terms](viewer/pdfjs/cmaps/LICENSE) |
 | CGATS001Compat-v2-micro ICC profile | [CC0 1.0 Universal](viewer/pdfjs/iccs/LICENSE) |

@@ -165,6 +165,10 @@ function assignmentPanel() {
   const streaming = new Map();
   const icons = document.querySelector('#assignmentIcons').content;
   const icon = name => icons.querySelector('[data-icon="' + name + '"]').cloneNode(true);
+  // Reuse the clock outline so pending and submitted icons have the same footprint.
+  const pendingIcon = icon('clock');
+  pendingIcon.dataset.icon = 'pending';
+  pendingIcon.querySelector('path').remove();
   const sections = {
     soon: ['Due soon', 'clock'], past: ['Past due', 'late'], upcoming: ['Upcoming', 'date'],
     undated: ['Time unconfirmed', 'question'], unknown: ['Check in Moodle', 'question'],
@@ -388,7 +392,7 @@ function assignmentPanel() {
     const state = document.createElement('span');
     state.className = 'assignment-state';
     state.classList.toggle('incomplete', status === 'Draft' || status === 'Reopened');
-    state.textContent = status;
+    state.append(row.pending ? pendingIcon.cloneNode(true) : icon(sections[row.group][1]), status);
     const date = document.createElement('small');
     const due = AssignmentStatus.format(row.due, row.day);
     date.append(icon('date'), due);
@@ -410,11 +414,13 @@ function assignmentPanel() {
       }
       link.append(course);
     }
-    link.append(title, icon('arrow'));
+    const open = document.createElement('span');
+    open.className = 'assignment-open';
+    open.append(icon('arrow'));
+    link.append(title, open);
     const meta = document.createElement('div');
     meta.className = 'assignment-meta';
-    if (row.group !== 'submitted' && row.group !== 'unknown') meta.append(state);
-    meta.append(date);
+    meta.append(state, date);
     link.append(meta);
     if (row.timing) {
       const remaining = document.createElement('span');

@@ -212,6 +212,26 @@
         </button>
       </div>
       <div class="settings-body">
+        <div class="settings-group">
+          <label for="bundle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 12v-1"/><path d="M8 18v-2"/><path d="M8 7V6"/><circle cx="8" cy="20" r="2"/></svg>
+            <span><span id="bundleLabel">Save multiple files as one ZIP</span>
+              <small id="bundleHint">Turn off to save files separately.</small></span>
+            <input type="checkbox" role="switch" id="bundle" checked aria-labelledby="bundleLabel" aria-describedby="bundleHint">
+          </label>
+          <label for="skipSaved">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 15 2 2 4-4"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span><span id="skipLabel">Skip previously saved files</span>
+              <small id="skipHint"></small></span>
+            <input type="checkbox" role="switch" id="skipSaved" checked aria-labelledby="skipLabel" aria-describedby="skipHint">
+          </label>
+          <label id="preloadSetting" for="settingsPreload" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+            <span><span id="preloadLabel">Preload courses on this site</span>
+              <small id="preloadHint">This site may log one automatic scan per My courses page load.</small></span>
+            <input type="checkbox" role="switch" id="settingsPreload" aria-labelledby="preloadLabel" aria-describedby="preloadHint">
+          </label>
+        </div>
         <div class="field-label">
           <label for="folder-input">Course folder name</label>
           <button id="automatic" type="button">Use default</button>
@@ -227,35 +247,30 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </span>
         </label>
-        <div class="sample">
-          <span class="caption">Example destination</span>
-          <div class="sample-line">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
-            <p id="path"></p>
+        <div id="path" role="group">
+          <div class="sample">
+            <div>
+              <span class="caption">Save to</span>
+              <div class="sample-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Downloads</div>
+              <div class="sample-line" id="sampleFolder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg><span></span></div>
+            </div>
+            <div>
+              <span class="caption" id="sampleMode"></span>
+              <div class="sample-line" id="sampleTarget">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 12v-1"/><path d="M8 18v-2"/><path d="M8 7V6"/><circle cx="8" cy="20" r="2"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>
+                <span></span>
+              </div>
+              <div class="sample-line">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>
+                <strong id="sampleName"></strong>
+              </div>
+            </div>
           </div>
-          <div class="sample-line">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>
-            <strong id="sampleName"></strong>
-          </div>
-        </div>
-        <div class="settings-group">
-          <label for="bundle">
-            <span><span id="bundleLabel">Save multiple files as one ZIP</span>
-              <small id="bundleHint">Turn off to save files separately.</small></span>
-            <input type="checkbox" role="switch" id="bundle" checked aria-labelledby="bundleLabel" aria-describedby="bundleHint">
-          </label>
-          <label for="skipSaved">
-            <span><span id="skipLabel">Skip previously saved files</span>
-              <small id="skipHint"></small></span>
-            <input type="checkbox" role="switch" id="skipSaved" checked aria-labelledby="skipLabel" aria-describedby="skipHint">
-          </label>
-          <label id="preloadSetting" for="settingsPreload" hidden>
-            <span><span id="preloadLabel">Preload courses on this site</span>
-              <small id="preloadHint">This site may log one automatic scan per My courses page load.</small></span>
-            <input type="checkbox" role="switch" id="settingsPreload" aria-labelledby="preloadLabel" aria-describedby="preloadHint">
-          </label>
+          <p id="sampleEmpty" hidden>No files selected</p>
         </div>
       </div>
+      <p id="settingsError" role="alert"></p>
       <div class="buttons">
         <button type="button" id="discard">Cancel</button>
         <button type="submit" id="apply">Save</button>
