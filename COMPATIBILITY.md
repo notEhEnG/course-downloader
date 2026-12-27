@@ -1,6 +1,6 @@
 # Learning portal coverage
 
-**v1.15.1** lists 34 Moodle hosts and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
+**v1.15.2** lists 34 Moodle hosts and one experimental LearnWorlds site, [Kolektif](LEARNWORLDS.md). UTM is the only default. All others require opt-in access. Manipal Malaysia is shown separately as pending. The [earlier v1.2.0 release](https://github.com/notEhEnG/course-downloader/releases/tag/v1.2.0) supports UTM only.
 
 ## Malaysian portals added in v1.15.0
 

@@ -1,6 +1,9 @@
-<h1 align="center">Course Downloader for Moodle</h1>
-<p align="center">Check deadlines, preview PDFs and save files from several courses in one ZIP.</p>
-<p align="center"><a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.15.1/course-downloader-1.15.1.zip"><strong>⬇️ Download v1.15.1</strong></a></p>
+<h1 align="center">LectureDock</h1>
+<p align="center">Check Moodle deadlines, preview PDFs and save files from several courses in one ZIP.</p>
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/bnlbhhiojkacgildpapbpnonfgmfmghj"><strong>Install from the Chrome Web Store</strong></a><br>
+  <a href="https://github.com/notEhEnG/course-downloader/releases/download/v1.15.2/course-downloader-1.15.2.zip">Download v1.15.2 ZIP</a> for manual installation
+</p>
 <p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#how-to-use">How to use</a> ·
 <a href="#universities">Universities</a> · <a href="#privacy-and-responsible-use">Privacy</a> · <a href="CHANGELOG.md">What’s new</a> · <a href="#license">License</a></p>
 
@@ -27,21 +30,36 @@
 
 ## Install
 
-**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.15.1/course-downloader-1.15.1.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. Then open `chrome://extensions` in Chrome.
+### Quick install for Chrome
+
+1. Open [LectureDock — Course Downloads & Deadlines](https://chromewebstore.google.com/detail/bnlbhhiojkacgildpapbpnonfgmfmghj) in Chrome on your computer.
+2. Select **Add to Chrome**, review the permissions and choose **Add extension** if prompted.
+3. Open **Extensions** (the puzzle piece) and pin **LectureDock**. Then [open a Moodle course](#how-to-use).
+
+Chrome handles updates automatically. You can skip the ZIP and Developer mode.
+
+### Manual ZIP installation
+
+The GitHub ZIP appears in Chrome as **Course Downloader for Moodle**. Choose one installation method to avoid running two copies.
+
+**[Download the ZIP](https://github.com/notEhEnG/course-downloader/releases/download/v1.15.2/course-downloader-1.15.2.zip) and extract it** to a folder you’ll keep. On Windows, right-click the ZIP and choose **Extract All**. In `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`.
+
+<details><summary><strong>Load the extracted folder in Chrome (with screenshots)</strong></summary>
 
 <table><tr><td width="50%" valign="top"><strong>1. Enable Developer mode</strong><br>Use the switch at the top right.<br><img src="docs/images/chrome-developer-mode.png" width="380" alt="Developer mode switched on"></td>
 <td width="50%" valign="top"><strong>2. Click Load unpacked</strong><br>Look at the top left of the page.<br><img src="docs/images/chrome-load-unpacked.png" width="380" alt="Load unpacked button beside Pack extension"></td></tr>
 <tr><td width="50%" valign="top"><strong>3. Select the extracted folder</strong><br>Find <code>manifest.json</code> inside. The folder name varies by version.<br><img src="docs/images/chrome-select-folder.png" width="380" alt="Choose the extracted folder and click Select Folder"></td>
 <td width="50%" valign="top"><strong>4. Pin to the toolbar</strong><br>Click the puzzle piece, then the pin beside <strong>Course Downloader for Moodle</strong>.<br><img src="docs/images/chrome-pin-extension.png" width="380" alt="Pin icon beside Course Downloader"></td></tr></table>
 
-<details><summary><strong>Updating an existing install</strong></summary>
+</details>
+<details><summary><strong>Updating a manual ZIP installation</strong></summary>
 
 Finish active downloads. Copy the extracted files into the existing extension folder, click **Reload** on its card in `chrome://extensions`, then refresh open Moodle tabs.
 
 </details>
 <details><summary><strong>Using Edge, Brave, Opera or Vivaldi?</strong></summary>
 
-Open `edge://extensions`, `brave://extensions`, `opera://extensions` or **Vivaldi → Tools → Extensions**. Follow the same steps. Edge puts **Developer mode** in the left sidebar.
+Open `edge://extensions`, `brave://extensions`, `opera://extensions` or **Vivaldi → Tools → Extensions**. Enable **Developer mode** and choose **Load unpacked** to select the extracted folder. Edge puts **Developer mode** in the left sidebar.
 
 </details>
 
@@ -135,9 +153,9 @@ Search by university, programme or domain. For universities with multiple portal
 
 ## Troubleshooting
 
-<details><summary><strong>Installation failed or Chrome shows an old error</strong></summary>
+<details><summary><strong>Manual ZIP installation failed or Chrome shows an old error</strong></summary>
 
-Check the extracted folder for `manifest.json` in File Explorer. Follow the [install steps](#install). Clear old reports under `chrome://extensions` → **Course Downloader → Errors**, then retry.
+Check the extracted folder for `manifest.json` in File Explorer. Follow the [manual ZIP steps](#manual-zip-installation). Clear old reports under `chrome://extensions` → **Course Downloader → Errors**, then retry.
 
 </details>
 <details><summary><strong>Files missing or a download failed</strong></summary>

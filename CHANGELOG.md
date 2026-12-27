@@ -1,5 +1,10 @@
 # Course Downloader for Moodle changelog
 
+## [v1.15.2](https://github.com/notEhEnG/course-downloader/releases/tag/v1.15.2) — 27 Dec 2026
+
+- Added [LectureDock on the Chrome Web Store](https://chromewebstore.google.com/detail/bnlbhhiojkacgildpapbpnonfgmfmghj) as the recommended way to install in Chrome. The [installation guide](README.md#install) also covers manual ZIP installs and updates.
+- The GitHub ZIP still appears as **Course Downloader for Moodle**. Only its version number changed. Features, permissions and data handling are unchanged.
+
 ## [v1.15.1](https://github.com/notEhEnG/course-downloader/releases/tag/v1.15.1) — 24 Dec 2026
 
 - Separated private download jobs, cookies and expanded PDF previews from the regular session. Embedded previews stay in popup memory. No new permissions.
